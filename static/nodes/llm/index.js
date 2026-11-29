@@ -276,6 +276,10 @@ async function runLLMNode(nodeId, opts={}){
     const node = getNodes().find(n => n.id === nodeId);
     if(!node || (node.running && !opts.cascade)) return;
     const cascadeTargetId = cascadeTargetIdFromOptions(opts);
+    if(node.agentChat){
+        if(!node.outputText && opts.cascade)throw new Error('请先在 AI 对话节点中选择一条回复作为输出');
+        return;
+    }
     const input = llmInputText(node) || node.userInput || '';
     if(!input){
         if(opts.cascade) throw new Error('LLM 缺少提示词输入');

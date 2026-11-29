@@ -1,0 +1,101 @@
+{
+  "nodes": [
+    {
+      "id": "supervisor",
+      "agentChat": true,
+      "agentSupervisor": true,
+      "type": "llm",
+      "name": "AI 主管",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "mode": "node",
+      "agentDefaults": {
+        "personaId": "studio:producer",
+        "draft": "按这次任务选择组员并派工。需要完整制作流程时，依次安排美术规范、资产规格、资产审查和阶段验收。"
+      }
+    },
+    {
+      "id": "direction",
+      "type": "llm",
+      "name": "美术规范",
+      "agentChat": true,
+      "x": 540,
+      "y": 0,
+      "w": 480,
+      "mode": "node",
+      "agentDefaults": {
+        "personaId": "studio:art-director",
+        "skillName": "studio-art-bible",
+        "draft": "根据当前项目、原画和用户要求起草美术规范，交付风格、色板、形体语言、镜头、材质和可验证标准。明确待确认与已确认的事项。"
+      }
+    },
+    {
+      "id": "spec",
+      "type": "llm",
+      "name": "资产规格",
+      "agentChat": true,
+      "x": 1080,
+      "y": 0,
+      "w": 480,
+      "mode": "node",
+      "agentDefaults": {
+        "personaId": "studio:technical-artist",
+        "skillName": "studio-asset-spec",
+        "draft": "依据上游美术规范，按稳定编号输出资产规格。逐项列出构图来源、用途、比例、模块复用、材质、目标平台限制、参考和出图提示词。"
+      }
+    },
+    {
+      "id": "audit",
+      "type": "llm",
+      "name": "资产审查",
+      "agentChat": true,
+      "x": 540,
+      "y": 730,
+      "w": 480,
+      "mode": "node",
+      "agentDefaults": {
+        "personaId": "studio:technical-artist",
+        "skillName": "studio-asset-audit",
+        "draft": "按上游资产编号核对规格完整性、项目约束、可制作性和美术一致性，给出通过、返工或待验证及依据。按资产编号写出具体修改项。"
+      }
+    },
+    {
+      "id": "gate",
+      "type": "llm",
+      "name": "阶段验收",
+      "agentChat": true,
+      "x": 1080,
+      "y": 730,
+      "w": 480,
+      "mode": "node",
+      "agentDefaults": {
+        "personaId": "studio:producer",
+        "skillName": "studio-gate-check",
+        "draft": "根据上游审查报告作阶段判断。逐项引用已经提供的证据，列出阻塞、负责人、可继续制作的资产和下一步；缺少实际验证的事项标为待验证。"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "team-direction",
+      "from": "supervisor",
+      "to": "direction"
+    },
+    {
+      "id": "team-spec",
+      "from": "supervisor",
+      "to": "spec"
+    },
+    {
+      "id": "team-audit",
+      "from": "supervisor",
+      "to": "audit"
+    },
+    {
+      "id": "team-gate",
+      "from": "supervisor",
+      "to": "gate"
+    }
+  ]
+}

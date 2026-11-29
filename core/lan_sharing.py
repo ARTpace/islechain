@@ -295,9 +295,12 @@ def _login_html(error="", username=""):
 
 
 def _host_only(path: str, method: str) -> bool:
-    if path.startswith(("/api/lan/settings", "/api/lan/clients", "/api/lan/diagnostics")):
+    if path.startswith(("/api/lan/settings", "/api/lan/clients", "/api/lan/diagnostics", "/api/user-data", "/api/migrations", "/api/data-lifecycle")):
         return True
     if path.startswith("/api/auth/admin") or path.startswith("/api/restart"):
+        return True
+    # 忘记密码的恢复码只留在主机上，局域网访客一律不许碰
+    if path.startswith("/api/auth/recover"):
         return True
     if path.startswith("/api/translate/config"):
         return True

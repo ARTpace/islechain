@@ -49177,11 +49177,11 @@ void main() {
       if (!conditioning) throw new Error("\u5148\u6293\u53D6\u89C6\u89D2\uFF0C\u518D\u5BF9\u9F50\u91CD\u7ED8\u56FE");
       return finalizeRepaintImage(conditioning.rgbDataUrl, generated, mask);
     },
-    async useImage(viewId, image, kind = "view") {
+    async useImage(viewId, image, kind = "view", append = false) {
       const conditioning = conditions.get(viewId);
       if (!conditioning) throw new Error("\u5148\u6293\u53D6\u89C6\u89D2\uFF0C\u518D\u653E\u5165\u91CD\u7ED8\u56FE");
       const direction = conditioning.camera.viewDirection;
-      const existing = direction === "custom" ? void 0 : layers.find((layer2) => layer2.layerType === kind && layer2.camera.viewDirection === direction);
+      const existing = append || direction === "custom" ? void 0 : layers.find((layer2) => layer2.layerType === kind && layer2.camera.viewDirection === direction);
       if (existing) {
         existing.viewId = viewId;
         existing.viewName = conditioning.viewName;

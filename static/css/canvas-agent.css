@@ -282,3 +282,81 @@ html body .canvas-agent-sidebar .canvas-agent-composer textarea:focus{box-shadow
   .canvas-agent-sidebar,.canvas-agent-spinner,.canvas-agent-mic.is-live svg{animation:none}
   .canvas-agent-sidebar button,.canvas-agent-composer,.canvas-agent-suggestion{transition:none}
 }
+
+.canvas-agent-sidebar.canvas-agent-inline{
+  position:relative;
+  inset:auto;
+  z-index:auto;
+  width:100%;
+  height:460px;
+  min-height:280px;
+  border:0;
+  box-shadow:none;
+  animation:none;
+  background:transparent;
+}
+.node.sized > .node-body:has(> .canvas-agent-inline){
+  overflow:auto;
+}
+.node.sized .canvas-agent-inline{height:100%}
+.canvas-agent-inline .canvas-agent-header{
+  height:42px;
+  justify-content:flex-end;
+  padding:0;
+  background:none;
+  border:0;
+  box-shadow:none;
+}
+.canvas-agent-inline .canvas-agent-header::before,
+.canvas-agent-inline .canvas-agent-header::after,
+.canvas-agent-inline .canvas-agent-brand,
+.canvas-agent-inline .canvas-agent-suggestions,
+.canvas-agent-inline .canvas-agent-empty-mark,
+.canvas-agent-inline .canvas-agent-input-hint{display:none}
+.canvas-agent-inline .canvas-agent-messages{
+  padding:4px 8px 8px;
+  overflow-x:hidden;
+}
+.canvas-agent-inline .canvas-agent-messages.is-empty > .canvas-agent-empty{
+  margin:auto 0;
+  padding:8px;
+}
+.canvas-agent-inline .canvas-agent-empty h3{font-size:16px}
+.canvas-agent-inline .canvas-agent-message{margin-bottom:14px}
+.canvas-agent-inline .canvas-agent-footer{
+  padding:6px 0 2px;
+
+  background:transparent;
+}
+.canvas-agent-inline .canvas-agent-composer{
+  border:0;
+  border-radius:12px;
+  padding:10px 12px;
+  background:var(--ca-soft);
+}
+.canvas-agent-inline .canvas-agent-composer:focus-within{
+  outline:1px solid var(--ca-hair-strong);
+}
+.canvas-agent-inline .canvas-agent-composer textarea{
+  min-height:88px;
+  padding:2px 0;
+  background:transparent !important;
+  box-shadow:none;
+}
+.canvas-agent-inline :is(.canvas-agent-round,.canvas-agent-mic,.canvas-agent-send,.canvas-agent-icon-btn){
+  width:40px;
+  height:40px;
+}
+.canvas-agent-inline .canvas-agent-round{border:0!important}
+.canvas-agent-inline :is(.canvas-agent-round,.canvas-agent-mic,.canvas-agent-send,.canvas-agent-icon-btn) svg{
+  width:20px;
+  height:20px;
+}
+.canvas-agent-inline .canvas-agent-compose-actions{flex-wrap:wrap}
+.canvas-agent-inline .canvas-agent-model-pill{max-width:55%;height:40px}
+.canvas-agent-inline .canvas-agent-actions{flex-wrap:wrap}
+.canvas-agent-inline [data-node-output]{
+  width:auto;
+  padding:3px 8px;
+  white-space:nowrap;
+}

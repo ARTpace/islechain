@@ -504,7 +504,6 @@ const selectionBox = document.getElementById('selectionBox');
 const selectionHub = document.getElementById('selectionHub');
 const gateStatus = document.getElementById('gateStatus');
 const gateCreateBtn = document.getElementById('gateCreateBtn');
-const gateCreateSmartBtn = document.getElementById('gateCreateSmartBtn');
 const gateRefreshBtn = document.getElementById('gateRefreshBtn');
 const gateBackBtn = document.getElementById('gateBackBtn');
 const gateTrashBtn = document.getElementById('gateTrashBtn');
@@ -603,7 +602,6 @@ let internalDrag = false;
 let selected = new Set();
 let saveTimer = null;
 let creatingCanvas = false;
-let createCanvasKind = 'classic';
 let trashMode = false;
 let pendingDeleteCanvasId = null;
 let pendingPurgeCanvasId = null;
@@ -1572,17 +1570,14 @@ function ensureCanvas(){
     setStatus(tr('canvas.needCanvas'));
     return false;
 }
-function setCreateMode(active, kind='classic'){
+function setCreateMode(active){
     creatingCanvas = active;
-    createCanvasKind = active ? ((kind === 'smart') ? 'smart' : 'classic') : 'classic';
     if(active) trashMode = false;
     canvasGate.classList.toggle('creating', active);
     refreshGateViewControls();
     setStatus(active ? tr('canvas.enterCanvasName') : (canvases.length ? tr('canvas.chooseFirst') : tr('canvas.noCanvasCreateFirst')));
     if(active) {
-        gateTitleInput.placeholder = createCanvasKind === 'smart'
-            ? (tr('canvas.newSmartCanvasPlaceholder') || tr('canvas.newCanvasPlaceholder'))
-            : tr('canvas.newCanvasPlaceholder');
+        gateTitleInput.placeholder = tr('canvas.newCanvasPlaceholder');
         gateTitleInput.focus();
         gateTitleInput.select();
     } else {
@@ -2528,8 +2523,7 @@ function positionCanvasMetaPopover(){
 // @section 07 · 画布生命周期：新建、打开、列表
 async function createCanvas(){
     const customTitle = gateTitleInput?.value.trim();
-    const isSmart = createCanvasKind === 'smart';
-    const titleBase = isSmart ? tr('canvas.newSmartCanvas') : tr('canvas.newCanvas');
+    const titleBase = tr('canvas.newCanvas');
     const title = customTitle || `${titleBase} ${new Date().toLocaleTimeString(window.StudioI18n?.lang() === 'en' ? 'en-US' : 'zh-CN', {hour:'2-digit', minute:'2-digit'})}`;
     trashMode = false;
     refreshGateViewControls();
@@ -2538,21 +2532,15 @@ async function createCanvas(){
         const res = await fetch('/api/canvases', {
             method:'POST',
             headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({title, icon:isSmart ? 'sparkles' : '🧩', kind:isSmart ? 'smart' : 'classic'})
+            body:JSON.stringify({title, icon:'🧩', kind:'classic'})
         });
         if(!res.ok) throw new Error(tr('canvas.createFailed'));
         const data = await res.json();
-        if(isSmart){
-            setCreateMode(false);
-            await loadCanvasList(false);
-            openSmartCanvasPage(data.canvas?.id);
-            return;
-        }
         resetCascadeRuntimeState();
         canvas = data.canvas;
         canvas.logs = canvas.logs || [];
-        nodes = canvas.nodes || [];
-        connections = canvas.connections || [];
+        nodes = normalizeCanvasNodes(canvas.nodes || []);
+        connections = normalizeCanvasConnections(canvas.connections || []);
         canvasHistory.clear(); // 换画布 / 重新加载不能带着上一份的撤销栈
         viewport = localViewportForCanvas(canvas.id, canvas.viewport || {x:0, y:0, scale:1});
         canvas.viewport = {...viewport};
@@ -2569,13 +2557,6 @@ async function createCanvas(){
         setStatus(tr('canvas.createFailed'));
         console.error(e);
     }
-}
-async function createSmartCanvas(){
-    setCreateMode(true, 'smart');
-}
-function openSmartCanvasPage(id){
-    if(!id) return;
-    window.location.href = `/static/smart-canvas.html?id=${encodeURIComponent(id)}&v=2026.05.22.1`;
 }
 function toggleEmojiPicker(id, event){
     event?.preventDefault();
@@ -2694,13 +2675,9 @@ async function openCanvas(id){
         rememberCanvasListProject(canvas.project || 'default');
         const touched = await touchCanvasOpened(canvas.id);
         if(touched?.updated_at) canvas.updated_at = Number(touched.updated_at);
-        if((canvas.kind || 'classic') === 'smart'){
-            openSmartCanvasPage(canvas.id);
-            return;
-        }
         canvas.logs = canvas.logs || [];
-        nodes = canvas.nodes || [];
-        connections = canvas.connections || [];
+        nodes = normalizeCanvasNodes(canvas.nodes || []);
+        connections = normalizeCanvasConnections(canvas.connections || []);
         canvasHistory.clear(); // 换画布 / 重新加载不能带着上一份的撤销栈
         viewport = localViewportForCanvas(canvas.id, canvas.viewport || {x:0, y:0, scale:1});
         canvas.viewport = {...viewport};
@@ -2740,8 +2717,8 @@ function applyRemoteCanvasData(remote){
         const localSelectedIds = new Set(selected);
         canvas = remote;
         canvas.logs = canvas.logs || [];
-        nodes = canvas.nodes || [];
-        connections = canvas.connections || [];
+        nodes = normalizeCanvasNodes(canvas.nodes || []);
+        connections = normalizeCanvasConnections(canvas.connections || []);
         viewport = localViewport;
         canvas.viewport = {...viewport};
         lastCanvasUpdatedAt = Number(canvas.updated_at || Date.now());
@@ -2965,14 +2942,12 @@ async function purgeCanvas(id, event){
     }
 }
 window.createCanvas = createCanvas;
-window.createSmartCanvas = createSmartCanvas;
 window.loadCanvasList = loadCanvasList;
 window.openCanvas = openCanvas;
 window.deleteCanvas = deleteCanvas;
 window.returnToCanvasManager = returnToCanvasManager;
 // 选画布 gate 已拆分到 canvas-list.html；编辑器页不再含这些元素，用可选链避免空引用报错。
 gateCreateBtn?.addEventListener('click', () => setCreateMode(true));
-gateCreateSmartBtn?.addEventListener('click', createSmartCanvas);
 gateBackBtn?.addEventListener('click', () => setTrashMode(false));
 gateTrashBtn?.addEventListener('click', () => setTrashMode(true));
 gateRefreshBtn?.addEventListener('click', () => trashMode ? loadTrashList() : loadCanvasList(false));
@@ -3174,12 +3149,12 @@ function pickMediaForNode(nodeId){
     };
     input.click();
 }
-function addLLMNode(point){
+function addLLMNode(point, agentChat=false){
     const p = point || defaultPoint(80, 0);
     const providerId = chatApiProviders()[0]?.id || 'comfly';
     return addNode({
         id:uid('llm'),
-        type:'llm',
+        type:'llm', agentChat, ...(agentChat ? {w:480} : {}),
         x:p.x,
         y:p.y,
         llmProvider:providerId,
@@ -3521,6 +3496,7 @@ function linkCreateOptions(state){
             {type:'loop', label:tr('canvas.loopNode'), icon:'repeat-2'},
             {type:'group', label:tr('canvas.group'), icon:'group'},
             {type:'llm', label:'LLM', icon:'message-square-text'},
+            {type:'agentChat', label:'AI 对话', icon:'message-square-text'},
             {type:'output', label:'Output', icon:'circle-dot'},
             {type:'imageGen', label:'图像生成', icon:'sparkles'},
             {type:'generator', label:tr('canvas.apiGenerate'), icon:'wand-sparkles'},
@@ -3935,6 +3911,7 @@ function createNodeByType(type, point){
     if(type === 'prompt') return addPromptNode(point);
     if(type === 'loop') return addLoopNode(point);
     if(type === 'group') return addGroupNode(point);
+    if(type === 'agentChat') return addLLMNode(point, true);
     if(type === 'llm') return addLLMNode(point);
     if(cliNodeType(type)) return window.CliGenNode.addNode(point, cliNodeCli(type) || undefined, type);
     if(type === 'blenderScene') return window.BlenderGenNode.addNode(point, true);
@@ -6302,6 +6279,7 @@ function updateToolbarForSelection(nodeById){
     if(ungroup) ungroup.disabled = !hasGroup;
 }
 function render(){
+    window.CanvasAgent?.prune();
     clearCanvasComposerProgressView();
     const outputScrolls = captureOutputScrolls();
     const mediaStates = captureMediaPlaybackStates();
@@ -6547,7 +6525,7 @@ function renderNode(node, paintIndex){
     };
     const title = node.sceneWorkspace ? 'Blender 场景' : ({...window.GameExtraNodes?.titles,cliGen:'CLI 生图',cliComfy:'Comfy CLI',cliTripo:'Tripo CLI',cliJimeng:'即梦 CLI',cliCodex:'Codex CLI',cliGemini:'Antigravity CLI',imageGen:'图像生成',webapp:'网页',gameIdea:'游戏灵感', gamePlan:'AI 游戏策划', gameAssets:'需求与资产拆解', gameTable:'策划表格', gameDevelop:'游戏开发', gamePlay:'游戏试玩', gameTest:'试玩与场景', gameRelease:'游戏交付', gameModelAsset:'模型资产', gameModel3d:'3D 模型生成', gameAnimate3d:'3D 动画', model3d:'3D 模型'})[node.type] || (node.type === 'document' ? '项目文档' : node.type === 'image' ? 'Image' : node.type === 'prompt' ? '文本' : node.type === 'loop' ? tr('canvas.loopNode') : node.type === 'promptGroup' ? 'Prompts' : node.type === 'group' ? 'Group' : node.type === 'output' ? 'Output' : node.type === 'blenderGen' ? 'AI 建模' : node.type === 'llm' ? 'LLM' : node.type === 'comfy' ? 'ComfyUI' : node.type === 'ltxDirector' ? tr('canvas.ltxDirector') : node.type === 'rh' ? 'RunningHub' : node.type === 'minimax' ? 'MiniMax H3' : node.type === 'msgen' ? tr('canvas.modelscopeGenerate') : node.type === 'video' ? tr('canvas.videoGenerateNode') : tr('canvas.apiGenerate'));
     const titleIcon=({image:'image',webapp:'app-window',prompt:'type',loop:'repeat',promptGroup:'files',group:'folder',output:'images',imageGen:'image-plus',cliGen:'terminal',cliComfy:'workflow',cliTripo:'box',cliJimeng:'sparkles',cliCodex:'code',cliGemini:'bot',blenderGen:'boxes',llm:'message-square',comfy:'workflow',ltxDirector:'clapperboard',rh:'workflow',minimax:'video',msgen:'sparkles',video:'video',generator:'image-plus',document:'file-text',gameIdea:'lightbulb',gamePlan:'clipboard-list',gameAssets:'package',gameTable:'table',gameDevelop:'code',gamePlay:'play',gameTest:'flask-conical',gameRelease:'rocket',gameModelAsset:'box',gameModel3d:'box',gameAnimate3d:'person-standing',model3d:'box',gameSpeech:'mic',gameSoundEffect:'audio-lines',gameMusic:'music',gameAudioScene:'audio-lines',gameFile:'file',gameFolder:'folder',gameScene:'layers'})[node.type]||'layout-grid';
-    const titleName=node.type==='assetSplit'?'素材拆分':node.type==='materialPbr'?'PBR 材质':node.type==='webapp'?(node.webTitle||'网页'):node.type==='model3d'?'模型资产':node.materialRole&&['prompt','imageGen'].includes(node.type)?node.name||title:node.comfyNodeDefinition?.title || (node.type==='extension'?(window.CanvasNodeCatalog?.definition(node)?.title||'扩展节点'):framelessImage?node.name||'图片':node.type==='image'&&node.url?nodeTitleForMedia(node):title);
+    const titleName=node.agentChat?(node.agentSupervisor?'AI 主管':node.agentDefaults && node.name || 'AI 对话'):node.type==='assetSplit'?'素材拆分':node.type==='materialPbr'?'PBR 材质':node.type==='webapp'?(node.webTitle||'网页'):node.type==='model3d'?'模型资产':node.materialRole&&['prompt','imageGen'].includes(node.type)?node.name||title:node.comfyNodeDefinition?.title || (node.type==='extension'?(window.CanvasNodeCatalog?.definition(node)?.title||'扩展节点'):framelessImage?node.name||'图片':node.type==='image'&&node.url?nodeTitleForMedia(node):title);
     const displayTitle=`<i data-lucide="${titleIcon}" aria-hidden="true"></i><span>${escapeHtml(titleName)}</span>`;
     // 失败徽章只在一键运行模式中显示，单节点失败已通过 alert 提示
     const showStatus = ['imageGen','generator','msgen','comfy','ltxDirector','llm','video','rh','minimax'].includes(node.type) && node.runStatus
@@ -6567,6 +6545,26 @@ function renderNode(node, paintIndex){
             const missing = isMissingAssetUrl(node.url);
             const mediaKind = mediaKindForNode(node);
             const isEditableImage = mediaKind === 'image' && !missing;
+            if(isEditableImage){
+                const useImage = document.createElement('button');
+                useImage.type = 'button';
+                useImage.title = '以此图生成';
+                useImage.setAttribute('aria-label', useImage.title);
+                useImage.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i>';
+                useImage.onmousedown = event => event.stopPropagation();
+                useImage.onclick = event => {
+                    event.stopPropagation();
+                    pushUndo();
+                    const generator = addImageGenerationNode({x:node.x + (el.offsetWidth || 300) + 80,y:node.y});
+                    if(!generator)return;
+                    connections.push({id:uid('c'),from:node.id,to:generator.id});
+                    syncGeneratorInputs();
+                    render();
+                    scheduleSave();
+                    focusCreatedNode(generator);
+                };
+                el.querySelector('.node-head > div').prepend(useImage);
+            }
             body.innerHTML = `<div class="image-preview-wrap">${missing ? missingAssetHtml(node.url) : canvasPreviewImgHtml(node.url, 768, 'draggable="false"')}</div><div class="image-caption text-[11px] text-gray-400 truncate">${escapeHtml(node.name || 'image')}${missing ? ` · ${langIsEn() ? 'missing' : '文件缺失'}` : ''}</div>`;
             if(!missing && mediaKind !== 'image'){
                 const mediaHtml = mediaKind === 'video'
@@ -6711,7 +6709,7 @@ function renderNode(node, paintIndex){
         const promptNodes = (node.items || []).map(id => nodes.find(n => n.id === id)).filter(Boolean);
         body.innerHTML = `<div class="text-[11px] text-gray-400">${promptNodes.length} ${tr('canvas.promptCount')} ${tr('canvas.grouped')}</div>`;
     }
-    if(node.type === 'llm') body.appendChild(window.LlmNode.body(node));
+    if(node.type === 'llm') body.appendChild(node.agentChat ? window.CanvasAgent.nodeBody(node) : window.LlmNode.body(node));
     if(cliNodeType(node.type)) body.appendChild(window.CliGenNode.body(node));
     if(node.type === 'blenderGen') body.appendChild(window.BlenderGenNode.body(node));
     if(node.type === 'imageGen') body.appendChild(window.CanvasImageGeneration.body(node));
@@ -6755,8 +6753,8 @@ function renderNode(node, paintIndex){
     };
     const canInput = node.type === 'assetSplit' || node.type === 'materialPbr' || node.type === 'model3d' || (node.type === 'prompt' && node.gameBinding) || (GAME_NODE_OR_DOC.includes(node.type) && node.type !== 'gameIdea') || ['cliGen','cliComfy','cliTripo','cliJimeng','cliCodex','cliGemini','blenderGen','imageGen','generator','comfy','ltxDirector','output','llm','msgen','video','rh','minimax','webapp'].includes(node.type) || (node.type === 'loop' && (node.imageInput || node.showPrompt));
     const canOutput = node.type === 'assetSplit' || node.type === 'materialPbr' || GAME_NODE_OR_DOC.includes(node.type) || ['image','prompt','loop','group','promptGroup','blenderGen','imageGen','generator','comfy','ltxDirector','llm','msgen','video','rh','minimax','output','webapp'].includes(node.type);
-    if(canInput || node.type === 'extension') el.insertAdjacentHTML('beforeend', `<div class="port in" title="${tr('canvas.connectHere')}"></div>`);
-    if(canOutput || node.type === 'extension') el.insertAdjacentHTML('beforeend', `<div class="port out" title="${tr('canvas.dragConnect')}"></div>`);
+    if(canInput || node.type === 'extension' || nodes.some(item=>item.agentChat)) el.insertAdjacentHTML('beforeend', `<div class="port in" title="${tr('canvas.connectHere')}"></div>`);
+    if(canOutput || node.type === 'extension' || nodes.some(item=>item.agentChat)) el.insertAdjacentHTML('beforeend', `<div class="port out" title="${tr('canvas.dragConnect')}"></div>`);
     el.insertAdjacentHTML('beforeend', `<div class="resize-handle" title="${tr('canvas.resize')}"></div>`);
     el.querySelector('.node-head').onmousedown = e => {
         if(e.button !== 0) return;
@@ -12726,14 +12724,42 @@ function findCanvasAssetCategoryForItem(itemId){
     }
     return null;
 }
+function normalizeCanvasConnections(list){
+    // Smart canvas edges carry a kind and often have no id. Keep their original semantics for legacy workflows.
+    return list.map(edge => edge.kind ? {...edge, id:edge.id || uid('c'), legacySmart:true} : edge);
+}
+function normalizeCanvasNodes(list){
+    return list.map(node => {
+        switch(node?.type){
+            case 'smart-container':
+            case 'smart-image': {
+                const images = (node.images?.length ? node.images : [node.inputImage]).filter(item => item?.url);
+                if(images.length > 1) return {...node, type:'output', images};
+                const image = images[0];
+                return {...node, type:'image', url:image?.url || '', name:image?.name || node.title,
+                    mediaKind:image?.kind, natural_w:image?.natural_w, natural_h:image?.natural_h};
+            }
+            case 'smart-prompt':
+                return node.llmEnabled ? {...node, type:'llm', mode:'node', userInput:node.llmInstruction || node.text || '', model:node.llmModel, systemPrompt:node.llmSystemEnabled ? node.llmSystemPrompt : ''} : {...node, type:'prompt'};
+            case 'smart-group':
+                return {...node, type:'group'};
+            case 'smart-loop':
+                return {...node, type:'loop'};
+            case 'smart-minimax':
+                return {...node, type:'minimax'};
+            default:
+                return node;
+        }
+    });
+}
 function normalizeImportedWorkflow(data){
     if(Array.isArray(data?.nodes)) return {nodes:data.nodes, connections:Array.isArray(data.connections) ? data.connections : []};
     if(Array.isArray(data?.workflow?.nodes)) return {nodes:data.workflow.nodes, connections:Array.isArray(data.workflow.connections) ? data.workflow.connections : []};
     return {nodes:[], connections:[]};
 }
 function insertWorkflowIntoCanvas(imported){
-    const srcNodes = (imported.nodes || []).filter(Boolean);
-    const srcConnections = (imported.connections || []).filter(Boolean);
+    const srcNodes = normalizeCanvasNodes((imported.nodes || []).filter(Boolean));
+    const srcConnections = normalizeCanvasConnections((imported.connections || []).filter(Boolean));
     if(!canvas || !srcNodes.length) throw new Error('工作流中没有可导入的节点');
     pushUndo();
     const minX = Math.min(...srcNodes.map(n => Number(n.x || 0)));
@@ -13056,6 +13082,7 @@ function canConnectNodes(from, to){
     if(!from || !to) return false;
     const fromId = from.id, toId = to.id;
     if(!fromId || !toId || fromId === toId) return false;
+    if(from.agentChat || to.agentChat) return !wouldCreateGeneratorCycle(fromId, toId);
     const splitConnection = window.CanvasAssetSplit?.canConnect(from, to);
     if(splitConnection !== undefined) return splitConnection && !wouldCreateGeneratorCycle(fromId, toId);
     const materialConnection = window.CanvasMaterials?.canConnect(from, to);
@@ -13118,7 +13145,10 @@ function canConnectNodes(from, to){
     return CANVAS_GENERATOR_TYPES.includes(to.type) && ['image','prompt','loop','group','promptGroup','output','llm'].includes(from.type);
 }
 function sanitizeConnections(){
-    connections = (connections || []).filter(c => canConnect(c.from, c.to));
+    const nodeIds = new Set(nodes.map(node=>node.id));
+    connections = (connections || []).filter(c => c.legacySmart
+        ? c.from !== c.to && nodeIds.has(c.from) && nodeIds.has(c.to)
+        : canConnect(c.from, c.to));
 }
 function endDrag(event=null){
     alignGuides?.clear();

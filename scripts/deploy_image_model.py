@@ -12,6 +12,9 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 COMFY = "http://127.0.0.1:8188"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from core.user_paths import user_data_dir
 
 
 def generate(graph):
@@ -42,7 +45,7 @@ def main():
     parser.add_argument("--flux3-mirror", action="store_true")
     args = parser.parse_args()
     model = args.model
-    log_dir = ROOT / "logs" / "image-model-deployment"
+    log_dir = Path(user_data_dir()) / "logs" / "image-model-deployment"
     log_dir.mkdir(parents=True, exist_ok=True)
     status_file = log_dir / f"{model}.json"
     status = {"model": model}

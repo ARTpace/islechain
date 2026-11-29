@@ -81,6 +81,8 @@ _SUBROUTERS = (
     "ability_packs",
     "materials",
     "tripo_studio",
+    "user_data",
+    "data_lifecycle",
 )
 
 __all__ = list(_SUBROUTERS)

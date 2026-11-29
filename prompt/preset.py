@@ -4,126 +4,148 @@ preset.py — 预设管理
 职责：预设的 CRUD、分组、排序、复制、导入导出。
 
 存储结构：
-    prompt/presets/index.json      — 预设索引（分组信息 + 排序顺序）
-    prompt/presets/{id}.json       — 每个预设一个文件（与旧格式兼容）
+    prompt/presets/                  — 内置只读基线
+    <用户数据>/ability-library/smart-prompt/presets/ — 用户覆盖层
 
 与旧版 smart-prompt-config.json 的关系：
-    preset_id 不再混在 config 文件中，统一由本模块的 index.json 维护。
+    preset_id 不再混在 config 文件中，统一由用户索引维护。
 
 新旧数据迁移：
-    首次运行时自动读取 data/smart-prompt-presets/*.json，合并到 index.json 格式。
+    首次运行时复制旧 smart-prompt-presets/*.json 到用户覆盖层。
 """
 
 import json
 import os
 import uuid
-import shutil
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 # ── 路径 ──────────────────────────────────────────────────────────────
 MODULE_DIR = Path(__file__).resolve().parent
-PRESETS_DIR = MODULE_DIR / "presets"
-INDEX_PATH = PRESETS_DIR / "index.json"
-# 旧版预设目录（用于首次自动迁移）。个人预设在系统用户目录。
+BUILTIN_PRESETS_DIR = MODULE_DIR / "presets"
+BUILTIN_INDEX_PATH = BUILTIN_PRESETS_DIR / "index.json"
 import sys
 _ROOT = str(MODULE_DIR.parent)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
-from core.user_paths import user_data_dir
+from core.user_paths import ability_path, migrate_legacy_paths, user_data_dir
 _USER_DATA = Path(user_data_dir())
+PRESETS_DIR = Path(ability_path(_USER_DATA, "smart_prompt_presets"))
+INDEX_PATH = PRESETS_DIR / "index.json"
 OLD_PRESETS_DIR = _USER_DATA / "smart-prompt-presets"
 OLD_CONFIG_PATH = _USER_DATA / "smart-prompt-config.json"
+if OLD_PRESETS_DIR.is_dir() and not INDEX_PATH.exists():
+    migrate_legacy_paths("smart-prompt-presets", [(OLD_PRESETS_DIR, PRESETS_DIR)])
 
 
 # ═══════════════════════════════════════════════════════════════════════
 #  内部工具函数
 # ═══════════════════════════════════════════════════════════════════════
 
-def _ensure_index():
-    """确保 index.json 存在，首次使用时自动迁移旧数据"""
-    PRESETS_DIR.mkdir(parents=True, exist_ok=True)
+def _empty_index() -> dict:
+    return {"groups": [], "preset_order": [], "selected_preset_id": ""}
 
+
+def _read_builtin_index() -> dict:
+    try:
+        data = json.loads(BUILTIN_INDEX_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else _empty_index()
+    except (OSError, ValueError):
+        return _empty_index()
+
+
+def _ensure_index():
+    """创建用户索引；内置顺序作为基线，但不继承内置选中项。"""
+    PRESETS_DIR.mkdir(parents=True, exist_ok=True)
     if INDEX_PATH.exists():
         return
 
-    # 首次运行：检测旧版预设目录
-    index = {"groups": [], "preset_order": [], "selected_preset_id": ""}
-
-    if OLD_PRESETS_DIR.exists():
+    builtin = _read_builtin_index()
+    index = {
+        "groups": list(builtin.get("groups") or []),
+        "preset_order": list(builtin.get("preset_order") or []),
+        "selected_preset_id": "",
+    }
+    if OLD_PRESETS_DIR.is_dir():
         _migrate_old_presets(index)
-    else:
-        # 没有任何预设，创建一个默认预设
+    if not index["preset_order"]:
         default_preset = _create_default_preset()
-        preset_path = PRESETS_DIR / f"{default_preset['id']}.json"
-        with open(preset_path, 'w', encoding='utf-8') as f:
-            json.dump(default_preset, f, ensure_ascii=False, indent=2)
+        _write_preset(default_preset)
         index["preset_order"].append(default_preset["id"])
 
-    # 读取旧版 config 中的 selected_preset_id
-    try:
-        if OLD_CONFIG_PATH.exists():
-            with open(OLD_CONFIG_PATH, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                index["selected_preset_id"] = data.get("preset_id", "")
-    except Exception:
-        pass
-
+    for config_path in (Path(ability_path(_USER_DATA, "smart_prompt_config")), OLD_CONFIG_PATH):
+        try:
+            selected = json.loads(config_path.read_text(encoding="utf-8")).get("preset_id", "")
+            if selected:
+                index["selected_preset_id"] = selected
+                break
+        except (OSError, ValueError, AttributeError):
+            pass
     _write_index(index)
 
 
 def _migrate_old_presets(index: dict):
-    """从 data/smart-prompt-presets/*.json 迁移预设"""
-    for f in sorted(OLD_PRESETS_DIR.glob("*.json")):
+    """把旧版平铺预设复制到用户覆盖层，不覆盖已有文件。"""
+    for path in sorted(OLD_PRESETS_DIR.glob("*.json")):
+        if path.name == "index.json":
+            continue
         try:
-            preset = json.loads(f.read_text(encoding='utf-8'))
-            # 补充新字段
+            preset = json.loads(path.read_text(encoding="utf-8"))
             preset.setdefault("tags", ["迁移（旧版）"])
             preset.setdefault("sort_order", len(index["preset_order"]))
             preset.setdefault("updated_at", preset.get("created_at", ""))
-            # 写入新目录
-            new_path = PRESETS_DIR / f.name
-            with open(new_path, 'w', encoding='utf-8') as wf:
-                json.dump(preset, wf, ensure_ascii=False, indent=2)
-            index["preset_order"].append(preset.get("id", f.stem))
-        except Exception:
+            target = PRESETS_DIR / path.name
+            if not target.exists():
+                _write_preset(preset)
+            preset_id = preset.get("id", path.stem)
+            if preset_id not in index["preset_order"]:
+                index["preset_order"].append(preset_id)
+        except (OSError, ValueError, TypeError):
             continue
 
 
 def _read_index() -> dict:
-    """读取索引文件"""
     _ensure_index()
     try:
-        with open(INDEX_PATH, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except Exception:
-        return {"groups": [], "preset_order": [], "selected_preset_id": ""}
+        data = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data.setdefault("groups", [])
+            data.setdefault("preset_order", [])
+            data.setdefault("selected_preset_id", "")
+            return data
+    except (OSError, ValueError):
+        pass
+    return _empty_index()
 
 
 def _write_index(index: dict):
-    """写入索引文件"""
     PRESETS_DIR.mkdir(parents=True, exist_ok=True)
-    with open(INDEX_PATH, 'w', encoding='utf-8') as f:
-        json.dump(index, f, ensure_ascii=False, indent=2)
+    INDEX_PATH.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _preset_path(directory: Path, preset_id: str) -> Path:
+    if not preset_id or preset_id in (".", "..") or "/" in preset_id or "\\" in preset_id:
+        raise ValueError("预设 ID 不能包含路径分隔符")
+    return directory / f"{preset_id}.json"
 
 
 def _read_preset(preset_id: str) -> Optional[dict]:
-    """读取单个预设文件"""
-    path = PRESETS_DIR / f"{preset_id}.json"
-    if not path.exists():
-        return None
+    """用户覆盖优先，未覆盖时读取内置基线。"""
     try:
-        with open(path, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except Exception:
+        for directory in (PRESETS_DIR, BUILTIN_PRESETS_DIR):
+            path = _preset_path(directory, preset_id)
+            if path.is_file():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                return data if isinstance(data, dict) else None
+    except (OSError, ValueError, TypeError):
         return None
+    return None
 
 
 def _write_preset(preset: dict):
-    """写入单个预设文件"""
-    path = PRESETS_DIR / f"{preset['id']}.json"
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(preset, f, ensure_ascii=False, indent=2)
+    path = _preset_path(PRESETS_DIR, preset["id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(preset, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _create_default_preset() -> dict:
@@ -166,28 +188,24 @@ def list_presets() -> List[dict]:
     """
     _ensure_index()
     index = _read_index()
-    groups = {g["id"]: g["name"] for g in index.get("groups", [])}
+    groups = {}
+    for group in list(_read_builtin_index().get("groups") or []) + list(index.get("groups") or []):
+        if isinstance(group, dict) and group.get("id"):
+            groups[group["id"]] = group.get("name", group["id"])
+
+    ordered_ids = list(dict.fromkeys(
+        list(index.get("preset_order") or []) + list(_read_builtin_index().get("preset_order") or [])))
+    for directory in (PRESETS_DIR, BUILTIN_PRESETS_DIR):
+        for path in sorted(directory.glob("*.json")):
+            if path.stem != "index" and path.stem not in ordered_ids:
+                ordered_ids.append(path.stem)
 
     presets = []
-    for pid in index.get("preset_order", []):
-        p = _read_preset(pid)
-        if p:
-            # 补充分组名称
-            p["groups"] = [groups.get(t, t) for t in p.get("tags", [])]
-            presets.append(p)
-
-    # 补上未在 order 中的预设（异常情况）
-    for path in sorted(PRESETS_DIR.glob("*.json")):
-        pid = path.stem
-        if pid == "index":
-            continue
-        if not any(p["id"] == pid for p in presets):
-            p = _read_preset(pid)
-            if p:
-                presets.append(p)
-
-    # 按 sort_order 排序
-    presets.sort(key=lambda x: x.get("sort_order", 999))
+    for preset_id in ordered_ids:
+        preset = _read_preset(preset_id)
+        if preset:
+            preset["groups"] = [groups.get(tag, tag) for tag in preset.get("tags", [])]
+            presets.append(preset)
     return presets
 
 
@@ -286,18 +304,18 @@ def delete_preset(preset_id: str) -> bool:
     if preset_id == "default":
         return False
 
-    path = PRESETS_DIR / f"{preset_id}.json"
-    if not path.exists():
+    try:
+        path = _preset_path(PRESETS_DIR, preset_id)
+    except ValueError:
+        return False
+    if not path.is_file():
         return False
 
     path.unlink()
-
-    # 从索引中移除
     index = _read_index()
     if preset_id in index["preset_order"]:
         index["preset_order"].remove(preset_id)
         _write_index(index)
-
     return True
 
 
@@ -371,12 +389,9 @@ def import_presets(data: dict, mode: str = "merge") -> int:
     index = _read_index()
 
     if mode == "replace":
-        # 清空现有预设（保留 default）
-        for pid in list(index["preset_order"]):
-            if pid != "default":
-                path = PRESETS_DIR / f"{pid}.json"
-                if path.exists():
-                    path.unlink()
+        for path in PRESETS_DIR.glob("*.json"):
+            if path.name != "index.json":
+                path.unlink()
         index["preset_order"] = ["default"]
         index["groups"] = []
 
@@ -385,9 +400,10 @@ def import_presets(data: dict, mode: str = "merge") -> int:
         preset_id = preset_data.get("id", "")
         if not preset_id:
             continue
-
-        # 同 ID 覆盖 / 新建
-        _write_preset(preset_data)
+        try:
+            _write_preset(preset_data)
+        except (ValueError, KeyError, TypeError):
+            continue
         if preset_id not in index["preset_order"]:
             index["preset_order"].append(preset_id)
         count += 1
@@ -411,15 +427,7 @@ def reorder_presets(preset_ids: List[str]):
     """
     _ensure_index()
     index = _read_index()
-    index["preset_order"] = preset_ids
-
-    # 同步更新每个预设的 sort_order
-    for idx, pid in enumerate(preset_ids):
-        p = _read_preset(pid)
-        if p:
-            p["sort_order"] = idx
-            _write_preset(p)
-
+    index["preset_order"] = list(dict.fromkeys(preset_ids))
     _write_index(index)
 
 

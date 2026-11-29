@@ -1,9 +1,11 @@
 """ComfyUI 代理相关路由（提交工作流、查询状态、取回结果）"""
 import main as _main  # P2 惰性依赖（2026-10-22 断循环）：见本文件 __getattr__
+from core.user_paths import migrate_legacy_paths
 from fastapi import APIRouter, HTTPException, Request, File, UploadFile, WebSocket, Response, WebSocketDisconnect
 from fastapi.responses import FileResponse, RedirectResponse
 from typing import Optional
 import os, re, time, asyncio, subprocess, hashlib, uuid, io
+from pathlib import Path
 
 import httpx
 import requests
@@ -12,6 +14,14 @@ from PIL import Image, ImageOps
 router = APIRouter(prefix="/api/comfyui")
 
 import websockets as ws_client
+
+COMFYUI_LOG_DIR = Path(_main.LOG_DIR) / "comfyui"
+_LEGACY_COMFY_LOGS = []
+for directory in (Path(__file__).resolve().parents[1] / "logs", Path(__file__).resolve().parent / "logs"):
+    for source in directory.glob("comfyui-*.log"):
+        _LEGACY_COMFY_LOGS.append((source, COMFYUI_LOG_DIR / source.name))
+if _LEGACY_COMFY_LOGS:
+    migrate_legacy_paths("comfyui-logs", _LEGACY_COMFY_LOGS)
 
 @router.get("/llama-models")
 async def list_comfyui_llama_models():
@@ -198,8 +208,8 @@ async def start_comfyui_process():
         "--listen",
     ]
 
-    # 日志文件: logs/comfyui-YYYYMMDD-HHMMSS.log
-    log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+    # 日志文件: <用户数据>/logs/comfyui/comfyui-YYYYMMDD-HHMMSS.log
+    log_dir = str(COMFYUI_LOG_DIR)
     os.makedirs(log_dir, exist_ok=True)
     log_name = time.strftime("comfyui-%Y%m%d-%H%M%S.log")
     log_path = os.path.join(log_dir, log_name)

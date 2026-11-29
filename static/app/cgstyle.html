@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <link rel="stylesheet" href="/static/css/generation-ui.css?v=c087c7e3d6edfe81">
@@ -79,8 +79,8 @@
 
 
     </style>
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
 
     <!-- 公共缩略图 / 历史模块（统一一处改全处同步） -->
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -120,7 +120,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
     <script src="/static/modules/comfyui-utils.js?v=688303b0ef09f849"></script>
     <script src="/static/modules/comfy-progress.js?v=7442f623e7629c56"></script>
     <script src="/static/modules/comfy-tool-runtime.js?v=47c0bfc41b9f0293"></script>
-    <script src="/static/modules/upload-zone.js?v=9010fdd17898112a"></script>
+    <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
 </head>
@@ -159,12 +159,12 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                 <span class="text-[9px] font-bold text-gray-400 uppercase mb-1">随机种子</span>
                                 <div class="flex items-center gap-2">
                                     <input id="seedInput" type="number" value="802544931461432" min="0" max="999999999999999" class="w-24 bg-transparent outline-none border-b border-transparent focus:border-black text-xs font-bold">
-                                    <button onclick="randomizeSeed()" class="text-[10px] text-gray-400 hover:text-black">🎲</button>
+                                    <button type="button" onclick="randomizeSeed()" class="text-[10px] text-gray-400 hover:text-black">🎲</button>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <button id="mainGenBtn" onclick="handleRender()" class="w-full md:w-56 h-12 btn-cg-glow rounded-xl font-bold text-[11px] uppercase flex items-center justify-center gap-3" disabled>
+                    <button type="button" id="mainGenBtn" onclick="handleRender()" class="w-full md:w-56 h-12 btn-cg-glow rounded-xl font-bold text-[11px] uppercase flex items-center justify-center gap-3" disabled>
                         <i data-lucide="zap" id="btnIcon" class="w-4 h-4"></i>
                         <span id="btnText">CG 一键细化</span>
                     </button>

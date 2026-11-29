@@ -465,7 +465,7 @@ function buildCard(c){
     card.innerHTML = `
         <div class="ws-card-previews" role="button" tabindex="0" aria-label="${L('打开画布','Open canvas')}"></div>
         <div class="ws-card-top">
-            <span class="ws-card-kind ${c.kind === 'game' ? 'game' : isSmart ? 'smart' : 'classic'}">${c.kind === 'game' ? L('游戏项目','Game project') : isSmart ? compactLabel('智能画布','智能','Smart') : compactLabel('普通画布','普通','Classic')}</span>
+            <span class="ws-card-kind ${c.kind === 'game' ? 'game' : isSmart ? 'smart' : 'classic'}">${c.kind === 'game' ? L('游戏项目','Game project') : L('画布','Canvas')}</span>
             <button class="ws-card-menu" type="button" title="${L('更多','More')}" aria-label="${L('更多','More')}"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button>
         </div>
         <div class="ws-card-title" role="button" tabindex="0" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</div>
@@ -487,7 +487,6 @@ function buildCard(c){
     menuBtn.onmousedown = e => e.stopPropagation();
     menuBtn.onclick = e => { e.stopPropagation(); openCardMenu(c.id, menuBtn); };
     card.querySelectorAll('.ws-card-title, .ws-card-previews').forEach(target => {
-        target.onmousedown = e => e.stopPropagation();
         target.onclick = e => { e.stopPropagation(); openCanvas(c); };
         target.onkeydown = e => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openCanvas(c); }
@@ -501,14 +500,22 @@ function buildCard(c){
 
 /* ===== Card drag vs click ===== */
 function attachCardDrag(card, c){
+    let suppressClick = false;
+    card.addEventListener('click', e => {
+        if(!suppressClick || e.detail === 0) return;
+        suppressClick = false;
+        e.stopImmediatePropagation();
+    }, true);
     card.addEventListener('mousedown', e => {
         if(e.button !== 0) return;
+        suppressClick = false;
         if(e.target.closest('.ws-card-menu')) return;
-        if(e.target.closest('.ws-card-title, .ws-card-previews')) return;
         if(e.target.closest('.ws-card-delete-confirm')) return;
         if(card.querySelector('.ws-card-title-input')) return; // editing title
         e.stopPropagation();
         closeCardMenu();
+        const opensCanvas = e.target.closest('.ws-card-title, .ws-card-previews');
+        if(opensCanvas) e.preventDefault();
         const startWorld = screenToWorld(e.clientX, e.clientY);
         const origX = c.board_x || 0, origY = c.board_y || 0;
         let moved = false;
@@ -529,10 +536,11 @@ function attachCardDrag(card, c){
             card.classList.remove('dragging');
             card.style.transform = '';
             if(moved){
+                suppressClick = true;
                 card.style.left = c.board_x + 'px';
                 card.style.top = c.board_y + 'px';
                 persistMeta(c.id, { board_x: Math.round(c.board_x), board_y: Math.round(c.board_y) });
-            } else {
+            } else if(!opensCanvas){
                 openCanvasAssets(c);
             }
         };
@@ -554,9 +562,7 @@ function openCanvas(c){
     const enc = encodeURIComponent(c.id);
     const project = encodeURIComponent(c.project || currentProjectId || 'default');
     rememberProjectId(c.project || currentProjectId || 'default');
-    const url = (c.kind === 'smart')
-        ? `/static/smart-canvas.html?id=${enc}&project=${project}&fromCanvasList=1&v=20261105preset1`
-        : `/static/canvas.html?id=${enc}&project=${project}&fromCanvasList=1&v=20261105web1`;
+    const url = `/static/canvas.html?id=${enc}&project=${project}&fromCanvasList=1`;
     if(!canvasEditorFrame){
         canvasEditorFrame = document.createElement('iframe');
         canvasEditorFrame.title = L('画布编辑器', 'Canvas editor');
@@ -588,9 +594,8 @@ function openCreateCard(worldPt, anchor = null){
         <div class="ws-create-title">${L('新建画布','New canvas')}</div>
         <input class="ws-create-input" type="text" maxlength="80" placeholder="${L('画布名称（可留空）','Canvas name (optional)')}">
         <div class="ws-create-toggle">
-            <button class="ws-create-toggle-btn active" type="button" data-kind="classic">${L('普通画布','Classic')}</button>
-            <button class="ws-create-toggle-btn" type="button" data-kind="smart">${L('智能画布','Smart')}</button>
-            <button class="ws-create-toggle-btn" type="button" data-kind="game">${L('游戏项目','Game project')}</button>
+            <button class="ws-create-toggle-btn active" type="button" data-kind="classic">${L('空白画布','Blank canvas')}</button>
+            <button class="ws-create-toggle-btn" type="button" data-kind="game">${L('游戏制作模板','Game template')}</button>
         </div>
         <div class="ws-create-actions">
             <button class="ws-create-confirm" type="button">${L('创建','Create')}</button>
@@ -627,8 +632,7 @@ function openCreateCard(worldPt, anchor = null){
 }
 
 async function createCanvasOnBoard(title, kind, worldPt){
-    const isSmart = kind === 'smart';
-    const base = kind === 'game' ? L('游戏项目','Game project') : isSmart ? L('智能画布','Smart canvas') : L('画布','Canvas');
+    const base = kind === 'game' ? L('游戏项目','Game project') : L('画布','Canvas');
     const name = title || `${base} ${new Date().toLocaleTimeString(langIsEn() ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
     closeCreateCard();
     try {
@@ -637,7 +641,7 @@ async function createCanvasOnBoard(title, kind, worldPt){
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 title: name,
-                icon: isSmart ? 'sparkles' : '🧩',
+                icon: '🧩',
                 kind,
                 project: currentProjectId,
                 board_x: Math.round(worldPt.x),
@@ -1037,7 +1041,7 @@ function renderTrash(){
         card.innerHTML = `
             <div class="ws-card-top">
                 <span class="ws-card-icon">${renderCanvasIcon(isSmart && /[^\x00-\x7F]/.test(c.icon || '') ? 'sparkles' : c.icon, 17)}</span>
-                <span class="ws-card-kind ${isSmart ? 'smart' : 'classic'}">${c.kind === 'game' ? L('游戏项目','Game project') : isSmart ? L('智能','Smart') : L('普通','Classic')}</span>
+                <span class="ws-card-kind ${isSmart ? 'smart' : 'classic'}">${c.kind === 'game' ? L('游戏项目','Game project') : L('画布','Canvas')}</span>
             </div>
             <div class="ws-card-title">${escapeHtml(c.title)}</div>
             <div class="ws-card-meta"><span class="ws-card-nodes">${escapeHtml(projName)}</span><span class="ws-card-meta-dot"></span><span class="ws-card-time">${formatCanvasTime(c.deleted_at)}</span></div>

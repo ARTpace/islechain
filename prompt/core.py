@@ -256,7 +256,7 @@ def generate(
         }
     """
     try:
-        # ── 步骤 1：确定预设 ──────────────────────────────────────
+        # ── 步骤 1：确定预设（生成规则，不是提示词风格） ─────────
         if preset_id is None:
             preset_id = pst.get_selected_preset_id()
         preset = pst.get_preset(preset_id) if preset_id else None
@@ -364,6 +364,7 @@ def generate(
             "raw": raw_output,
             "error": "",
             "preset_used": preset.get("id", "") if preset else "",
+            "preset_name": preset.get("name", "") if preset else "",
         }
 
     except Exception as e:

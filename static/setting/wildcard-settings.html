@@ -7,13 +7,13 @@
     <title>通配符管理</title>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <script>(function(){try{var t=localStorage.getItem('studio_theme')||localStorage.getItem('canvas_theme')||(window.STUDIO_DEFAULT_THEME || 'dark');if(t==='dark'){document.documentElement.classList.add('studio-theme-dark','theme-dark');}}catch(e){})();</script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
     <style>
         :root{--bg:var(--ui-bg);--text-main:var(--ui-text);--accent:var(--ui-accent);--card-bg:var(--ui-panel);--border:var(--ui-line);--text-sub:var(--ui-muted);--soft:var(--ui-soft);}
         body{background:var(--bg);color:var(--text-main);font-family:'Inter',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;margin:0;min-height:100vh;overflow-y:auto;}
@@ -134,8 +134,8 @@
                 <span class="count" id="totalCount">0</span>
             </div>
             <div class="toolbar">
-                <button class="btn-icon" id="btnReload" title="刷新"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg></button>
-                <button class="btn-icon" id="btnNew" title="新建类型"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+                <button type="button" class="btn-icon" id="btnReload" title="刷新"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg></button>
+                <button type="button" class="btn-icon" id="btnNew" title="新建类型"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
             </div>
             <div id="wcList">
                 <div class="empty-state">加载中…</div>
@@ -160,10 +160,10 @@
             </div>
 
             <div class="btn-row">
-                <button class="btn btn-primary" id="btnSave">保存</button>
-                <button class="btn btn-ghost" id="btnSaveNew">另存为新类型</button>
-                <button class="btn btn-ghost" id="btnClear">清空</button>
-                <button class="btn btn-ghost" id="btnInsertSnippet" title="插入示例">插入示例</button>
+                <button type="button" class="btn btn-primary" id="btnSave">保存</button>
+                <button type="button" class="btn btn-ghost" id="btnSaveNew">另存为新类型</button>
+                <button type="button" class="btn btn-ghost" id="btnClear">清空</button>
+                <button type="button" class="btn btn-ghost" id="btnInsertSnippet" title="插入示例">插入示例</button>
             </div>
 
             <div style="margin-top:14px;">
@@ -190,8 +190,8 @@
             </div>
 
             <div class="btn-row" style="margin-bottom:10px;">
-                <button class="btn btn-primary" id="btnRoll">随机生成</button>
-                <button class="btn btn-ghost" id="btnCopy">复制</button>
+                <button type="button" class="btn btn-primary" id="btnRoll">随机生成</button>
+                <button type="button" class="btn btn-ghost" id="btnCopy">复制</button>
             </div>
 
             <div class="result-box empty" id="resultBox">点击「随机生成」预览组合结果</div>
@@ -205,7 +205,7 @@
                 <div class="card-title" style="margin-bottom:6px;"><span>语法校验</span></div>
                 <textarea id="validateInput" placeholder="粘一段带 {a|b|c} / __name__ / [opt] 的文本，点击校验"></textarea>
                 <div class="btn-row" style="margin-top:8px;">
-                    <button class="btn btn-ghost" id="btnValidate">校验</button>
+                    <button type="button" class="btn btn-ghost" id="btnValidate">校验</button>
                 </div>
                 <div id="validateBox" class="result-box empty" style="margin-top:8px;min-height:36px;">校验结果会显示在这里</div>
             </div>
@@ -286,7 +286,7 @@
             <input type="checkbox" data-check="${t.name}" ${checked} style="width:14px;height:14px;accent-color:var(--accent);">
             <span class="name" data-edit="${t.name}">${escapeHtml(t.name)}</span>
             <span class="badge">${t.count}</span>
-            ${t.builtin ? '' : `<button class="del" data-del="${t.name}" title="删除"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`}
+            ${t.builtin ? '' : `<button type="button" class="del" data-del="${t.name}" title="删除"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`}
         </div>`;
     }
 
@@ -337,7 +337,7 @@
             allTypes = list;
             renderList();
         } catch(err) {
-            $('wcList').innerHTML = `<div class="empty-state">加载失败：${escapeHtml(err.message)}<br><button class="btn btn-ghost" data-retry style="margin-top:8px;">重试</button></div>`;
+            $('wcList').innerHTML = `<div class="empty-state">加载失败：${escapeHtml(err.message)}<br><button type="button" class="btn btn-ghost" data-retry style="margin-top:8px;">重试</button></div>`;
         }
     }
 

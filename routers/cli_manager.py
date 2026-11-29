@@ -26,18 +26,19 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 import main as _main
+from core.user_paths import migrate_legacy_paths
 
 router = APIRouter(prefix="/api/cli", tags=["cli-manager"])
 
 ROOT = Path(__file__).resolve().parent.parent
 REGISTRY_PATH = ROOT / "CLI" / "cli_registry.json"
 CAPS_PATH = ROOT / "CLI" / "cli_capabilities.json"
-LOG_DIR = ROOT / "logs"
+LOG_DIR = Path(_main.LOG_DIR) / "cli"
 RUN_DIR = Path(_main.INPUT_DIR) / "cli-runs"
 TASK_TIMEOUT = 900
 PROBE_TIMEOUT = 6
@@ -47,6 +48,17 @@ JIMENG_CREDIT_TIMEOUT = 10
 MAX_KEEP_TASKS = 20
 CACHE_PATH = LOG_DIR / "cli_status_cache.json"
 STATE_PATH = LOG_DIR / "cli_state.json"
+_LEGACY_LOG_DIRS = [ROOT / "logs", ROOT / "routers" / "logs"]
+_LEGACY_CLI_PATHS = []
+for directory in _LEGACY_LOG_DIRS:
+    for name in ("cli_state.json", "cli_status_cache.json"):
+        source = directory / name
+        if source.is_file():
+            _LEGACY_CLI_PATHS.append((source, LOG_DIR / name))
+    for source in directory.glob("cli-*.log"):
+        _LEGACY_CLI_PATHS.append((source, LOG_DIR / source.name))
+if _LEGACY_CLI_PATHS:
+    migrate_legacy_paths("cli-manager", _LEGACY_CLI_PATHS)
 
 # task_id -> {id, cli, status, lines[], started_at, finished_at, exit_code, verify, ...}
 _TASKS: dict[str, dict[str, Any]] = {}
@@ -756,6 +768,34 @@ async def cli_terminal(req: CliRequest):
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"打开终端失败: {exc}") from exc
     return {"success": True, "path": str(path.relative_to(ROOT))}
+
+
+_CODEX_LOGIN: subprocess.Popen | None = None
+
+
+@router.post("/codex/login")
+async def cli_codex_login(request: Request):
+    global _CODEX_LOGIN
+    if (not request.client or request.client.host not in ("127.0.0.1", "::1")
+            or request.url.hostname not in ("127.0.0.1", "localhost", "::1")):
+        raise HTTPException(403, "请在本机发起 Codex 登录")
+    _main.ensure_same_origin_request(request)
+    _main.require_valid_token(_main.request_auth_token(request))
+    _require_enabled("codex")
+    if _CODEX_LOGIN is not None and _CODEX_LOGIN.poll() is None:
+        return {"started": True}
+    spec = _find(_load_registry(), "codex")
+    if not spec:
+        raise HTTPException(404, "CLI 注册表中没有 Codex")
+    try:
+        _CODEX_LOGIN = subprocess.Popen(
+            [*_cli_prefix(spec), "login"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+        )
+    except OSError as exc:
+        raise HTTPException(500, "无法启动 Codex 登录") from exc
+    return {"started": True}
 
 
 # ---------------------------------------------------------------- 生图通道

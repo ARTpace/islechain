@@ -50,6 +50,23 @@ button:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: 4px;
 #loginError { display: grid; grid-template-rows: 0fr; visibility: hidden; color: #bf3c35; font-size: 13px; line-height: 1.5; transition: grid-template-rows .2s, margin .2s; }
 #loginError > span { overflow: hidden; }
 #loginError.is-on { visibility: visible; grid-template-rows: 1fr; margin: 0 0 10px; }
+#loginError.is-ok { color: #1f7a4d; }
+
+/* 忘记密码：本机恢复码自助重设（浮在登录面板之上） */
+.recover-dialog { width: min(420px, calc(100% - 24px)); padding: 0; border: 0; border-radius: 22px; background: var(--ui-panel); color: #27334a; box-shadow: 0 26px 64px #062a4d59; }
+.recover-dialog::backdrop { background: #08294a80; backdrop-filter: blur(2px); }
+#recoverForm { margin: 0; padding: 22px 22px 18px; }
+#recoverTitle { margin: 0 0 6px; color: #14284b; font-size: 20px; font-weight: 800; }
+.recover-note { margin: 0 0 14px; color: #5b6478; font-size: 12.5px; line-height: 1.7; word-break: break-all; }
+.recover-note code { color: #2b6cb0; font-size: 12px; }
+#recoverForm .field { margin-bottom: 12px; }
+.recover-actions { display: flex; gap: 10px; margin-top: 14px; }
+.recover-actions .btn-primary { flex: 1; min-height: 46px; margin-top: 0; font-size: 16px; }
+.btn-ghost { flex: 0 0 auto; min-height: 46px; padding: 0 18px; border: 1px solid var(--ui-line); border-radius: var(--ui-r-sm); background: transparent; color: #414b5d; font-size: 15px; }
+.btn-ghost:hover { background: var(--ui-soft); }
+#recoverError { display: grid; grid-template-rows: 0fr; visibility: hidden; color: #bf3c35; font-size: 13px; line-height: 1.5; transition: grid-template-rows .2s; }
+#recoverError > span { overflow: hidden; }
+#recoverError.is-on { visibility: visible; grid-template-rows: 1fr; margin-top: 6px; }
 button:disabled { cursor: wait; opacity: .7; }
 .is-busy .label { visibility: hidden; }
 .is-busy::after { content: ""; position: absolute; width: 20px; height: 20px; left: calc(50% - 10px); top: calc(50% - 10px); border: 2px solid #ffffff60; border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }

@@ -70,7 +70,7 @@
             base.rel = 'stylesheet';
             document.head.appendChild(base);
         }
-        const baseUrl = '/static/css/studio-ui.css?v=f4c06ab3913c94fe';
+        const baseUrl = '/static/css/studio-ui.css?v=2d5f4ebac05c9798';
         if(base.getAttribute?.('href') !== baseUrl) base.href = baseUrl;
         let controls = document.getElementById('studio-controls');
         if(!controls){

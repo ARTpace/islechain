@@ -37,7 +37,7 @@ const context = {
         if (url === '/api/providers') {
             return { ok: true, json: async () => ({ providers: [] }) };
         }
-        if (url === '/api/game-projects/presets') {
+        if (url === '/api/packs/personas?source=game') {
             return { ok: true, json: async () => ({ presets: [
                 { id: 'default', name: '通用助手', kinds: ['model'], description: '按当前想法完成任务' },
                 { id: 'optimizer', name: '减面拓扑师', kinds: ['model'], description: '在现有模型上减面' }

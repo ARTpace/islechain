@@ -84,6 +84,8 @@ async def ai_config():
                 "base_url": p.get("base_url", ""),
                 "chat_models": p["chat_models"],
             })
+        if not _main.LAN_VISITOR.get() and _main.provider_protocol(p) == "codex":
+            p = {**p, "chat_models": p.get("chat_models") or ["auto"]}
         all_api_providers.append(p)
     return {
         "base_url": _main.AI_BASE_URL,

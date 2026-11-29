@@ -7,13 +7,13 @@
     <title>随机生成器</title>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <script>(function(){try{var t=localStorage.getItem('studio_theme')||localStorage.getItem('canvas_theme')||(window.STUDIO_DEFAULT_THEME || 'dark');if(t==='dark'){document.documentElement.classList.add('studio-theme-dark','theme-dark');}}catch(e){}})();</script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
     <style>
         :root{--bg:var(--ui-bg);--text-main:var(--ui-text);--accent:var(--ui-accent);--card-bg:var(--ui-panel);--border:var(--ui-line);--text-sub:var(--ui-muted);}
         body{background:var(--bg);color:var(--text-main);font-family:'Inter',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;margin:0;min-height:100vh;padding:24px;}
@@ -157,11 +157,11 @@
 
         <!-- 操作按钮 -->
         <div class="btn-row">
-            <button class="btn btn-primary" onclick="randomAll()">
+            <button type="button" class="btn btn-primary" onclick="randomAll()">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
                 随机生成
             </button>
-            <button class="btn btn-ghost" onclick="copyResult()">
+            <button type="button" class="btn btn-ghost" onclick="copyResult()">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 复制结果
             </button>

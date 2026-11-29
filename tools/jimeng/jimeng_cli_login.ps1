@@ -1,6 +1,43 @@
 $ErrorActionPreference = "Stop"
+function Get-ArtCanvasHome {
+    $userHome = $env:USERPROFILE
+    if ([string]::IsNullOrEmpty($userHome)) {
+        if ([string]::IsNullOrEmpty($env:HOMEPATH)) {
+            $userHome = "~"
+        } else {
+            $drive = $env:HOMEDRIVE
+            if ($null -eq $drive) { $drive = "" }
+            $userHome = $drive + $env:HOMEPATH
+        }
+    }
+    $override = $env:ART_CANVAS_HOME
+    if ($null -ne $override) { $override = $override.Trim() }
+    if ($override) {
+        if ($override.StartsWith("~")) {
+            $i = 1
+            while ($i -lt $override.Length -and $override[$i] -ne "/" -and $override[$i] -ne "\") { $i++ }
+            $targetUser = $override.Substring(1, $i - 1)
+            $suffix = $override.Substring($i)
+            if ($i -eq 1 -or $targetUser -ceq $env:USERNAME) {
+                $override = $userHome + $suffix
+            } else {
+                $homePath = $userHome.TrimEnd([char[]]@("/", "\"))
+                if ($env:USERNAME -ceq [System.IO.Path]::GetFileName($homePath)) {
+                    $parent = [System.IO.Path]::GetDirectoryName($homePath)
+                    $override = (Join-Path $parent $targetUser) + $suffix
+                }
+            }
+        }
+        return [System.IO.Path]::GetFullPath($override)
+    }
+    $base = $env:APPDATA
+    if ([string]::IsNullOrEmpty($base)) { $base = $userHome }
+    return Join-Path $base "art-canvas"
+}
+
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
-$logDir = Join-Path $root "logs"
+$dataHome = Get-ArtCanvasHome
+$logDir = Join-Path $dataHome "logs\cli"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logPath = Join-Path $logDir ("jimeng-cli-login-{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
 Start-Transcript -Path $logPath -Force | Out-Null
@@ -122,15 +159,14 @@ $DREAMINA_BIN user_credit
         exit $loginExitCode
     }
 
-    $apiDir = Join-Path $root "API"
-    $envPath = Join-Path $apiDir ".env"
-    New-Item -ItemType Directory -Force -Path $apiDir | Out-Null
+    $envPath = Join-Path $dataHome "api.env"
+    New-Item -ItemType Directory -Force -Path $dataHome | Out-Null
     $lines = @()
-    if (Test-Path $envPath) { $lines = Get-Content -LiteralPath $envPath }
+    if (Test-Path -LiteralPath $envPath) { $lines = @([System.IO.File]::ReadAllLines($envPath)) }
     $lines = @($lines | Where-Object { $_ -notmatch '^\s*JIMENG_USE_WSL\s*=' })
     $lines += "JIMENG_USE_WSL=1"
-    [System.IO.File]::WriteAllLines($envPath, $lines, [System.Text.UTF8Encoding]::new($false))
-    Write-Host "Updated API\.env: JIMENG_USE_WSL=1"
+    [System.IO.File]::WriteAllLines($envPath, [string[]]$lines, [System.Text.UTF8Encoding]::new($false))
+    Write-Host "Updated $envPath`: JIMENG_USE_WSL=1"
     Write-Host "Done."
     Pause-End
 } catch {

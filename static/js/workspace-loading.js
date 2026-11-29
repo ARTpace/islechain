@@ -4,6 +4,7 @@
     const shell=document.getElementById('workspace-loading');
     if(!stage||!shell)return;
     const states=new WeakMap();
+    const observed=new Set();
     let active=null;
     function done(frame,loaded=false){
         const state=states.get(frame);
@@ -25,7 +26,7 @@
             const src=frame.getAttribute('src')||frame.dataset.src;
             let state=states.get(frame);
             // load 兜底允许正常跳转（例如登录页），不能让加载层遮住跳转结果。
-            if(!state){frame.addEventListener('load',()=>done(frame,true));}
+            if(!state){observed.add(frame);frame.addEventListener('load',()=>done(frame,true));}
             if(!state||state.src!==src){state={src,ready:false};states.set(frame,state);}
             frame.classList.toggle('workspace-waiting',!state.ready);
             shell.classList.toggle('is-visible',!state.ready);
@@ -34,6 +35,10 @@
     };
     window.addEventListener('message',event=>{
         if(event.origin!==location.origin||event.data?.type!=='studio-page-ready')return;
-        if(active&&event.source===active.contentWindow)done(active);
+        // Background pages can finish while another tool is active. Remember that
+        // readiness without changing the active tool's overlay.
+        for(const frame of observed){
+            if(event.source===frame.contentWindow){done(frame);break;}
+        }
     });
 })();

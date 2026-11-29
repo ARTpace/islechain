@@ -96,8 +96,8 @@
         return fetchOriginal.apply(this, arguments).then(response => {
             row.status = response.status;
             row.serverTiming = response.headers?.get('Server-Timing') || '';
-            row.serverBoot = response.headers?.get('X-ArtCanvas-Boot') || '';
-            row.serverVersion = response.headers?.get('X-ArtCanvas-Perf') || '';
+            row.serverBoot = response.headers?.get('X-IsleChain-Boot') || '';
+            row.serverVersion = response.headers?.get('X-IsleChain-Perf') || '';
             return response;
         }, error => {
             row.error = error.name || 'Error';

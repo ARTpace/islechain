@@ -18,8 +18,15 @@ import zipfile
 import shutil
 import urllib.request
 import urllib.parse
+import uuid
+import sys
 from pathlib import Path
 from typing import Optional, Dict, List, Any
+
+_ROOT = str(Path(__file__).resolve().parents[1])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from core.user_paths import temp_dir, user_data_dir
 
 
 class WildcardEngine:
@@ -32,13 +39,27 @@ class WildcardEngine:
             wildcard_dir: 通配符文件目录，默认为 data/wildcards/
         """
         if wildcard_dir is None:
-            # 本模块位于 core/，项目根在其上一层
             self.wildcard_dir = Path(__file__).resolve().parents[1] / "data" / "wildcards"
+            self.imported_dir = Path(user_data_dir()) / "wildcards" / "imported"
         else:
             self.wildcard_dir = Path(wildcard_dir)
-        self.wildcard_dir.mkdir(parents=True, exist_ok=True)
-        self.imported_dir = self.wildcard_dir / "imported"
+            self.wildcard_dir.mkdir(parents=True, exist_ok=True)
+            self.imported_dir = self.wildcard_dir / "imported"
         self.imported_dir.mkdir(parents=True, exist_ok=True)
+
+    def _file_path(self, directory: Path, name: str) -> Optional[Path]:
+        if not isinstance(name, str):
+            return None
+        parts = name.strip().split('/')
+        if not parts or any(not re.fullmatch(r'[\w-]+', part) for part in parts):
+            return None
+        target = directory.joinpath(*parts[:-1], parts[-1] + '.txt')
+        try:
+            root = directory.resolve()
+            target.resolve().relative_to(root)
+        except (OSError, ValueError):
+            return None
+        return target
 
     def resolve(self, text: str, seed: Optional[int] = None) -> str:
         """解析通配符，返回替换后的字符串
@@ -78,10 +99,10 @@ class WildcardEngine:
     def _pick_from_file(self, match) -> str:
         """从通配符文件中随机选择"""
         name = match.group(1)
-        # 先查内置目录，再查 imported
-        for search_dir in [self.wildcard_dir, self.imported_dir]:
-            filepath = search_dir / f"{name}.txt"
-            if filepath.exists():
+        # 用户导入优先，未覆盖时回退内置基线
+        for search_dir in [self.imported_dir, self.wildcard_dir]:
+            filepath = self._file_path(search_dir, name)
+            if filepath is not None and filepath.exists():
                 lines = self._load_wildcard_file(filepath)
                 if lines:
                     return random.choice(lines)
@@ -170,17 +191,17 @@ class WildcardEngine:
 
     def get_wildcard(self, name: str) -> List[str]:
         """获取指定通配符的选项列表"""
-        for search_dir in [self.wildcard_dir, self.imported_dir]:
-            filepath = search_dir / f"{name}.txt"
-            if filepath.exists():
+        for search_dir in [self.imported_dir, self.wildcard_dir]:
+            filepath = self._file_path(search_dir, name)
+            if filepath is not None and filepath.is_file():
                 return self._load_wildcard_file(filepath)
         return []
 
     def get_wildcard_text(self, name: str) -> str:
         """获取通配符文件的原始文本（含注释与空行），用于编辑器回显"""
-        for search_dir in [self.wildcard_dir, self.imported_dir]:
-            filepath = search_dir / f"{name}.txt"
-            if filepath.exists():
+        for search_dir in [self.imported_dir, self.wildcard_dir]:
+            filepath = self._file_path(search_dir, name)
+            if filepath is not None and filepath.is_file():
                 try:
                     return filepath.read_text(encoding='utf-8')
                 except Exception as e:
@@ -203,11 +224,9 @@ class WildcardEngine:
         if not clean:
             return {"success": False, "name": "", "count": 0, "error": "名称不能为空"}
 
-        target = self.imported_dir / f"{clean}.txt"
-        builtin = self.wildcard_dir / f"{clean}.txt"
-        if builtin.exists():
-            return {"success": False, "name": clean, "count": 0, "error": "与内置通配符同名，不允许覆盖"}
-
+        target = self._file_path(self.imported_dir, clean)
+        if target is None:
+            return {"success": False, "name": "", "count": 0, "error": "名称不合法"}
         if target.exists() and not overwrite:
             return {"success": False, "name": clean, "count": 0, "error": "通配符已存在，未开启覆盖"}
 
@@ -267,7 +286,7 @@ class WildcardEngine:
         # 检查引用的通配符文件是否存在
         for name in re.findall(r'__([a-zA-Z0-9_]+)__', text):
             found = False
-            for search_dir in [self.wildcard_dir, self.imported_dir]:
+            for search_dir in [self.imported_dir, self.wildcard_dir]:
                 if (search_dir / f"{name}.txt").exists():
                     found = True
                     break
@@ -306,7 +325,9 @@ class WildcardEngine:
             clean_name = source.stem
 
         # 检查是否已存在
-        target = self.imported_dir / f"{clean_name}.txt"
+        target = self._file_path(self.imported_dir, clean_name)
+        if target is None:
+            return {"success": False, "name": "", "count": 0, "error": "名称不合法"}
         if target.exists():
             return {"success": False, "name": clean_name, "count": 0, "error": "同名通配符已存在"}
 
@@ -349,9 +370,11 @@ class WildcardEngine:
             with zipfile.ZipFile(source, 'r') as zf:
                 for info in zf.infolist():
                     if info.filename.endswith('.txt'):
-                        name = Path(info.filename).stem
-                        target = target_dir / f"{name}.txt"
-                        if target.exists():
+                        name = re.sub(r'[^\w\-]', '_', Path(info.filename).stem)
+                        target = self._file_path(target_dir, name)
+                        if target is None:
+                            skipped.append(name)
+                        elif target.exists():
                             skipped.append(name)
                         else:
                             with zf.open(info) as src, open(target, 'wb') as dst:
@@ -364,34 +387,29 @@ class WildcardEngine:
             return {"success": False, "imported": [], "skipped": [], "error": str(e)}
 
     def import_from_url(self, url: str) -> Dict[str, Any]:
-        """从 URL 导入通配符
-        支持直链 .txt 和 .zip
-        """
+        """从 URL 导入通配符；临时文件始终放系统临时目录并清理。"""
+        temp_path = None
         try:
-            # 下载到临时目录（本模块位于 core/，项目根在其上一层）
-            temp_dir = Path(__file__).resolve().parents[1] / "temp"
-            temp_dir.mkdir(parents=True, exist_ok=True)
-
-            # 从 URL 推断文件名
+            temp_root = Path(temp_dir("wildcards"))
+            temp_root.mkdir(parents=True, exist_ok=True)
             parsed = urllib.parse.urlparse(url)
             filename = Path(parsed.path).name or "download"
-            temp_path = temp_dir / filename
-
+            suffix = Path(filename).suffix.lower()
+            temp_path = temp_root / f"{uuid.uuid4().hex}{suffix}"
             urllib.request.urlretrieve(url, temp_path)
 
-            suffix = temp_path.suffix.lower()
             if suffix == '.txt':
                 result = self.import_file(str(temp_path))
             elif suffix == '.zip':
                 result = self.import_zip(str(temp_path))
             else:
                 return {"success": False, "error": f"不支持的文件类型: {suffix}"}
-
-            # 清理临时文件
-            temp_path.unlink(missing_ok=True)
             return result
         except Exception as e:
             return {"success": False, "error": f"下载失败: {e}"}
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
 
     def delete_wildcard(self, name: str) -> Dict[str, Any]:
         """删除通配符文件
@@ -399,13 +417,14 @@ class WildcardEngine:
         Args:
             name: 通配符名称（支持 "pack/name" 格式）
         """
-        # 不能删除内置通配符
-        builtin_path = self.wildcard_dir / f"{name}.txt"
-        if builtin_path.exists():
-            return {"success": False, "error": "不能删除内置通配符"}
-
-        imported_path = self.imported_dir / f"{name}.txt"
+        # 用户覆盖存在时允许删除；只有内置基线自身不可删除。
+        imported_path = self._file_path(self.imported_dir, name)
+        builtin_path = self._file_path(self.wildcard_dir, name)
+        if imported_path is None or builtin_path is None:
+            return {"success": False, "error": "名称不合法"}
         if not imported_path.exists():
+            if builtin_path.exists():
+                return {"success": False, "error": "不能删除内置通配符"}
             return {"success": False, "error": "通配符不存在"}
 
         try:
@@ -426,9 +445,9 @@ class WildcardEngine:
 
             with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as zf:
                 for name in names:
-                    for search_dir in [self.wildcard_dir, self.imported_dir]:
-                        filepath = search_dir / f"{name}.txt"
-                        if filepath.exists():
+                    for search_dir in [self.imported_dir, self.wildcard_dir]:
+                        filepath = self._file_path(search_dir, name)
+                        if filepath is not None and filepath.is_file():
                             zf.write(filepath, f"{name}.txt")
                             break
 

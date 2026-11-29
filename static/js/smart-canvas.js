@@ -7428,7 +7428,7 @@ let smBlenderPresets = null;
 function loadSmBlenderPresets(){
     if(smBlenderPresets !== null) return;
     smBlenderPresets = [];
-    fetch('/api/game-projects/presets').then(res => res.json()).then(data => {
+    fetch('/api/packs/personas?source=game').then(res => res.json()).then(data => {
         smBlenderPresets = (data.presets || []).filter(item => (item.kinds || []).includes('model'));
         render();
     }).catch(() => {});

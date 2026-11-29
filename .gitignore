@@ -22,8 +22,7 @@ test-output.*
 # 工具缓存
 tools/*/cache/
 
-# API 密钥配置文件（已改为公开）
-# API/.env
+# API 密钥配置文件属用户凭据；API/.env 由下方 .env 规则忽略
 
 # Python
 __pycache__/
@@ -116,6 +115,8 @@ logs/
 *.bak
 *.bak-*
 *.bak.*
+*.backup
+*.backup.*
 *.sync-conflict-*
 
 # 缩略图 / 预览图缓存（可重新生成）
@@ -169,6 +170,8 @@ desktop/dist/
 !.env.example
 !.env.sample
 !.env.template
+api.env
+.api.env.*
 
 
 # 风格数据与采集／分类／发布工具已迁移到独立 Art-prompt-library 仓库。
@@ -240,14 +243,45 @@ data/tripo-studio/
 # 本地源码备份（canvas.js 各阶段快照）
 /.backups/
 
+# 用户覆盖层、临时文件与本地大体积资产
+/data/user-knowledge.json
+/temp/
+/prompt/templates/custom/
+/models/
+/desktop/models/
+/static/uploads/
+/cache/
+/credentials.json
+/node-plugins/credentials/
+/CLI/dist/
+
+# 本地数据库与运行会话
+/data/*.sqlite
+/data/*.sqlite3
+/data/*.db
+/data/*.db-wal
+/data/*.db-shm
+/data/sessions/
+
+# 依赖目录
+node_modules/
+
 # 根目录临时验证截图
 /.check.png
 /.live*.png
 /.sa.png
 /.t*.png
+/static/app/_overlap_test.png
+/static/app/_test_a.png
+/static/app/_test_b.png
+/static/app/_test_c.png
+/static/app/_test_d.png
+/static/app/_test_e.png
 
 # Rodin3D 运行时任务状态（每次生成都会变，属运行数据）
+/data/rodin3d.json
 /data/rodin3d-tasks/
+/data/img2threejs/
 /data/rodin3d-redo.json
 /data/rodin3d-stats.json
 

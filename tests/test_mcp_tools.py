@@ -15,6 +15,89 @@ from core.canvas_agent import run_agent, run_model, validate_proposal
 
 
 class MCPTests(unittest.IsolatedAsyncioTestCase):
+    async def test_canvas_delegation_uses_member_context_and_equipment(self):
+        import main
+        from importlib import import_module
+
+        route = import_module('routers.mcp_tools')
+        canvases = import_module('routers.canvases')
+        packs = import_module('routers.ability_packs')
+        roles = {
+            'lead': {'id': 'lead', 'server_ids': ['lead-tool', 'shared-tool'], 'skill_bindings': [
+                {'skill': 'layout-alias', 'mode': 'auto'},
+                {'skill': 'disabled', 'mode': 'auto', 'enabled': False},
+            ]},
+            'member': {'id': 'member', 'server_ids': ['member-tool', 'shared-tool'], 'prompt': 'Review layout'},
+        }
+
+        async def run(base, headers, model, task, snapshot, servers, **kwargs):
+            if task == 'review':
+                self.assertIsNone(snapshot)
+                self.assertEqual(servers, ['shared-tool'])
+                self.assertTrue(kwargs['readonly_tools'])
+                self.assertIn('Review layout', kwargs['context'][0]['content'])
+                return {'text': 'Member reply'}
+            state = kwargs['persona_state']
+            self.assertEqual([item['name'] for item in state['search_skills']('')], ['layout'])
+            self.assertEqual(state['resolve']('layout'), Path('layout'))
+            with self.assertRaises(KeyError):
+                state['resolve']('disabled')
+            result = await state['delegate']({'persona_id': 'member', 'question': 'review'}, readonly=True)
+            return {'text': result['text']}
+
+        with (patch.object(canvases, '_owned_canvas', return_value={}),
+              patch.object(main, 'validate_canvas_owner'),
+              patch.object(main, 'account_dirname', return_value='owner'),
+              patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
+              patch.object(packs, 'resolve_persona', side_effect=roles.get),
+              patch.object(packs, '_skill_catalog_for_ratio', return_value={
+                  'layout-alias': {'name': 'layout', 'description': 'Review'},
+                  'disabled': {'name': 'disabled', 'description': 'Disabled'},
+              }),
+              patch.object(packs, 'resolve_skill', side_effect=Path),
+              patch.object(packs, 'recall_persona_memory', return_value=''),
+              patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
+              patch.object(route, 'run_agent', side_effect=run)):
+            payload = route.AgentRequest(canvasId='canvas', prompt='delegate', snapshot={}, includeMedia=False, personaId='lead')
+            response = await route.agent(payload)
+            events = [json.loads(line) async for line in response.body_iterator]
+            self.assertEqual(events, [{'type': 'result', 'text': 'Member reply'}])
+
+    async def test_closing_canvas_stream_preserves_other_runs_approval(self):
+        import main
+        from importlib import import_module
+        route = import_module('routers.mcp_tools')
+        canvases = import_module('routers.canvases')
+        async def run(*args, approve, **kwargs):
+            decision = await approve({'name': 'Tool', 'tool': 'fixture/tool', 'risk': 'mutating', 'arguments': {}})
+            return {'decision': decision}
+
+        with (patch.object(canvases, '_owned_canvas', return_value={}),
+              patch.object(main, 'validate_canvas_owner'),
+              patch.object(main, 'account_dirname', return_value='owner'),
+              patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
+              patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
+              patch.object(route, 'run_agent', side_effect=run)):
+            payload = route.AgentRequest(canvasId='canvas', prompt='test', snapshot={}, includeMedia=False)
+            first = (await route.agent(payload)).body_iterator
+            second = (await route.agent(payload)).body_iterator
+            try:
+                first_id = json.loads(await anext(first))['id']
+                second_id = json.loads(await anext(second))['id']
+                await first.aclose()
+                self.assertNotIn(first_id, route._APPROVALS)
+                with patch.object(main, 'account_dirname', return_value='other'):
+                    from fastapi import HTTPException
+                    with self.assertRaises(HTTPException) as denied:
+                        await route.resolve_approval(route.ApprovalDecision(id=second_id, granted=True))
+                    self.assertEqual(denied.exception.status_code, 404)
+                await route.resolve_approval(route.ApprovalDecision(id=second_id, granted=True))
+                self.assertTrue(json.loads(await anext(second))['decision']['granted'])
+                self.assertNotIn(second_id, route._APPROVALS)
+            finally:
+                await first.aclose()
+                await second.aclose()
+
     async def test_repeated_invalid_json_stops_with_actionable_error(self):
         count = 0
         def handler(request):
@@ -423,6 +506,33 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(asked, ['fixture/smash'])
         self.assertIn('fixture/smash', result['remembered'])
         await mcp_tools.close_pool()
+
+    async def test_readonly_mode_exposes_only_readonly_equipment(self):
+        self.server()
+        mcp_tools.save_server({'id': 'fixture', 'enabledTools': ['peek', 'smash']})
+        seen = []
+
+        def handler(request):
+            payload = json.loads(request.content)
+            seen.append([tool['function']['name'] for tool in payload.get('tools', [])])
+            message = {'role': 'assistant', 'content': '完成。'}
+            if len(seen) == 1:
+                message = {'role': 'assistant', 'content': None, 'tool_calls': [
+                    {'id': 'lookup', 'type': 'function', 'function': {
+                        'name': mcp_tools.tool_alias('fixture', 'peek'), 'arguments': '{}',
+                    }},
+                ]}
+            return httpx.Response(200, json={'choices': [{'message': message}]})
+
+        original = httpx.AsyncClient
+        try:
+            with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+                result = await run_model('https://model.test/v1', {}, 'tool-model',
+                                         [{'role': 'user', 'content': '检查'}], ['fixture'], readonly_tools=True)
+            self.assertEqual(seen, [[mcp_tools.tool_alias('fixture', 'peek')]] * 2)
+            self.assertEqual(result['trace'][0]['status'], 'completed')
+        finally:
+            await mcp_tools.close_pool()
 
     async def test_trusted_service_skips_approval(self):
         self.server()

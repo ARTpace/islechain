@@ -69,7 +69,7 @@
     };
     var SHORT_LABEL = {
         verify: '验证', install: '安装', 'qr-login': '登录', logout: '退出',
-        credit: '积分', terminal: '终端', help: '帮助', 'add-provider': '添加',
+        credit: '积分', terminal: '终端', 'codex-login': '登录', help: '帮助', 'add-provider': '添加',
         scan: '扫描', 'verify-all': '全检', 'clear-log': '清空'
     };
     var shortLabel = function (act, fallback) {
@@ -356,6 +356,7 @@
         var actions = '';
         actions += btn('verify', '验证', 'is-main');
         if (cli.can_install) actions += btn('install', st.installed ? '重新安装 / 更新' : '安装', 'primary', !cli.can_install);
+        if (cli.id === 'codex' && st.installed && !st.auth_ok) actions += btn('codex-login', '在浏览器登录 Codex', 'primary');
         if (login.mode === 'qr') {
             actions += btn('qr-login', '扫码登录');
             if (login.logout) actions += btn('logout', '退出登录', 'is-danger');
@@ -608,6 +609,30 @@
         }
     }
 
+    let codexLoginPending = false;
+    async function codexLogin() {
+        if (codexLoginPending) return;
+        codexLoginPending = true;
+        try {
+            await post('/api/cli/codex/login', {});
+            setNotice('请在浏览器完成 Codex 授权，登录状态会自动更新。');
+            for (let attempt = 0; attempt < 60; attempt++) {
+                await new Promise(resolve => setTimeout(resolve, 3000));
+                const data = await post('/api/cli/verify', {id: 'codex'});
+                if (data.clis?.some(cli => cli.id === 'codex' && cli.status?.auth_ok)) {
+                    patch(data.clis);
+                    setNotice('Codex 已登录');
+                    return;
+                }
+            }
+            setNotice('尚未检测到 Codex 登录，完成浏览器授权后可点「验证」。');
+        } catch (error) {
+            setNotice(error.message || String(error));
+        } finally {
+            codexLoginPending = false;
+        }
+    }
+
     async function simpleAction(id, kind) {
         var cli = findCli(id);
         var login = cli.login || {};
@@ -681,6 +706,7 @@
         else if (act === 'clear-log') clearLog();
         else if (act === 'add-provider') addProviderChannel(id);
         else if (act === 'qr-login') qrLogin(id);
+        else if (act === 'codex-login') codexLogin();
         else if (['terminal', 'logout', 'credit', 'help'].indexOf(act) >= 0) (await simpleAction(id, act));
     });
     document.addEventListener('keydown', function (ev) {

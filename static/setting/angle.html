@@ -8,7 +8,7 @@
     <link rel="icon" href="/static/logo.png" type="image/png">
     <title>Angle Control | 视角重塑</title>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <script>
         (function(){
             try {
@@ -228,8 +228,8 @@
             z-index: 1;
         }
     </style>
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
     <style id="ui-responsive">
         /* === 统一响应式（与 studio-ui.css 断点对齐） === */
         .container-box { width:100%; max-width:100%; box-sizing:border-box; padding-inline:clamp(16px, 4vw, 40px); }
@@ -324,7 +324,7 @@
                                         <span data-i18n="studio.rotation">Rotation</span>
                                     </div>
                                     <div class="flex items-center gap-1.5">
-                                        <button onclick="resetControl('h')"
+                                        <button type="button" onclick="resetControl('h')"
                                             class="text-gray-300 hover:text-black transition-colors p-1" title="Reset">
                                             <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
                                         </button>
@@ -349,7 +349,7 @@
                                         <span data-i18n="studio.pitch">Pitch</span>
                                     </div>
                                     <div class="flex items-center gap-1.5">
-                                        <button onclick="resetControl('v')"
+                                        <button type="button" onclick="resetControl('v')"
                                             class="text-gray-300 hover:text-black transition-colors p-1" title="Reset">
                                             <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
                                         </button>
@@ -374,7 +374,7 @@
                                         <span data-i18n="studio.distance">Distance</span>
                                     </div>
                                     <div class="flex items-center gap-1.5">
-                                        <button onclick="resetControl('d')"
+                                        <button type="button" onclick="resetControl('d')"
                                             class="text-gray-300 hover:text-black transition-colors p-1" title="Reset">
                                             <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
                                         </button>
@@ -423,7 +423,7 @@
                         <div id="glider" class="mode-glider"></div>
                     </div>
 
-                    <button id="genBtn" onclick="handleGenerate()"
+                    <button type="button" id="genBtn" onclick="handleGenerate()"
                         class="glass-btn w-full py-5 text-white rounded-xl font-bold text-[11px] uppercase tracking-[0.4em] flex items-center justify-center gap-3 shadow-xl shadow-black/10 disabled:opacity-50 disabled:cursor-not-allowed">
                         <i data-lucide="zap" id="btnIcon" class="w-4 h-4 text-yellow-400"></i>
                         <span id="btnText" data-i18n="studio.generateAngle">Generate New Angle</span>
@@ -463,7 +463,7 @@
                                 </p>
                                 <h2 id="generatedText" class="text-2xl font-bold leading-relaxed text-gray-900"></h2>
                             </div>
-                            <button onclick="copyText()"
+                            <button type="button" onclick="copyText()"
                                 class="px-8 py-3 bg-gray-100 hover:bg-black hover:text-white rounded-full text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-2">
                                 <i data-lucide="copy" class="w-3 h-3"></i><span data-i18n="studio.copy">Copy</span>
                             </button>
@@ -497,7 +497,7 @@
 
     <div id="lightbox" onclick="handleOutsideClick(event)"
         class="hidden fixed inset-0 z-50 bg-white/95 backdrop-blur-3xl flex items-center justify-center p-8">
-        <button onclick="closeLightbox()"
+        <button type="button" onclick="closeLightbox()"
             class="absolute top-10 right-10 p-2 hover:rotate-90 transition-transform duration-500">
             <i data-lucide="x" class="w-8 h-8"></i>
         </button>
@@ -510,7 +510,7 @@
                 </div>
             </div>
             <div class="mt-8">
-                <button onclick="downloadLightboxImage()"
+                <button type="button" onclick="downloadLightboxImage()"
                     class="px-10 py-4 bg-black text-white rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-3 shadow-xl">
                     <i data-lucide="save" class="w-4 h-4"></i> Save Master
                 </button>

@@ -192,6 +192,15 @@ def tracked(kind):
     return decorate
 
 
+def _iter_app_routes(app):
+    try:
+        from fastapi.routing import _iter_routes_with_context
+    except ImportError:
+        return ((route, None) for route in app.routes)
+    # FastAPI 0.162+ lazily expands included routers; the context owns the effective path.
+    return _iter_routes_with_context(app.routes)
+
+
 def install(app):
     """Reuse existing route signatures and execution semantics."""
     import main
@@ -203,9 +212,12 @@ def install(app):
              '/api/smart-tts': 'audio', '/api/tts/generate': 'audio',
              '/api/angle/generate': 'image',
              '/api/ideogram4/generate-json': 'image', '/api/poster/generate': 'image'}
-    for route in app.routes:
-            if getattr(route, 'path', '') in paths and 'POST' in (getattr(route, 'methods', None) or []):
-                route.dependant.call = tracked(paths[route.path])(route.dependant.call)
+    for route, context in _iter_app_routes(app):
+        path = context.path if context is not None else getattr(route, 'path', '')
+        methods = context.methods if context is not None else getattr(route, 'methods', None)
+        dependant = context.dependant if context is not None else getattr(route, 'dependant', None)
+        if path in paths and 'POST' in (methods or []) and dependant is not None:
+            dependant.call = tracked(paths[path])(dependant.call)
 
     @app.middleware('http')
     async def identify(request, call_next):

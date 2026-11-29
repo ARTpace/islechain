@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -292,8 +292,8 @@
             margin-top: 4px;
         }
     </style>
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
 <style id="ui-responsive">
 /* 响应式底座：避免横向溢出；flex/grid 子项允许收缩 */
 body { overflow-x: hidden; }
@@ -352,7 +352,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                 <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
                                 <div class="uploaded-thumbs" id="uploadedThumbs"></div>
                                 <div class="uploaded-summary" id="uploadedSummary" style="display:none"></div>
-                                <button onclick="clearAllImages(event)" id="clearAllBtn" class="absolute top-2 right-2 px-2 h-7 rounded-full bg-black/60 backdrop-blur text-white text-[10px] font-bold flex items-center gap-1 hover:bg-red-500 transition-all z-10 opacity-0 group-hover:opacity-100" title="清除全部" style="display:none">
+                                <button type="button" onclick="clearAllImages(event)" id="clearAllBtn" class="absolute top-2 right-2 px-2 h-7 rounded-full bg-black/60 backdrop-blur text-white text-[10px] font-bold flex items-center gap-1 hover:bg-red-500 transition-all z-10 opacity-0 group-hover:opacity-100" title="清除全部" style="display:none">
                                     <i data-lucide="trash-2" style="width:12px;height:12px"></i>
                                     <span>清空</span>
                                 </button>
@@ -360,7 +360,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                         </div>
                         <div class="h-auto w-px bg-gray-100 self-stretch"></div>
                         <div class="flex flex-col gap-3 min-w-[260px] flex-1">
-                            <button class="adv-toggle" onclick="toggleAdvParams()" id="advToggle">
+                            <button type="button" class="adv-toggle" onclick="toggleAdvParams()" id="advToggle">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                 高级参数
                             </button>
@@ -376,9 +376,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                 <div class="param-slider-row">
                                     <label>处理分辨率 (MP)</label>
                                     <div class="param-stepper">
-                                        <button onclick="adjustParam('wrMegapixels', -0.25)">−</button>
+                                        <button type="button" onclick="adjustParam('wrMegapixels', -0.25)">−</button>
                                         <span id="wrMegapixelsVal">1.00</span>
-                                        <button onclick="adjustParam('wrMegapixels', 0.25)">+</button>
+                                        <button type="button" onclick="adjustParam('wrMegapixels', 0.25)">+</button>
                                     </div>
                                 </div>
                                 <div class="param-slider-row">
@@ -393,17 +393,17 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                 <div class="param-slider-row">
                                     <label>采样步数</label>
                                     <div class="param-stepper">
-                                        <button onclick="adjustParam('wrSteps', -1)">−</button>
+                                        <button type="button" onclick="adjustParam('wrSteps', -1)">−</button>
                                         <span id="wrStepsVal">4</span>
-                                        <button onclick="adjustParam('wrSteps', 1)">+</button>
+                                        <button type="button" onclick="adjustParam('wrSteps', 1)">+</button>
                                     </div>
                                 </div>
                                 <div class="param-slider-row">
                                     <label>CFG</label>
                                     <div class="param-stepper">
-                                        <button onclick="adjustParam('wrCfg', -0.1)">−</button>
+                                        <button type="button" onclick="adjustParam('wrCfg', -0.1)">−</button>
                                         <span id="wrCfgVal">1.0</span>
-                                        <button onclick="adjustParam('wrCfg', 0.1)">+</button>
+                                        <button type="button" onclick="adjustParam('wrCfg', 0.1)">+</button>
                                     </div>
                                 </div>
                                 <div class="param-slider-row">
@@ -412,7 +412,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                 </div>
                                 <div class="param-slider-row">
                                     <label>自动保存</label>
-                                    <button class="param-toggle" id="wrAutoSaveBtn"></button>
+                                    <button type="button" class="param-toggle" id="wrAutoSaveBtn"></button>
                                 </div>
                                 <div class="param-slider-row">
                                     <label>保存路径前缀</label>
@@ -422,7 +422,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                         </div>
                     </div>
                     <div class="flex flex-col gap-3 self-stretch justify-center min-w-[180px]">
-                        <button id="mainGenBtn" onclick="handleRender()" class="w-full h-12 btn-wr-glow rounded-xl font-bold text-[13px] flex items-center justify-center gap-2" disabled>
+                        <button type="button" id="mainGenBtn" onclick="handleRender()" class="w-full h-12 btn-wr-glow rounded-xl font-bold text-[13px] flex items-center justify-center gap-2" disabled>
                             <i data-lucide="eraser" class="w-4 h-4" id="btnIcon"></i>
                             <span id="btnText">开始去水印</span>
                         </button>
@@ -641,7 +641,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 div.title = item.file.name;
                 div.innerHTML = `
                     <img src="${item.dataUrl}" alt="">
-                    <button class="thumb-remove" onclick="removeImage(${idx}, event)" title="移除">
+                    <button type="button" class="thumb-remove" onclick="removeImage(${idx}, event)" title="移除">
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                     </button>
                     <div class="thumb-name">${escapeHtml(truncate(item.file.name, 12))}</div>

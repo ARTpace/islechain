@@ -14,14 +14,14 @@ from typing import Optional, Dict, Any
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 KNOWLEDGE_DIR = _PROJECT_ROOT / "data"
 KNOWLEDGE_FILE = KNOWLEDGE_DIR / "anima-knowledge.txt"
-# API 平台配置路径
-API_PROVIDERS_FILE = _PROJECT_ROOT / "api_providers.json"
 import sys
 _ROOT = str(_PROJECT_ROOT)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 from .user_paths import user_data_dir
 _USER_DATA = Path(user_data_dir())
+# API 平台配置路径（个人配置，随用户数据保存）
+API_PROVIDERS_FILE = _USER_DATA / "api_providers.json"
 
 # 默认配置
 DEFAULT_CONFIG = {
@@ -33,13 +33,15 @@ DEFAULT_CONFIG = {
 }
 
 def _account_smart_config():
+    """唯一来源：main 的统一布局路径；main 不可导入时回退到同一布局。"""
     try:
         import main as _m
         return Path(_m.smart_prompt_config_path())
     except Exception:
-        return _USER_DATA / "smart-prompt-config.json"
+        from core.user_paths import ability_path, user_data_dir
+        return Path(ability_path(user_data_dir(), "smart_prompt_config"))
 
-# 配置文件路径
+# 历史兼容常量；实际读取一律走 _account_smart_config()
 CONFIG_FILE = _USER_DATA / "smart-prompt-config.json"
 
 
@@ -334,7 +336,7 @@ def generate_smart_prompt(user_input: str, config: Optional[Dict[str, Any]] = No
                 pass
         # 从 api_providers.json 读取 base_url
         try:
-            with open(_PROJECT_ROOT / 'api_providers.json', 'r', encoding='utf-8') as f:
+            with open(API_PROVIDERS_FILE, 'r', encoding='utf-8') as f:
                 providers = json.load(f)
             for p in providers:
                 if p.get('id') == spid:

@@ -21,8 +21,6 @@ const skipDirs = new Set([
   'thumbnails', 'media_previews', 'tts_voices', 'backups', 'smart-prompt-presets',
   // 运行期产物与草稿：不进安装包（artifacts 当前 700MB+，全是备份/导出，代码不引用）
   'artifacts', 'scratch',
-  // 素材/上传目录：运行期内容，落点在用户目录，源码里这份只可能是本机测试残留
-  'assets',
   // 完整风格库源包（45MB）：只作拆料，永不进安装包，也不进 git
   'style-packs-source',
   // 角色数据源（21MB）：只作拆料，产物是 data/character-packs 与 dist 官方包
@@ -31,6 +29,37 @@ const skipDirs = new Set([
   'artist-packs-source',
   // 内容资产全部由 GitHub 安装，不随程序分发。
   'style-packs', 'tag-packs', 'artist-packs', 'character-packs', 'artist-packs-official', 'character-packs-official',
+]);
+
+// 安装目录只读：以下工程内路径一律是用户数据/运行期产物，按完整相对路径精准排除。
+// data/tripo-studio 整体为私有状态（含 projects/files、state.json、secrets/ 与 DPAPI 密文）；
+// node-plugins/credentials 是节点凭据的当前用户 DPAPI 存储，同样不能进入安装包。
+const privatePaths = new Set([
+  'data/tripo-studio',
+  'data/rodin3d.json',
+  'data/rodin3d-tasks',
+  'data/rodin3d-stats.json',
+  'data/rodin3d-redo.json',
+  'data/img2threejs',
+  'data/user-knowledge.json',
+  'data/wildcards/imported',
+  'assets',
+  'temp',
+  'cache',
+  'models',
+  'static/uploads',
+  'node-plugins/credentials',
+]);
+
+// 递归安检还要识别散落在其他目录下的会话、画布、生成媒体和缓存目录。
+// 只匹配明确的项目级/运行期目录名，不按 credentials 等宽泛词根匹配源码文件。
+const privateDirNames = new Set([
+  'output', 'outputs', 'input', 'logs', 'uploads',
+  'conversations', 'canvases', 'projects', 'sessions', 'native-sessions',
+  'thumbnails', 'media_previews', 'tts_voices',
+  'backups', '.backups', 'smart-prompt-presets',
+  'artifacts', 'scratch', 'temp', 'cache', 'models',
+  'generated', 'generations',
 ]);
 
 // 「父目录名 -> 该目录下要裁掉的子项」，用于精准剔除大体积素材而不丢代码。
@@ -43,6 +72,7 @@ const prunedSubdirs = new Map([
 const skipFiles = new Set([
   'users.json', '_test_localstorage.json', 'translate-config.json',
   'user-prompt-dict.json', 'asset_library.json', 'smart-prompt-config.json',
+  'shared_folders.json', 'runninghub_workflows.json',
   'history.json', 'startup_env.log', '.env',
   // 本机 API 提供商配置（含自定义中转地址，属个人数据）。
   // 缺失时后端会在用户目录自动生成默认配置，所以不用打进包。
@@ -57,25 +87,63 @@ const skipFiles = new Set([
   'style-i18n.json', 'fooocus_styles.json',
 ]);
 
-function skip(name) {
-  if (skipDirs.has(name) || skipFiles.has(name)) return true;
+const forbiddenFileNames = new Set([
+  ...skipFiles,
+  'api.env', 'global_config.json', 'credentials.json', 'session.json', 'canvas.json',
+].map((name) => name.toLowerCase()));
+const backupFilePattern = /\.(?:bak|backup)(?:[-_.].*)?$/i;
+const envFilePattern = /^\.env(?:[.-].*)?$/i;
+const privateFileNames = new Set([
+  'api.env', 'users.json', 'global_config.json', 'credentials.json',
+  'session.json', 'canvas.json', '_overlap_test.png',
+  '_test_a.png', '_test_b.png', '_test_c.png', '_test_d.png', '_test_e.png',
+].map((name) => name.toLowerCase()));
+const logFilePattern = /\.log(?:[.-].*)?$/i;
+const databaseFilePattern = /\.(?:sqlite3?|db)(?:-wal|-shm)?$/i;
+
+function normalizeRelative(rel) {
+  return rel.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+}
+
+function isForbiddenFile(name) {
+  const lower = name.toLowerCase();
+  return forbiddenFileNames.has(lower)
+    || privateFileNames.has(lower)
+    || envFilePattern.test(lower)
+    || backupFilePattern.test(lower)
+    || logFilePattern.test(lower)
+    || databaseFilePattern.test(lower);
+}
+
+function skip(name, from = '', isDirectory = false) {
+  const rel = from
+    ? normalizeRelative(path.relative(project, path.join(from, name)))
+    : normalizeRelative(name);
+  if (privatePaths.has(rel)) return true;
+  if (skipDirs.has(name) || (isDirectory && privateDirNames.has(name.toLowerCase()))) return true;
   // 本机虚拟环境（.venv-comfy 等 240MB 级）：路径写死在开发机，装到别人机器上必然失效，
   // 代码也不引用，只会在安装包里白占体积。
   if (/^\.venv/.test(name)) return true;
   // 同步工具产生的冲突副本（main.sync-conflict-20261103-004531-LLY4PON.py 之类）。
   if (name.includes('.sync-conflict-')) return true;
-  if (name.endsWith('.pyc') || name.endsWith('.pyo') || name.endsWith('.log')) return true;
-  // .bak 家族：foo.bak / foo.bak-时间戳 / foo.bak.20260811093606，一律排除。
-  // 早先只写 endsWith('.bak')，被 asset_library.json.bak.20260811093606 绕过去了。
-  if (/\.bak([-.].*)?$/.test(name) || name.endsWith('.md')) return true;
+  if (name.endsWith('.pyc') || name.endsWith('.pyo')) return true;
+  // 精确文件名/扩展名安检：credentials.py、credentials.js 等源码不受影响。
+  if (isForbiddenFile(name)) return true;
+  // 文档不进安装包，但 packs/ 下例外：技能正文就是 SKILL.md，
+  // 连 references/*.md 一起排除的话，桌面版技能库会一个技能都没有。
+  if (name.endsWith('.md') && !isSkillPackDir(from)) return true;
   return false;
+}
+
+function isSkillPackDir(dir) {
+  return /[\\/]packs([\\/]|$)/.test(dir);
 }
 
 function copyDir(from, to, dirName) {
   fs.mkdirSync(to, {recursive: true});
   const pruned = dirName ? prunedSubdirs.get(dirName) : undefined;
   for (const entry of fs.readdirSync(from, {withFileTypes: true})) {
-    if (skip(entry.name)) continue;
+    if (skip(entry.name, from, entry.isDirectory())) continue;
     if (pruned && pruned.has(entry.name)) continue;
     const src = path.join(from, entry.name);
     const dst = path.join(to, entry.name);
@@ -103,6 +171,8 @@ const required = [
   'static/js/canvas-schema.js',
   'core',
   'core/user_paths.py',
+  'core/user_backups.py',
+  'core/data_lifecycle.py',
   'core/media_paths.py',
   'core/media_migration.py',
   'core/lan_sharing.py',
@@ -165,6 +235,9 @@ const required = [
   'tools/training_bridge.py',
   'routers',
   'static',
+  'static/assets/login/islechain-logo.webp',
+  'static/assets/login/island-blue-background.webp',
+  'static/assets/game-icons/image.svg',
   'workflows',
 ];
 const missing = required.filter((rel) => !fs.existsSync(path.join(appDir, rel)));
@@ -190,23 +263,26 @@ if (absentContent.length) {
   console.log('内容资源：' + optionalContent.length + ' 项全部随包');
 }
 
-// 反向安检：确认没有任何个人数据混进安装包。
-const forbidden = [
-  'api_providers.json',
-  'users.json',
-  'asset_library.json',
-  'history.json',
-  'global_config.json',
-  '.env',
-  // 角色数据源（21MB 单文件）已改为角色包分发，不该再出现在安装包里
-  'static/app/characters.json',
-  // 画师数据源（8MB）同样改为画师包分发
-  'static/app/artist_data.js',
-];
-const leaked = forbidden.filter((rel) => fs.existsSync(path.join(appDir, rel)));
-// 素材/上传目录是运行期数据（落点在用户目录），源码里这份只是本机测试残留，不能进包。
-// 内置工作流是程序资产，必须随包：workflows/ 不在此列。
-if (fs.existsSync(path.join(appDir, 'assets'))) leaked.push('assets/');
+// 递归反向安检：个人数据、缓存、生成物和备份文件一个都不许进安装包。
+// 命中私有目录时整目录报告且不再深入；credentials.py/js 等精确源码名不会误报。
+function findPrivateContent(dir, rel = '') {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+    const child = rel ? rel + '/' + entry.name : entry.name;
+    const normalized = normalizeRelative(child);
+    const isDirectory = entry.isDirectory();
+    if (privatePaths.has(normalized)
+        || (isDirectory && (privateDirNames.has(entry.name.toLowerCase()) || backupFilePattern.test(entry.name)))) {
+      out.push(child + (isDirectory ? '/' : ''));
+    } else if (isDirectory) {
+      out.push(...findPrivateContent(path.join(dir, entry.name), child));
+    } else if (isForbiddenFile(entry.name)) {
+      out.push(child);
+    }
+  }
+  return out;
+}
+const leaked = findPrivateContent(appDir, '');
 // 完整风格库只存在于开发机，绝不能跟着安装包走（44MB，且仓库不跟踪）
 if (fs.existsSync(path.join(appDir, 'data', 'style-packs', 'art-canvas-core'))) {
   leaked.push('data/style-packs/art-canvas-core/');
@@ -219,21 +295,10 @@ if (fs.existsSync(path.join(appDir, 'data', 'artist-packs-source'))) {
   leaked.push('data/artist-packs-source/');
 }
 
-function findBakFiles(dir, rel) {
-  const out = [];
-  for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
-    const child = rel ? rel + '/' + entry.name : entry.name;
-    if (/\.bak([-.].*)?$/.test(entry.name)) out.push(child);
-    else if (entry.isDirectory()) out.push(...findBakFiles(path.join(dir, entry.name), child));
-  }
-  return out;
-}
-const bakFiles = findBakFiles(appDir, '');
-
-if (leaked.length || bakFiles.length) {
+if (leaked.length) {
+  leaked.sort();
   console.error('检测到不该进安装包的内容：');
-  for (const item of leaked) console.error('  - 个人数据 ' + item);
-  for (const item of bakFiles) console.error('  - 备份文件 ' + item);
+  for (const item of leaked) console.error('  - ' + item);
   process.exit(1);
 }
 console.log('程序装配完成（自检 ' + required.length + ' 项就绪，个人数据 0 泄漏）');

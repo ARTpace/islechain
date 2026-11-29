@@ -4,17 +4,17 @@
 <head>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
-    <meta name="app-version" content="20261119007">
+    <meta name="app-version" content="20261129001">
     <!-- 应用自行管理深浅主题，避免扩展重复反色。 -->
     <meta name="darkreader-lock">
-    <script src="/static/modules/load-log.js?v=ce8c77437ebbf3e1"></script>
+    <script src="/static/modules/load-log.js?v=ac9d945e208bf67d"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <title>IsleChain</title>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
 
     <link rel="stylesheet" href="/static/css/workspace-loading.css?v=c346ed9aefbcc2be">
     <link rel="stylesheet" href="/static/css/appearance-settings.css?v=bb05967e1f518903">
@@ -931,7 +931,7 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
 </head>
 
 <body>
@@ -1066,6 +1066,10 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="16" rx="2"></rect><path d="m22 8-6 4 6 4V8Z"></path></svg>
                     <span class="nav-text">视频生成</span>
                 </div>
+                <div class="nav-item nav-child" data-module="ui-kit" onclick="switchUI(this, 'ui-kit', 'comfy')" title="UI Kit · 组件原型">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+                    <span class="nav-text">组件库 UI Kit</span>
+                </div>
             </div>
 
             <!-- 素材库子菜单：挂在「素材库」按钮上（素材资产已并入提示词库的「素材」标签） -->
@@ -1081,6 +1085,10 @@
                 <div class="nav-item nav-child" data-asset-tab="canvas-assets" onclick="switchAssetTab(this, 'canvas-assets')" title="画布资产">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
                     <span class="nav-text">画布资产</span>
+                </div>
+                <div class="nav-item nav-child" data-asset-page="skill-library" data-module="skill-library" onclick="openPersonaLibrary(this)" title="人设库（角色、技能、小队）">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"></circle><path d="M5.2 20c0-4 3.1-6.6 6.8-6.6s6.8 2.6 6.8 6.6"></path><path d="M17.6 4.4l1.3 1.3M5.1 4.4l1.3 1.3"></path></svg>
+                    <span class="nav-text">人设库</span>
                 </div>
             </div>
 
@@ -1136,6 +1144,8 @@
     <iframe id="frame-litevideo" data-src="/static/app/litevideo.html?v=20261024009"></iframe>
             <iframe id="frame-canvas" data-src="/static/canvas.html?v=20261115004"></iframe>
             <iframe id="frame-asset-manager" data-src="/static/asset-manager.html?v=20261102mergetab"></iframe>
+            <iframe id="frame-skill-library" data-src="/static/app/skill-library.html"></iframe>
+            <iframe id="frame-ui-kit" data-src="/static/app/ui-kit-preview.html"></iframe>
             <iframe id="frame-training" data-src="/static/app/training.html?v=20261025"></iframe>
             <iframe id="frame-generation-dashboard" data-src="/static/app/generation-dashboard.html"></iframe>
             <iframe id="frame-api-settings" data-src="/static/setting/api-settings.html?v=20261115001"></iframe>
@@ -1145,7 +1155,7 @@
             <iframe id="frame-wildcard-settings" data-src="/static/setting/wildcard-settings.html?v=20261024004"></iframe>
         </main>
         <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
-        <script src="/static/js/workspace-loading.js?v=439183ec4abb8531"></script>
+        <script src="/static/js/workspace-loading.js?v=f223307c54b5bdad"></script>
     </div>
     <script>
         window.FeatureModules = {
@@ -1347,7 +1357,7 @@
 
     <script src="/static/modules/model-availability.js?v=5f825fd5993f2e33"></script>
     <script src="/static/modules/model-visibility.js?v=38e35344713ad387"></script>
-    <script src="/static/modules/settings.js?v=e36d567b42bbb399"></script>
+    <script src="/static/modules/settings.js?v=4af17b49b03f30fe"></script>
     <script>
         if (!AuthManager.isLoggedIn()) {
             window.location.replace('/static/login.html');
@@ -1452,6 +1462,24 @@
                     post();
                 }, { once: true });
             }
+        }
+
+        // 人设库：挂在自己独占的 iframe 里打开，侧边栏保持可见（不要用整页跳转）
+        function openPersonaLibrary(el) {
+            var navAsset = document.getElementById('nav-asset');
+            var frame = document.getElementById('frame-skill-library');
+            if (!frame) {
+                // 极端情况（iframe 被裁掉）退化成整页跳转
+                window.location.href = '/static/app/skill-library.html';
+                return;
+            }
+            if (!frame.getAttribute('src')) frame.src = frame.dataset.src;
+            switchUI(navAsset || el, 'skill-library');
+            if (navAsset) navAsset.classList.add('active');
+            document.querySelectorAll('#asset-submenu [data-asset-tab], #asset-submenu [data-asset-page]').forEach(function (node) {
+                node.classList.toggle('submenu-active', node === el);
+            });
+            closeAssetFlyout();
         }
 
         // ===== 「素材库」按钮的子菜单 =====

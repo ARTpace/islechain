@@ -318,7 +318,7 @@ def preview(project_id: Identifier, asset_id: Identifier, token: str = ''):
 
 
 @router.get('/jobs/{job_id}/preview')
-def preview_job(project_id: Identifier, job_id: Identifier, token: str = ''):
+def preview_job(project_id: Identifier, job_id: Identifier, token: str = '', download: bool = False):
     repository = projects.store()
     with repository.locked():
         project = repository.read(project_id, projects.identity(token))
@@ -327,6 +327,9 @@ def preview_job(project_id: Identifier, job_id: Identifier, token: str = ''):
             raise HTTPException(409, '模型尚未生成完成')
         raw = (engine.job_directory(repository, project, job_id) / 'output.glb').read_bytes()
         inspect_media('output.glb', raw)
+    if download:
+        return Response(raw, media_type='model/gltf-binary',
+                        headers={'Content-Disposition': 'attachment; filename="model.glb"'})
     return preview_response(raw)
 
 

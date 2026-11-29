@@ -28,15 +28,17 @@ if _ROOT not in sys.path:
 from core.user_paths import user_data_dir
 _USER_DATA = Path(user_data_dir())
 
-API_PROVIDERS_PATH = PROJECT_DIR / "api_providers.json"
+API_PROVIDERS_PATH = _USER_DATA / "api_providers.json"
 ENV_FILE_PATH = _USER_DATA / "api.env"
 
 def smart_config_path() -> Path:
+    """唯一来源：main 的统一布局路径；main 不可导入时回退到同一布局。"""
     try:
         import main as _m
         return Path(_m.smart_prompt_config_path())
     except Exception:
-        return _USER_DATA / "smart-prompt-config.json"
+        from core.user_paths import ability_path, user_data_dir
+        return Path(ability_path(user_data_dir(), "smart_prompt_config"))
 
 # ── 默认值 ────────────────────────────────────────────────────────────
 DEFAULT_CONFIG = {

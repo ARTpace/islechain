@@ -9,6 +9,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ("index.html", "canvas.html", "canvas-list.html", "smart-canvas.html")
+# 角色库与对话生图是跨工具的契约面，内联脚本语法必须进验收
+APP_PAGES = ("app/skill-library.html", "app/generation-workspace.html")
 
 
 class Scripts(HTMLParser):
@@ -53,6 +55,24 @@ def test_inline_scripts_parse(page, tmp_path):
         if source.startswith("/static/"):
             assert (ROOT / source.split("?", 1)[0].lstrip("/")).is_file(), source
     assert not any("canvas-engine.js" in source for source in parser.sources)
+
+
+@pytest.mark.parametrize("page", APP_PAGES)
+def test_app_inline_scripts_parse(page, tmp_path):
+    """工具页同样只查语法与外部脚本可达，不启动服务。"""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("需要 Node.js 执行脚本语法检查")
+    parser = Scripts()
+    parser.feed((ROOT / "static" / page).read_text(encoding="utf-8-sig"))
+    for index, script in enumerate(parser.inline):
+        target = tmp_path / f"app-{index}.js"
+        target.write_text(script, encoding="utf-8")
+        result = subprocess.run([node, "--check", str(target)], capture_output=True, text=True)
+        assert result.returncode == 0, f"{page} 内联脚本 {index}: {result.stderr}"
+    for source in parser.sources:
+        if source.startswith("/static/"):
+            assert (ROOT / source.split("?", 1)[0].lstrip("/")).is_file(), source
 
 
 def test_legacy_canvas_titles_are_escaped():

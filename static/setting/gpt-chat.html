@@ -7,7 +7,7 @@
     <link rel="icon" href="/static/logo.png" type="image/png">
     <title>GPT 对话</title>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <script>
         (function(){
             try {
@@ -107,8 +107,8 @@
             .action-btn span { display:none; }
         }
     </style>
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
     <style>
     /* ===== 深色青色覆盖（仅本页：将浅色主题统一为深色科技风） ===== */
     :root{
@@ -198,12 +198,12 @@
                     <p id="modelLabel">Ready</p>
                 </div>
                 <div class="top-actions">
-                    <button onclick="newConversation()" class="action-btn" title="新建对话" data-i18n-title="chat.newConversation"><i data-lucide="plus" class="w-4 h-4"></i><span data-i18n="chat.new">NEW</span></button>
-                    <button onclick="toggleHistory()" class="action-btn" title="历史对话" data-i18n-title="chat.history"><i data-lucide="history" class="w-4 h-4"></i><span data-i18n="chat.history">HISTORY</span></button>
+                    <button type="button" onclick="newConversation()" class="action-btn" title="新建对话" data-i18n-title="chat.newConversation"><i data-lucide="plus" class="w-4 h-4"></i><span data-i18n="chat.new">NEW</span></button>
+                    <button type="button" onclick="toggleHistory()" class="action-btn" title="历史对话" data-i18n-title="chat.history"><i data-lucide="history" class="w-4 h-4"></i><span data-i18n="chat.history">HISTORY</span></button>
                     <div id="historyPopover" class="history-popover">
                         <div class="flex items-center justify-between px-2 pb-3">
                             <span class="text-[10px] font-black uppercase tracking-[0.3em] text-gray-400" data-i18n="chat.historyTitle">Conversations</span>
-                            <button onclick="toggleHistory(false)" class="text-gray-400 hover:text-black"><i data-lucide="x" class="w-4 h-4"></i></button>
+                            <button type="button" onclick="toggleHistory(false)" class="text-gray-400 hover:text-black"><i data-lucide="x" class="w-4 h-4"></i></button>
                         </div>
                         <div id="threadList" class="thread-list"></div>
                     </div>
@@ -222,8 +222,8 @@
                         <div class="left-tools">
                             <div class="inline-controls">
                                 <div class="mode-switch">
-                                    <button id="chatModeBtn" class="active" onclick="setMode('chat')"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span data-i18n="chat.chatMode">Chat</span></button>
-                                    <button id="imageModeBtn" onclick="setMode('image')"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i><span data-i18n="chat.imageMode">Image</span></button>
+                                    <button type="button" id="chatModeBtn" class="active" onclick="setMode('chat')"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span data-i18n="chat.chatMode">Chat</span></button>
+                                    <button type="button" id="imageModeBtn" onclick="setMode('image')"><i data-lucide="image-plus" class="w-3.5 h-3.5"></i><span data-i18n="chat.imageMode">Image</span></button>
                                 </div>
                                 <div id="providerSwitchWrap" class="provider-switch">
                                     <select id="providerSelect" class="provider-select" onchange="setProvider(this.value)"></select>
@@ -231,22 +231,22 @@
                                 </div>
                                 <div id="imageControls" class="image-controls hidden">
                                     <div class="mini-ratio">
-                                        <button id="chat-ratio-square" class="active" onclick="setChatRatio('square')"><i data-lucide="square" class="w-3 h-3"></i>1:1</button>
-                                        <button id="chat-ratio-portrait" onclick="setChatRatio('portrait')"><i data-lucide="rectangle-vertical" class="w-3 h-3"></i>2:3</button>
-                                        <button id="chat-ratio-landscape" onclick="setChatRatio('landscape')"><i data-lucide="rectangle-horizontal" class="w-3 h-3"></i>3:2</button>
-                                        <button id="chat-ratio-portrait43" onclick="setChatRatio('portrait43')"><i data-lucide="rectangle-vertical" class="w-3 h-3"></i>3:4</button>
-                                        <button id="chat-ratio-landscape43" onclick="setChatRatio('landscape43')"><i data-lucide="rectangle-horizontal" class="w-3 h-3"></i>4:3</button>
-                                        <button id="chat-ratio-story" onclick="setChatRatio('story')"><i data-lucide="smartphone" class="w-3 h-3"></i>9:16</button>
-                                        <button id="chat-ratio-wide" onclick="setChatRatio('wide')"><i data-lucide="monitor" class="w-3 h-3"></i>16:9</button>
+                                        <button type="button" id="chat-ratio-square" class="active" onclick="setChatRatio('square')"><i data-lucide="square" class="w-3 h-3"></i>1:1</button>
+                                        <button type="button" id="chat-ratio-portrait" onclick="setChatRatio('portrait')"><i data-lucide="rectangle-vertical" class="w-3 h-3"></i>2:3</button>
+                                        <button type="button" id="chat-ratio-landscape" onclick="setChatRatio('landscape')"><i data-lucide="rectangle-horizontal" class="w-3 h-3"></i>3:2</button>
+                                        <button type="button" id="chat-ratio-portrait43" onclick="setChatRatio('portrait43')"><i data-lucide="rectangle-vertical" class="w-3 h-3"></i>3:4</button>
+                                        <button type="button" id="chat-ratio-landscape43" onclick="setChatRatio('landscape43')"><i data-lucide="rectangle-horizontal" class="w-3 h-3"></i>4:3</button>
+                                        <button type="button" id="chat-ratio-story" onclick="setChatRatio('story')"><i data-lucide="smartphone" class="w-3 h-3"></i>9:16</button>
+                                        <button type="button" id="chat-ratio-wide" onclick="setChatRatio('wide')"><i data-lucide="monitor" class="w-3 h-3"></i>16:9</button>
                                     </div>
                                     <div class="resolution-toggle" title="分辨率" data-i18n-title="chat.resolution">
-                                        <button id="chat-res-1k" class="resolution-option active" onclick="setChatResolution('1k')">1K</button>
-                                        <button id="chat-res-2k" class="resolution-option" onclick="setChatResolution('2k')">2K</button>
+                                        <button type="button" id="chat-res-1k" class="resolution-option active" onclick="setChatResolution('1k')">1K</button>
+                                        <button type="button" id="chat-res-2k" class="resolution-option" onclick="setChatResolution('2k')">2K</button>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                        <button id="sendBtn" onclick="sendMessage()" class="send-btn" title="发送" data-i18n-title="chat.send"><i data-lucide="send" class="w-5 h-5"></i></button>
+                        <button type="button" id="sendBtn" onclick="sendMessage()" class="send-btn" title="发送" data-i18n-title="chat.send"><i data-lucide="send" class="w-5 h-5"></i></button>
                     </div>
                 </div>
             </div>
@@ -583,7 +583,7 @@
 
         function renderRefs(){
             const strip = document.getElementById('refStrip');
-            strip.innerHTML = refs.map((ref,i) => `<div class="ref-chip"><img src="${String(ref.url).replace(/"/g,'&quot;')}"><button onclick="removeRef(${i})">×</button></div>`).join('');
+            strip.innerHTML = refs.map((ref,i) => `<div class="ref-chip"><img src="${String(ref.url).replace(/"/g,'&quot;')}"><button type="button" onclick="removeRef(${i})">×</button></div>`).join('');
         }
 
         function removeRef(i){ refs.splice(i,1); renderRefs(); }

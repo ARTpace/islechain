@@ -45,7 +45,7 @@ async def api_wildcards_get(name: str):
 
 @router.post("/api/wildcards")
 async def api_wildcards_create(payload: dict):
-    """创建新的用户通配符（写入 data/wildcards/imported/）
+    """创建新的用户通配符（写入用户数据目录的 wildcards/imported/）
 
     Body: { "name": "my_pack", "text": "line1\\nline2\\n..." , "overwrite": false }
     """

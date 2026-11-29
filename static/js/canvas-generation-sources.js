@@ -131,6 +131,12 @@ function generatorSources(gen){
                 refs:[{url:img.url, name:img.name || mediaKindForNode(img), role:img.role || '', kind:mediaKindForNode(img)}],
                 prompt:''
             }));
+            for(const item of items.filter(item=>item.type==='output')){
+                mediaRefsFromNode(item).forEach((ref,index)=>{
+                    sources.push({id:n.id+':'+item.id+':'+index,type:'group-'+ref.kind,groupId:n.id,
+                        label:ref.name,preview:ref.url,refs:[ref],prompt:''});
+                });
+            }
             const prompts = items.filter(x => x.type === 'prompt').map(p => p.text || '').filter(Boolean);
             if(prompts.length){
                 const combined = prompts.join('\n\n');
@@ -179,7 +185,11 @@ function generatorSources(gen){
             const refs=window.CanvasNodeCatalog?.imageRefs(n) || [];
             return {id:n.id, type:refs.length?'generatedImage':'prompt', label:(window.CanvasNodeCatalog?.definition(n)?.title || '扩展节点').slice(0,32), refs, preview:refs[0]?.url, prompt:n.outputText || ''};
         }
-        if(n.type === 'llm' && (n.mode || 'node') === 'node' && n.outputText) return {id:n.id, type:'llm', label:(n.outputText || 'LLM').slice(0, 32), refs:[], prompt:n.outputText || ''};
+        if(n.type === 'llm' && (n.mode || 'node') === 'node' && n.outputText){
+            const refs = n.agentChat ? getConnections().filter(link=>link.to===n.id)
+                .flatMap(link=>mediaRefsFromNode(getNodes().find(source=>source.id===link.from))) : [];
+            return {id:n.id, type:'llm', label:n.outputText.slice(0,32), refs, prompt:n.outputText};
+        }
         return null;
     }).flat().filter(Boolean);
 }

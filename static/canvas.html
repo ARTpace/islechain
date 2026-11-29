@@ -20,7 +20,7 @@
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <title>无限画布</title>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <script>
         (function(){
             try {
@@ -38,10 +38,10 @@
     <script src="/static/js/touch-mouse.js?v=44e687594d160a3d"></script>
     <script src="/static/js/i18n.js?v=c603ddbdd4169071"></script>
     <link rel="stylesheet" href="/static/css/canvas.css?v=e8d385dbb7294abc">
-    <link rel="stylesheet" href="/static/css/canvas-agent.css?v=37a70c5872e9ff95">
+    <link rel="stylesheet" href="/static/css/canvas-agent.css?v=1fe69bb29767f163">
     <link rel="stylesheet" href="/static/css/canvas-mask-editor.css?v=175091eed7b2a600">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
-    <link rel="stylesheet" href="/static/css/theme.css?v=ab7b7529203a252f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/theme.css?v=88343b9319c3c55c">
     <link rel="stylesheet" href="/static/css/canvas-overlay.css?v=7b44ea37ca66754a">
     <link rel="stylesheet" href="/static/css/canvas-media.css?v=f45e41c8c8c6cbaa">
     <link rel="stylesheet" href="/static/css/game-pipeline.css?v=7dc013dad67ad6e2">
@@ -84,20 +84,20 @@
             <div id="quickToolbar" class="panel toolbar editor-only collapsed">
                 <button class="tool-btn toolbar-toggle" type="button" onclick="toggleQuickToolbar()" title="展开快捷菜单" aria-label="展开快捷菜单"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
                 <div class="toolbar-items">
-                    <button class="tool-btn" data-tool="create" title="新建图片节点" onclick="addImageNode()"><i data-lucide="image-plus" class="w-4 h-4"></i><span data-i18n="canvas.image">图片</span></button>
-                    <button class="tool-btn" data-tool="create" title="新建提示词节点" onclick="addPromptNode()"><i data-lucide="text-cursor-input" class="w-4 h-4"></i><span data-i18n="canvas.prompt">提示词</span></button>
-                    <button class="tool-btn" data-tool="create" title="新建循环节点" onclick="addLoopNode()"><i data-lucide="repeat-2" class="w-4 h-4"></i><span data-i18n="canvas.loop">循环</span></button>
-                    <button class="tool-btn" data-tool="create" data-tool-break title="新建 LLM 节点" onclick="addLLMNode()"><i data-lucide="message-square-text" class="w-4 h-4"></i><span>LLM</span></button>
-                    <button class="tool-btn" data-tool="create" data-tool-break title="新建图像生成节点" onclick="addImageGenerationNode()"><i data-lucide="sparkles" class="w-4 h-4"></i><span>图像生成</span></button>
-                    <button class="tool-btn" data-tool="create" title="新建 API 生成节点" onclick="addGeneratorNode()"><i data-lucide="wand-sparkles" class="w-4 h-4"></i><span data-i18n="canvas.apiGenerate">API生成</span></button>
-                    <button class="tool-btn" data-tool="create" title="新建 Modelscope 生成节点" onclick="addMsGenNode()"><i data-lucide="cloud-lightning" class="w-4 h-4"></i><span data-i18n="canvas.msGenerate">MS生成</span></button>
-                    <button class="tool-btn" data-tool="create" data-tool-break title="新建视频生成节点" onclick="addVideoNode()"><i data-lucide="clapperboard" class="w-4 h-4"></i><span data-i18n="canvas.videoGenerate">视频生成</span></button>
-                    <button class="tool-btn" data-tool="create" title="新建 RH 生成节点" onclick="addRhNode()"><i data-lucide="workflow" class="w-4 h-4"></i><span data-i18n="canvas.rhGenerate">RH生成</span></button>
-                    <button class="tool-btn" data-tool="create" title="新建 ComfyUI 生成节点" onclick="addComfyNode()"><i data-lucide="workflow" class="w-4 h-4"></i><span>ComfyUI</span></button>
-                    <button class="tool-btn" data-tool="create" title="新建 LTX Director 节点" onclick="addLTXDirectorNode()"><i data-lucide="film" class="w-4 h-4"></i><span data-i18n="canvas.ltxDirector">LTX Director</span></button>
-                    <button class="tool-btn" data-tool="create" data-tool-break title="新建 Output 节点" onclick="addOutputNode()"><i data-lucide="circle-dot" class="w-4 h-4"></i><span>Output</span></button>
-                    <button class="tool-btn" data-tool="group" data-tool-break title="Ctrl+G 编组（任意类型节点）" onclick="groupSelectedImages()"><i data-lucide="group" class="w-4 h-4"></i><span data-i18n="canvas.group">分组</span></button>
-                    <button class="tool-btn" data-tool="ungroup" title="Ctrl+Shift+G 解组" onclick="ungroupSelectedGroups()"><i data-lucide="ungroup" class="w-4 h-4"></i><span>解组</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建图片节点" onclick="addImageNode()"><i data-lucide="image-plus" class="w-4 h-4"></i><span data-i18n="canvas.image">图片</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建提示词节点" onclick="addPromptNode()"><i data-lucide="text-cursor-input" class="w-4 h-4"></i><span data-i18n="canvas.prompt">提示词</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建循环节点" onclick="addLoopNode()"><i data-lucide="repeat-2" class="w-4 h-4"></i><span data-i18n="canvas.loop">循环</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" data-tool-break title="新建 LLM 节点" onclick="addLLMNode()"><i data-lucide="message-square-text" class="w-4 h-4"></i><span>LLM</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" data-tool-break title="新建图像生成节点" onclick="addImageGenerationNode()"><i data-lucide="sparkles" class="w-4 h-4"></i><span>图像生成</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建 API 生成节点" onclick="addGeneratorNode()"><i data-lucide="wand-sparkles" class="w-4 h-4"></i><span data-i18n="canvas.apiGenerate">API生成</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建 Modelscope 生成节点" onclick="addMsGenNode()"><i data-lucide="cloud-lightning" class="w-4 h-4"></i><span data-i18n="canvas.msGenerate">MS生成</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" data-tool-break title="新建视频生成节点" onclick="addVideoNode()"><i data-lucide="clapperboard" class="w-4 h-4"></i><span data-i18n="canvas.videoGenerate">视频生成</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建 RH 生成节点" onclick="addRhNode()"><i data-lucide="workflow" class="w-4 h-4"></i><span data-i18n="canvas.rhGenerate">RH生成</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建 ComfyUI 生成节点" onclick="addComfyNode()"><i data-lucide="workflow" class="w-4 h-4"></i><span>ComfyUI</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" title="新建 LTX Director 节点" onclick="addLTXDirectorNode()"><i data-lucide="film" class="w-4 h-4"></i><span data-i18n="canvas.ltxDirector">LTX Director</span></button>
+                    <button type="button" class="tool-btn" data-tool="create" data-tool-break title="新建 Output 节点" onclick="addOutputNode()"><i data-lucide="circle-dot" class="w-4 h-4"></i><span>Output</span></button>
+                    <button type="button" class="tool-btn" data-tool="group" data-tool-break title="Ctrl+G 编组（任意类型节点）" onclick="groupSelectedImages()"><i data-lucide="group" class="w-4 h-4"></i><span data-i18n="canvas.group">分组</span></button>
+                    <button type="button" class="tool-btn" data-tool="ungroup" title="Ctrl+Shift+G 解组" onclick="ungroupSelectedGroups()"><i data-lucide="ungroup" class="w-4 h-4"></i><span>解组</span></button>
                 </div>
                 <div class="toolbar-fixed">
                     <button id="canvasAgentToggle" class="tool-btn" type="button" title="画布 AI 对话" aria-label="画布 AI 对话" aria-expanded="false"><i data-lucide="sparkles" class="w-4 h-4"></i><span>AI 对话</span></button>
@@ -116,28 +116,28 @@
             <div id="selectionBox" class="selection-box"></div>
             <div id="selectionHub" class="selection-hub"></div>
             <div id="createMenu" class="create-menu">
-                <button class="menu-btn" onclick="menuAdd('assetSplit')"><i data-lucide="scissors" class="w-4 h-4"></i><span>素材拆分</span></button>
-                <button class="menu-btn" onclick="menuAdd('image')"><i data-lucide="image-plus" class="w-4 h-4"></i><span data-i18n="canvas.imageCard">上传节点</span></button>
-                <button class="menu-btn" onclick="menuAdd('prompt')"><i data-lucide="text-cursor-input" class="w-4 h-4"></i><span data-i18n="canvas.prompt">提示词</span></button>
-                <button class="menu-btn" onclick="menuAdd('loop')"><i data-lucide="repeat-2" class="w-4 h-4"></i><span data-i18n="canvas.loopNode">循环节点</span></button>
-                <button class="menu-btn" onclick="menuAdd('llm')"><i data-lucide="message-square-text" class="w-4 h-4"></i><span data-i18n="canvas.llmNode">LLM 节点</span></button>
-                <button class="menu-btn" onclick="menuAdd('imageGen')"><i data-lucide="sparkles" class="w-4 h-4"></i><span>图像生成</span></button>
-                <button class="menu-btn" onclick="menuAdd('cliComfy')"><i data-lucide="workflow" class="w-4 h-4"></i><span>Comfy CLI</span></button>
-                <button class="menu-btn" onclick="menuAdd('cliTripo')"><i data-lucide="box" class="w-4 h-4"></i><span>Tripo CLI</span></button>
-                <button class="menu-btn" onclick="menuAdd('cliJimeng')"><i data-lucide="sparkles" class="w-4 h-4"></i><span>即梦 CLI</span></button>
-                <button class="menu-btn" onclick="menuAdd('cliCodex')"><i data-lucide="code" class="w-4 h-4"></i><span>Codex CLI</span></button>
-                <button class="menu-btn" onclick="menuAdd('cliGemini')"><i data-lucide="bot" class="w-4 h-4"></i><span>Antigravity CLI</span></button>
-                <button class="menu-btn" onclick="menuAdd('blenderGen')"><i data-lucide="boxes" class="w-4 h-4"></i><span>AI 建模</span></button>
-                <button class="menu-btn" onclick="menuAdd('blenderScene')"><i data-lucide="clapperboard" class="w-4 h-4"></i><span>Blender 场景</span></button>
-                <button class="menu-btn" onclick="menuAdd('generator')"><i data-lucide="wand-sparkles" class="w-4 h-4"></i><span data-i18n="canvas.apiGenerate">API生成</span></button>
-                <button class="menu-btn" onclick="menuAdd('msgen')"><i data-lucide="cloud-lightning" class="w-4 h-4"></i><span data-i18n="canvas.modelscopeGenerate">Modelscope生成</span></button>
-                <button class="menu-btn" onclick="menuAdd('video')"><i data-lucide="clapperboard" class="w-4 h-4"></i><span data-i18n="canvas.videoGenerateNode">视频生成</span></button>
-                <button class="menu-btn" onclick="menuAdd('rh')"><i data-lucide="workflow" class="w-4 h-4"></i><span data-i18n="canvas.rhGenerate">RH生成</span></button>
-                <button class="menu-btn" onclick="menuAdd('comfy')"><i data-lucide="workflow" class="w-4 h-4"></i><span data-i18n="canvas.comfyGenerate">ComfyUI 生成</span></button>
-                <button class="menu-btn" onclick="menuAdd('ltxDirector')"><i data-lucide="film" class="w-4 h-4"></i><span data-i18n="canvas.ltxDirector">LTX Director</span></button>
-                <button class="menu-btn" onclick="menuAdd('minimax')"><i data-lucide="sparkles" class="w-4 h-4"></i><span>MiniMax H3</span></button>
-                <button class="menu-btn" onclick="menuAdd('webapp')"><i data-lucide="app-window" class="w-4 h-4"></i><span>网页节点</span></button>
-                <button class="menu-btn" onclick="menuAdd('output')"><i data-lucide="circle-dot" class="w-4 h-4"></i>Output</button>
+                <button type="button" class="menu-btn" onclick="menuAdd('assetSplit')"><i data-lucide="scissors" class="w-4 h-4"></i><span>素材拆分</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('image')"><i data-lucide="image-plus" class="w-4 h-4"></i><span data-i18n="canvas.imageCard">上传节点</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('prompt')"><i data-lucide="text-cursor-input" class="w-4 h-4"></i><span data-i18n="canvas.prompt">提示词</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('loop')"><i data-lucide="repeat-2" class="w-4 h-4"></i><span data-i18n="canvas.loopNode">循环节点</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('llm')"><i data-lucide="message-square-text" class="w-4 h-4"></i><span data-i18n="canvas.llmNode">LLM 节点</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('imageGen')"><i data-lucide="sparkles" class="w-4 h-4"></i><span>图像生成</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('cliComfy')"><i data-lucide="workflow" class="w-4 h-4"></i><span>Comfy CLI</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('cliTripo')"><i data-lucide="box" class="w-4 h-4"></i><span>Tripo CLI</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('cliJimeng')"><i data-lucide="sparkles" class="w-4 h-4"></i><span>即梦 CLI</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('cliCodex')"><i data-lucide="code" class="w-4 h-4"></i><span>Codex CLI</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('cliGemini')"><i data-lucide="bot" class="w-4 h-4"></i><span>Antigravity CLI</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('blenderGen')"><i data-lucide="boxes" class="w-4 h-4"></i><span>AI 建模</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('blenderScene')"><i data-lucide="clapperboard" class="w-4 h-4"></i><span>Blender 场景</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('generator')"><i data-lucide="wand-sparkles" class="w-4 h-4"></i><span data-i18n="canvas.apiGenerate">API生成</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('msgen')"><i data-lucide="cloud-lightning" class="w-4 h-4"></i><span data-i18n="canvas.modelscopeGenerate">Modelscope生成</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('video')"><i data-lucide="clapperboard" class="w-4 h-4"></i><span data-i18n="canvas.videoGenerateNode">视频生成</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('rh')"><i data-lucide="workflow" class="w-4 h-4"></i><span data-i18n="canvas.rhGenerate">RH生成</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('comfy')"><i data-lucide="workflow" class="w-4 h-4"></i><span data-i18n="canvas.comfyGenerate">ComfyUI 生成</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('ltxDirector')"><i data-lucide="film" class="w-4 h-4"></i><span data-i18n="canvas.ltxDirector">LTX Director</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('minimax')"><i data-lucide="sparkles" class="w-4 h-4"></i><span>MiniMax H3</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('webapp')"><i data-lucide="app-window" class="w-4 h-4"></i><span>网页节点</span></button>
+                <button type="button" class="menu-btn" onclick="menuAdd('output')"><i data-lucide="circle-dot" class="w-4 h-4"></i>Output</button>
             </div>
             <div id="linkCreateMenu" class="create-menu"></div>
             <div id="nodeInputMenu" class="create-menu"></div>
@@ -446,12 +446,13 @@
     <script src="/static/modules/video-trimmer.js?v=9d0c5a03cd22520e"></script>
     <script src="/static/modules/canvas-quick-start.js?v=ba2ca38d8a340100"></script>
     <script src="/static/modules/web-node.js?v=4e44c7c9e225957c"></script>
-    <script src="/static/js/canvas-generation-node.js?v=3ebe0e34aa3d302a"></script>
+    <script src="/static/js/canvas-generation-node.js?v=9654f497a5a230a9"></script>
     <link rel="stylesheet" href="/static/css/canvas-materials.css?v=974a24bcd0b446d4">
-    <script src="/static/js/canvas-material-plan.js?v=cb05b84744f8ce3a"></script>
+    <script src="/static/js/canvas-material-plan.js?v=f83bd79e3a75d78a"></script>
     <script src="/static/js/canvas-materials.js?v=4b3975f190eadc60"></script>
     <script src="/static/js/canvas-material-preview.js?v=b64a76c384659106"></script>
-    <script src="/static/js/canvas-color-tags.js?v=42b16126eec1f08e"></script>
+    <script src="/static/modules/ui-kit.js?v=566d1fd78e181a2f"></script>
+    <script src="/static/js/canvas-color-tags.js?v=c00042da53a99da8"></script>
     <script src="/static/js/canvas-image-tools.js?v=967b4c277162af3b"></script>
     <script src="/static/modules/comfyui-registry.js?v=be26df16a72144d6"></script>
     <script src="/static/modules/comfyui-gaoqingxiufu.js?v=c3c0f546927389e4"></script>
@@ -467,21 +468,21 @@
     <script src="/static/nodes/cli-gen/index.js?v=88d5a200b25990f5"></script>
     <link rel="stylesheet" href="/static/nodes/blender-gen/workspace.css?v=2796da18db6f6e1b">
     <script src="/static/nodes/blender-gen/workspace.js?v=1c08d1679ad60ab5"></script>
-    <script src="/static/nodes/blender-gen/index.js?v=a10d75d0371ae235"></script>
+    <script src="/static/nodes/blender-gen/index.js?v=6be07c924670bf3a"></script>
     <script src="/static/nodes/msgen/index.js?v=e3d7f9cefa487a50"></script>
     <script src="/static/nodes/loop/index.js?v=1c168df661e2f64f"></script>
-    <script src="/static/nodes/llm/index.js?v=c0270d7d56973686"></script>
+    <script src="/static/nodes/llm/index.js?v=086659bccbcab960"></script>
     <script src="/static/nodes/generator/index.js?v=4f884421eb237f74"></script>
     <script src="/static/nodes/video/index.js?v=6da3fd35503d4a12"></script>
     <script src="/static/nodes/ltx-director/index.js?v=fae766274ea9b6ee"></script>
     <script src="/static/nodes/minimax/helpers.js?v=46a6285154abd1f3"></script>
     <script src="/static/nodes/minimax/runninghub.js?v=6b712a9824c7f9ab"></script>
     <script src="/static/nodes/minimax/index.js?v=05f10522a2482123"></script>
-    <script src="/static/js/preset-info.js?v=fe725527b788cf43"></script>
-    <script src="/static/js/canvas-generation-sources.js?v=667e479aa86ebf3a"></script>
+    <script src="/static/js/preset-info.js?v=f3ef170c5ed8160b"></script>
+    <script src="/static/js/canvas-generation-sources.js?v=a61e8c2bcd7d8c0d"></script>
     <script src="/static/js/canvas-schema.js?v=d0ed50ed3535139d"></script>
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
-    <script src="/static/js/canvas.js?v=affc46dd44a7a85a"></script>
+    <script src="/static/js/canvas.js?v=9f387aac18cdc05e"></script>
     <script src="/static/modules/canvas-overlay-bridge.js?v=da25b16b61b9e054"></script>
     <script src="/static/js/game-pipeline.js?v=c4e7803b17094ae5"></script>
     <script src="/static/js/game-authoring.js?v=4e7684120d9bfd13"></script>
@@ -490,10 +491,10 @@
     <script src="/static/js/game-model-import.js?v=3b5b5ee81dc38a0e"></script>
     <script src="/static/js/game-model3d.js?v=37aa22965066c3d2"></script>
     <script src="/static/js/game-extra-nodes.js?v=cf361cc212b70c25"></script>
-    <script src="/static/js/game-workflow.js?v=ecb57d18337237fe"></script>
+    <script src="/static/js/game-workflow.js?v=e34d8392235c2d81"></script>
     <script src="/static/modules/external-asset-drop.js?v=3cd3330ae77f3a9c"></script>
     <script src="/static/js/canvas-agent-markdown.js?v=ab4e07a1e3fe8b90"></script>
-    <script src="/static/js/canvas-agent-state.js?v=d2c5cac6b88b606f"></script>
-    <script src="/static/js/canvas-agent.js?v=27553815813c9250"></script>
+    <script src="/static/js/canvas-agent-state.js?v=29fded8e2bb73e98"></script>
+    <script src="/static/js/canvas-agent.js?v=d47b7de15f5dd8e7"></script>
 </body>
 </html>

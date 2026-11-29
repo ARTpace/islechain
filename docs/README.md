@@ -21,6 +21,10 @@ Vue、React、Svelte 等框架仅为候选方案，尚未决定迁移。当前�
 
 ## 文档导航
 
+- [工具 UI 设计规则](ui-design-rules.md)：新功能和界面修改的强制依据，未覆盖的新设计须先确认。
+
+- [应用界面统一与工具能力复用开发方案](tool-ui-reuse-development.md)：以文生图、对话生图为基准，先迁移抠图与高清修复，明确公共组件、工具定制及验收边界（待实施）。
+
 - [游戏代码开发对齐](game-development-alignment.md)：后台开发任务、Agent自由试玩与剩余工程执行架构。
 
 - [项目架构草案](architecture.md)：须以当前代码与验证报告为准。
@@ -42,6 +46,7 @@ Vue、React、Svelte 等框架仅为候选方案，尚未决定迁移。当前�
 ## 功能开发与工程目录
 
 - [工程目录与提交约定](repository-layout.md)
+- [数据存储与仓库卫生优化方案](data-storage-repository-hygiene.md)：用户数据路径、Git 索引与历史、忽略规则、打包安全、迁移与验收；核心路径、备份/恢复 API、迁移冲突重试、生命周期 dry-run 与显式确认清理、打包防护已实施，NSIS 构建及安装载荷验收通过，系统实装、索引和历史仍待专项处理。
 - [AI 节点与 ComfyUI 开发记录](comfyui-agent-development.md)
 - [画布节点移植](canvas-porting-guide.md)
 - [画布图像生成节点](canvas-image-generation-node.md)

@@ -159,9 +159,26 @@ async def canvas_llm(payload: _main.CanvasLLMRequest):
 # --- 对话管理 ---
 
 @router.get("/api/conversations")
-async def conversations(request: Request, x_user_id: str = Header(default=""), offset: int = 0, limit: int = None):
+async def conversations(request: Request, x_user_id: str = Header(default=""), offset: int = 0,
+                        limit: int = None, q: str = "", archived: bool = False):
     user_id = _main.account_dirname()
-    records = _main.list_conversations(user_id)
+    records = _main.list_conversations(user_id, archived=archived)
+    query = q.strip().casefold()[:200]
+    if query:
+        matches = []
+        for item in records:
+            if query not in item["title"].casefold():
+                try:
+                    conversation = _main.load_conversation(user_id, item["id"])
+                except HTTPException as exc:
+                    if exc.status_code == 404:
+                        continue
+                    raise
+                if not any(query in str(message.get("content") or "").casefold()
+                           for message in conversation["messages"]):
+                    continue
+            matches.append(item)
+        records = matches
     # ponytail: 不传分页参数的旧客户端仍返回完整列表。
     if limit is None:
         return {"user_id": user_id, "conversations": records}
@@ -185,6 +202,24 @@ async def delete_conversation(conversation_id: str, request: Request, x_user_id:
     path = _main.conversation_path(user_id, conversation_id)
     if os.path.exists(path):
         os.remove(path)
+    return {"ok": True}
+
+
+class ConversationArchiveRequest(BaseModel):
+    archived: bool
+
+
+@router.patch("/api/conversations/{conversation_id}/archive")
+async def archive_conversation(conversation_id: str, payload: ConversationArchiveRequest):
+    user_id = _main.account_dirname()
+    conversation = _main.load_conversation(user_id, conversation_id)
+    if conversation.get("persona_id"):
+        raise HTTPException(409, "该会话属于角色试聊")
+    if payload.archived:
+        conversation.setdefault("archived_at", _main.now_ms())
+    else:
+        conversation.pop("archived_at", None)
+    _main.save_conversation(user_id, conversation, update_archive=True)
     return {"ok": True}
 
 class ConversationImagesRequest(BaseModel):
@@ -260,6 +295,7 @@ async def delete_conversation_messages(conversation_id: str, payload: Conversati
     remove = {item for item in payload.message_ids if item}
     if remove:
         conversation["messages"] = [item for item in (conversation.get("messages") or []) if item.get("id") not in remove]
+        conversation.pop("history_summary", None)
         conversation["updated_at"] = _main.now_ms()
         _main.save_conversation(user_id, conversation)
     return {"ok": True}

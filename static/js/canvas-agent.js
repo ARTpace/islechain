@@ -40,6 +40,8 @@
         {title:'补 5 条风格描述',tag:'提示词',icon:'text',prompt:'为选中的提示词节点补充 5 条可直接使用的风格描述。'},
         {title:'把选中的图片整理成一组',tag:'整理',icon:'group',prompt:'把当前选中的图片节点整理成一个分组，并保持现有连线不变。'},
     ];
+    function createChat(nodeId='') {
+    const panelId=nodeId ? 'canvasAgentPrompt-'+nodeId : 'canvasAgentPrompt';
     let panel, configs = [], models = [], controller = null, candidate = null, base = '', sourceCanvas = '', candidateMessageId='';
     let chatCanvasId='', chat={messages:[],draft:'',model:'',serverIds:[]}, references=[], saveTimer=null;
     let configsReady=false;
@@ -68,15 +70,36 @@
         return snap;
     }
     function fingerprint() { const {selectedNodeIds,...data}=snapshot();return JSON.stringify(data); }
+    // 角色形象锚定：画布选定的角色若设了严格模式，生成类节点统一带上外观前缀。
+    // 契约与对话生图共用一份（/api/packs/personas/{id}/visual），不在这里另立规则。
+    async function personaVisualFor(personaId) {
+        if (!personaId) return null;
+        try {
+            const response = await fetch('/api/packs/personas/' + encodeURIComponent(personaId) + '/visual');
+            if (!response.ok) return null;
+            const data = await response.json();
+            if (!data.active || data.visual?.strength !== 'strict') return null;
+            const prefix = String(data.visual.image_prompt || '').trim();
+            return prefix ? {prefix} : null;
+        } catch (_) { return null; }
+    }
+    function withPersonaVisual(prompt, visual) {
+        const text = String(prompt || '');
+        if (!visual?.prefix || text.toLowerCase().includes(visual.prefix.toLowerCase())) return text;
+        return text.trim() ? visual.prefix + ', ' + text : visual.prefix;
+    }
     function notice(message) { if($('notice'))$('notice').textContent=message || ''; }
     function persist(session=chat,id=chatCanvasId) {
         if(!id)return;
         try{window.CanvasAgentState.save(id,session);}catch{notice('浏览器存储已满或不可用；本次对话仍可继续，刷新前请保留重要内容。');}
     }
     function loadChat() {
-        if(!panel || !canvas?.id || chatCanvasId===canvas.id)return;
+        const key=canvas?.id && (nodeId ? canvas.id+'::'+nodeId : canvas.id);
+        if(!panel || !key || chatCanvasId===key)return;
         clearTimeout(saveTimer);persist();controller?.abort();
-        chatCanvasId=canvas.id;chat=window.CanvasAgentState.load(chatCanvasId);references=[];candidate=null;candidateMessageId='';collapsed.clear();
+        const defaults = nodeId ? nodes.find(node => node.id === nodeId)?.agentDefaults : undefined;
+        chatCanvasId=key;chat=window.CanvasAgentState.load(chatCanvasId, defaults);
+        if (!chat.personaId) { try { chat.personaId = localStorage.getItem('islechain-active-persona') || ''; } catch {} }references=[];candidate=null;candidateMessageId='';collapsed.clear();
         $('prompt').value=chat.draft;syncComposer();renderMessages();renderReferences();renderPicks();renderExtras();
         $('canvas-title').textContent=canvas.title || '';
     }
@@ -129,6 +152,25 @@
             const message=chat.messages.find(item=>item.id===button.dataset.copy);if(!message)return;
             try{await navigator.clipboard.writeText(message.text || '');notice('已复制回复内容');}catch{notice('复制失败，请手动选择文本');}
         });
+        host.querySelectorAll('[data-xp]').forEach(button=>button.onclick=()=>personaFeedback('accept', button));
+        host.querySelectorAll('[data-habit]').forEach(button=>button.onclick=()=>personaFeedback('habit', button));
+        host.querySelectorAll('[data-node-output]').forEach(button=>button.onclick=async()=>{
+            const message=chat.messages.find(item=>item.id===button.dataset.nodeOutput);
+            const node=nodes.find(item=>item.id===nodeId && item.agentChat);
+            if(!node || !message?.text || !['completed','applied'].includes(message.status))return;
+            node.outputText=message.text;
+            syncGeneratorInputs();
+            scheduleSave();
+            if(!button.dataset.generate){notice('已设为节点输出');return;}
+            const targets=[...new Set(connections.filter(link=>link.from===nodeId).map(link=>link.to))]
+                .filter(id=>nodes.some(item=>item.id===id && item.type==='imageGen'));
+            if(!targets.length){notice('请连接图像生成节点');return;}
+            button.disabled=true;
+            try{
+                await Promise.all(targets.map(id=>window.CanvasImageGeneration.run(id)));
+            }catch(error){notice(error.message);}
+            finally{button.disabled=false;}
+        });
         host.querySelectorAll('[data-retry]').forEach(button=>button.onclick=()=>{
             const index=chat.messages.findIndex(item=>item.id===button.dataset.retry);
             const previous=[...chat.messages.slice(0,Math.max(0,index))].reverse().find(item=>item.role==='user');
@@ -166,8 +208,9 @@
                 ${thoughtBlock(message, trace, working, expanded)}
                 ${message.text?`<div class="canvas-agent-content">${renderMarkdown(message.text)}</div>`:''}
                 ${message.summary?proposalBlock(message, active):''}
+                ${nodeId && message.text && ['completed','applied'].includes(message.status)?`<div class="canvas-agent-actions"><button type="button" data-node-output="${esc(message.id)}">用作节点输出</button><button type="button" data-node-output="${esc(message.id)}" data-generate="1">运行下游生图</button></div>`:''}
                 ${state?`<div class="canvas-agent-message-state">${esc(state)}</div>`:''}
-                ${message.text && !working?`<div class="canvas-agent-actions"><button type="button" data-copy="${esc(message.id)}" title="复制" aria-label="复制">${icon('copy')}</button><button type="button" data-retry="${esc(message.id)}" title="重新编辑这条提问" aria-label="重新编辑">${icon('refresh')}</button></div>`:''}
+                ${message.text && !working?`<div class="canvas-agent-actions"><button type="button" data-copy="${esc(message.id)}" title="复制" aria-label="复制">${icon('copy')}</button><button type="button" data-xp="${esc(message.id)}" title="采纳" aria-label="采纳">+XP</button><button type="button" data-habit="${esc(message.id)}" title="记住习惯" aria-label="记住习惯">习惯</button><button type="button" data-retry="${esc(message.id)}" title="重新编辑这条提问" aria-label="重新编辑">${icon('refresh')}</button></div>`:''}
             </div></article>`;
     }
     function thoughtBlock(message, trace, working, expanded) {
@@ -329,9 +372,15 @@
             <div class="canvas-agent-references" data-agent="references"></div>
             <div class="canvas-agent-extra" data-agent="extra-refs"></div>
             <form data-agent="form" class="canvas-agent-composer">
-              <label class="canvas-agent-input-label" for="canvasAgentPrompt">告诉 AI 如何编辑画布</label>
-              <textarea id="canvasAgentPrompt" data-agent="prompt" rows="1" maxlength="16000" placeholder="描述修改，添加新功能，或者随便问点什么"></textarea>
+              <label class="canvas-agent-input-label" for="${esc(panelId)}">告诉 AI 如何编辑画布</label>
+              <textarea id="${esc(panelId)}" data-agent="prompt" rows="1" maxlength="16000" placeholder="描述修改，添加新功能，或者随便问点什么"></textarea>
               <div class="canvas-agent-compose-actions">
+                <select class="canvas-agent-model-pill" data-agent="persona" aria-label="人设"><option value="">无设定</option></select>
+                <select class="canvas-agent-model-pill" data-agent="skill" aria-label="技能"><option value="">选择技能</option></select>
+                <button type="button" class="canvas-agent-model-pill" data-agent="skill-palette" title="已装备技能" aria-label="已装备技能">技能</button>
+                <span title="常驻用量" style="display:inline-block;width:48px;height:4px;background:var(--ui-soft);border-radius:4px"><i data-agent="pin-meter" style="display:block;height:4px;background:var(--ui-accent);width:0"></i></span>
+                <select class="canvas-agent-model-pill" data-agent="skill-reference" aria-label="技能阶段" hidden></select>
+                ${nodeId ? '<button class="canvas-agent-model-pill" type="submit" data-agent="execute">执行节点</button>' : ''}
                 <button type="button" class="canvas-agent-round" data-agent="attach" title="添加引用或工具" aria-label="添加引用或工具" aria-expanded="false">${icon('plus')}</button>
                 <span class="canvas-agent-spacer"></span>
                 <button type="button" class="canvas-agent-model-pill" data-agent="model-btn" aria-haspopup="menu" aria-expanded="false"><span data-agent="model-label">模型</span>${icon('chevronDown')}</button>
@@ -350,14 +399,33 @@
             <p class="canvas-agent-notice" data-agent="notice" role="status"></p>
             <div class="canvas-agent-input-hint">Enter 发送 · Shift + Enter 换行</div>
           </footer>`;
-        document.body.append(panel);
-        $('close').onclick=closePanel;
+        if(nodeId){
+            panel.classList.add('canvas-agent-inline');
+            panel.hidden=false;
+            panel.querySelector('.canvas-agent-resize').remove();
+            $('close').remove();
+            for(const event of ['mousedown','pointerdown','dblclick','keydown','wheel']){
+                panel.addEventListener(event, e=>e.stopPropagation());
+            }
+        }else document.body.append(panel);
+        if(!nodeId)$('close').onclick=closePanel;
         $('new-chat').onclick=newChat;
         $('stop').onclick=()=>controller?.abort();
         $('mic').onclick=toggleMic;
-        $('form').onsubmit=event=>{event.preventDefault();if(!$('prompt').value.trim()){$('prompt').focus();return;}run().catch(error=>notice(error.message));};
-        $('prompt').onkeydown=event=>{if(event.key==='Enter' && !event.shiftKey && !event.isComposing){event.preventDefault();if(!controller)$('form').requestSubmit();}};
+        $('form').onsubmit=event=>{event.preventDefault();if(!$('prompt').value.trim()){$('prompt').focus();return;}run(event.submitter?.dataset.agent === 'execute').catch(error=>notice(error.message));};
+        $('prompt').onkeydown=event=>{
+            if(event.key==='/' && !$('prompt').value){event.preventDefault();openSkillPalette();return;}
+            if(event.key==='Enter' && !event.shiftKey && !event.isComposing){event.preventDefault();if(!controller)$('form').requestSubmit($('run'));}
+        };
         $('prompt').oninput=syncComposer;
+        $('persona').onchange=()=>{chat.personaId=$('persona').value;persist();syncPersonaTools();};
+        $('skill').onchange=()=>{
+            chat.skillName=$('skill').value;chat.skillReference='';persist();
+            refreshSkillReference().catch(error=>notice(error.message));
+        };
+        $('skill-palette').onclick=()=>openSkillPalette();
+        $('skill-reference').onchange=()=>{chat.skillReference=$('skill-reference').value;persist();};
+        $('skill').onfocus=()=>refreshSkills().catch(error=>notice(error.message));
         $('attach').onclick=()=>toggleMenu('attach-menu');
         $('model-btn').onclick=()=>{renderModelMenu();toggleMenu('model-menu');};
         panel.querySelector('[data-menu="refs"]').onclick=()=>{
@@ -369,6 +437,7 @@
             const picker=$('tool-picker');picker.hidden=!picker.hidden;
             if(!picker.hidden)renderPicks();
         };
+        if(!nodeId){
         document.addEventListener('pointerdown',event=>{
             if(!panel || panel.hidden || !(event.target instanceof Element))return;
             if(event.target.closest('.canvas-agent-menu') || event.target.closest('[data-agent="attach"]') || event.target.closest('[data-agent="model-btn"]'))return;
@@ -383,8 +452,9 @@
         const finish=()=>{document.body.classList.remove('canvas-agent-resizing');try{localStorage.setItem('canvas-agent-width',String(width));}catch{}};
         resize.onpointerup=finish;resize.onpointercancel=finish;
         resize.onkeydown=event=>{if(['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();width=setWidth(width+(event.key==='ArrowLeft'?16:-16));finish();}};
-        window.addEventListener('beforeunload',()=>{clearTimeout(saveTimer);persist();});
-        panel.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!$('attach-menu').hidden || !$('model-menu').hidden)closeMenus();else closePanel();}});
+        }
+        if(!nodeId)window.addEventListener('beforeunload',()=>{clearTimeout(saveTimer);persist();});
+        panel.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!$('attach-menu').hidden || !$('model-menu').hidden)closeMenus();else if(!nodeId)closePanel();}});
         try{suggestionsHidden=localStorage.getItem(SUGGEST_KEY)==='1';}catch{}
         window.lucide?.createIcons();
     }
@@ -453,12 +523,124 @@
         const count=$('tool-count');
         if(count)count.textContent=chat.serverIds.length?`已选 ${chat.serverIds.length}`:'';
     }
-    async function run() {
-        if(controller)return;
+    async function requestOptions(url) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('无法读取人设或技能库');
+        return response.json();
+    }
+    async function refreshSkillReference() {
+        const field = $('skill-reference');
+        const name = chat.skillName;
+        field.hidden = true;
+        if (!name) return;
+        const data = await requestOptions('/api/packs/skills/' + encodeURIComponent(name));
+        if (chat.skillName !== name) return;
+        field.replaceChildren(new Option('技能入口', ''), ...(data.references || []).map(path => new Option(path.replace(/^references\//, ''), path)));
+        field.value = chat.skillReference || '';
+        field.hidden = !data.references?.length;
+    }
+    async function personaFeedback(kind, button) {
+        if (!chat.personaId) { notice('先选择角色'); return; }
+        button.disabled = true;
+        try {
+            if (kind === 'habit') {
+                const message = chat.messages.find(item => item.id === button.dataset.habit);
+                const habit = (message?.text || '').trim().slice(0, 80);
+                if (!habit) return;
+                await fetch('/api/packs/personas/' + encodeURIComponent(chat.personaId) + '/habits', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({habit})});
+                notice('已记住习惯');
+            } else {
+                await fetch('/api/packs/growth/feedback', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({persona_id:chat.personaId, kind:'accept', skill:chat.skillName || '', note:'采纳'})});
+                notice('已采纳');
+            }
+        } catch (error) { notice(error.message); }
+        finally { button.disabled = false; }
+    }
+    async function syncPersonaTools() {
+        if (!chat.personaId) return;
+        try {
+            const item = await requestOptions('/api/packs/personas/' + encodeURIComponent(chat.personaId));
+            chat.equippedSkills = (item.skill_bindings || []).map(rule => rule.skill);
+            if (item.preferred_chat_model && item.preferred_chat_model.model) {
+                const next = JSON.stringify([item.preferred_chat_model.provider || '', item.preferred_chat_model.model]);
+                if (models.some(model => JSON.stringify([model.provider, model.model]) === next)) chat.model = next;
+            }
+            const bar = $('pin-meter');
+            if (bar) bar.style.width = Math.round((item.pin_ratio || 0) * 100) + '%';
+            if (Array.isArray(item.server_ids) && item.server_ids.length) {
+                chat.serverIds = item.server_ids.slice(0, 8);
+                persist();
+                renderPicks();
+            }
+        } catch { /* 角色详情读不到时保持当前工具选择 */ }
+    }
+    function openSkillPalette() {
+        const equipped = chat.equippedSkills || [];
+        const menu = $('attach-menu');
+        menu.hidden = false;
+        menu.innerHTML = equipped.map(name => `<button type="button" data-equip="${esc(name)}">${esc(name)}</button>`).join('') || '<p>这个角色还没有装备技能</p>';
+        menu.querySelectorAll('[data-equip]').forEach(button => button.onclick = () => {
+            chat.skillName = button.dataset.equip;
+            $('skill').value = chat.skillName;
+            $('prompt').value = ($('prompt').value ? $('prompt').value + ' ' : '') + chat.skillName;
+            menu.hidden = true;
+            persist();
+            syncComposer();
+        });
+    }
+    async function refreshSkills() {
+        const [presets, library] = await Promise.all([
+            requestOptions('/api/packs/personas'), requestOptions('/api/packs/skills')
+        ]);
+        $('persona').replaceChildren(new Option('无设定', ''), ...(presets.personas || []).map(item => new Option(item.name + ' · ' + ({chat:'对话',smart:'提示词',game:'游戏',material:'材质'}[item.source] || item.source), item.id)));
+        $('skill').replaceChildren(new Option('选择技能', ''), ...(library.skills || []).map(name => new Option(name, name)));
+        $('persona').value = chat.personaId && !chat.personaId.includes(':') ? 'chat:' + chat.personaId : chat.personaId || '';
+        $('skill').value = chat.skillName || '';
+        await refreshSkillReference();
+    }
+    const nodeExecutors = {
+        imageGen: (node, prompt, refs) => window.CanvasImageGeneration.run(node.id, {materialPrompt:prompt, extraReferences:refs}),
+        blenderGen: (node, prompt, refs) => window.BlenderGenNode.run(node.id, {agentPrompt:prompt, extraReferences:refs}),
+        gamePlan: (node, prompt) => window.GameWorkflow.execute(node, 'plan', undefined, prompt),
+        gameAssets: (node, prompt) => window.GameWorkflow.execute(node, 'assets', undefined, prompt),
+        prompt: (node, prompt) => { pushUndo(); node.text=prompt; syncGeneratorInputs(); refreshNodes([node.id]); scheduleSave(); }
+    };
+    async function run(executeNodes = false, delegation = null) {
+        if(controller) {
+            if(delegation) throw new Error('组员正在处理其他任务');
+            return;
+        }
+        delegation?.signal.throwIfAborted();
         if(!canvas?.id)throw new Error('请先打开画布');
         loadChat();
-        const prompt=$('prompt').value.trim();if(!prompt)throw new Error('请描述希望完成的任务');
+        const prompt=(delegation?.prompt ?? $('prompt').value).trim();if(!prompt)throw new Error('请描述希望完成的任务');
         const model=models[selectedModelIndex()] || models[0];if(!model)throw new Error('请先在 API 配置中添加聊天模型');
+        if(nodeId){
+            const upstream=new Set(connections.filter(link=>link.to===nodeId).map(link=>link.from));
+            references=[...new Map([...references,...nodes.filter(node=>upstream.has(node.id)).map(node=>({
+                id:node.id,label:node.name || node.title || nodeLabels[node.type] || node.type
+            }))].map(ref=>[ref.id,ref])).values()].slice(0,24);
+        }
+        if (delegation) references = [...new Map([...references, ...delegation.references]
+            .map(ref => [ref.id, ref])).values()].slice(0,24);
+        const team = !delegation && nodeId ? nodes.filter(node => node.agentChat &&
+            connections.some(link => link.from === nodeId && link.to === node.id)) : [];
+        const isSupervisor = nodes.some(node => node.id === nodeId && node.agentSupervisor);
+        executeNodes = executeNodes || (!delegation && isSupervisor);
+        const upstreamResults=nodeId ? connections.filter(link=>link.to===nodeId)
+            .map(link=>nodes.find(node=>node.id===link.from))
+            .filter(node=>node && node.id !== delegation?.supervisor && (node.outputText || node.text))
+            .map(node=>({nodeId:node.id, result:node.outputText || node.text})) : [];
+        const context=upstreamResults.length ? JSON.stringify(upstreamResults) : '';
+        const prefix='\n\n以下是上游节点的参考结果。按用户本轮任务使用这些资料：\n';
+        const targets = executeNodes ? nodes.filter(node => (node.agentChat || Object.hasOwn(nodeExecutors,node.type)) && connections.some(link => link.from === nodeId && link.to === node.id)) : [];
+        if (executeNodes && !targets.length) throw new Error('请先连接支持执行的节点（生图、建模、提示词、策划、资产拆解或 AI 对话）');
+        const executionRules = executeNodes ? '\n仅输出 JSON，格式为 {"jobs":[{"nodeId":"节点 ID","prompt":"该节点可执行的完整任务说明"}]}。按节点类型生成任务说明，并写入人设与技能的相关验收要求，按职责选择必要的组员，分派完整任务并提供验收要求。每个节点最多一次。数组顺序即组员执行顺序，后续组员会收到本轮已完成组员的结果。可用节点：' + JSON.stringify(targets.map(node => ({id:node.id, type:node.agentChat ? 'AI 组员' : node.type, name:node.name || '', prompt:node.agentChat ? (window.CanvasAgentState.load(canvas.id+'::'+node.id,node.agentDefaults).personaId + ' ' + (node.agentDefaults?.draft || '')) : node.prompt || node.text || ''}))) : '';
+        const remaining=16000-prompt.length-prefix.length-executionRules.length;
+        if (remaining < 0) throw new Error('任务描述或节点提示词过长');
+        const requestPrompt=(context && remaining>0 ? prompt+prefix+context.slice(0,remaining) : prompt)+executionRules;
+        const upstreamImages = executeNodes ? references.flatMap(ref=>mediaRefsFromNode(nodes.find(node=>node.id===ref.id))).filter(ref=>ref.kind==='image') : [];
+        const taskReferences = [...references];
         const snap=snapshot();base=fingerprint();sourceCanvas=canvas.id;candidate=null;
         const session=chat,requestCanvas=chatCanvasId;
         session.model=JSON.stringify([model.provider,model.model]);
@@ -466,13 +648,16 @@
         const history=window.CanvasAgentState.history(session.messages);
         session.messages.push({id:crypto.randomUUID(),role:'user',text:prompt,references:[...references]});
         const message={id:crypto.randomUUID(),role:'assistant',text:'',status:'working',trace:[],startedAt:Date.now(),modelLabel:shortLabel(model)};session.messages.push(message);
-        session.messages=session.messages.slice(-40);session.draft='';$('prompt').value='';syncComposer();references=[];renderReferences();notice('');
-        controller=new AbortController();$('run').hidden=true;$('stop').hidden=false;
+        session.messages=session.messages.slice(-40);if(!delegation){session.draft='';$('prompt').value='';}syncComposer();references=[];renderReferences();notice('');
+        controller=new AbortController();
+        const cancelDelegation = () => controller?.abort();
+        delegation?.signal.addEventListener('abort', cancelDelegation, {once:true});
+        $('run').hidden=true;$('stop').hidden=false;
         renderMessages();$('messages').scrollTop=$('messages').scrollHeight;persist();
         const markThought=()=>{if(message.thinkingMs==null)message.thinkingMs=Date.now()-message.startedAt;};
         try {
             const extras=extraPayload();
-            const response=await fetch('/api/mcp/agent',{method:'POST',headers:{'Content-Type':'application/json','X-Art-MCP':'1'},signal:controller.signal,body:JSON.stringify({canvasId:requestCanvas,prompt,history,provider:model.provider,model:model.model,serverIds:session.serverIds,snapshot:snap,preapproved:[...preapproved],resources:extras.resources,prompts:extras.prompts})});
+            const response=await fetch('/api/mcp/agent',{method:'POST',headers:{'Content-Type':'application/json','X-Art-MCP':'1'},signal:controller.signal,body:JSON.stringify({canvasId:sourceCanvas,prompt:requestPrompt,history,personaId:session.personaId || '',skillName:session.skillName || '',skillReference:session.skillReference || '',provider:model.provider,model:model.model,serverIds:session.serverIds,snapshot:snap,preapproved:[...preapproved],resources:extras.resources,prompts:extras.prompts})});
             if(!response.ok){const data=await response.json();throw new Error(typeof data.detail==='string'?data.detail:'AI 请求失败');}
             const reader=response.body.getReader(),decoder=new TextDecoder();let pending='';
             const consume=line=>{if(!line.trim())return;const event=JSON.parse(line);
@@ -496,11 +681,69 @@
             };
             while(true){const {value,done}=await reader.read();pending+=decoder.decode(value || new Uint8Array(),{stream:!done});const lines=pending.split('\n');pending=lines.pop();lines.forEach(consume);if(done){consume(pending);break;}}
             if(message.status==='working')throw new Error('连接已结束，但未收到完整结果，请重新发送。');
+            if (executeNodes && message.status === 'completed') {
+                if (controller.signal.aborted || canvas?.id !== sourceCanvas) throw new DOMException('任务已停止', 'AbortError');
+                const plan = JSON.parse(message.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
+                const allowed = new Set(targets.map(node=>node.id));
+                if (!Array.isArray(plan.jobs) || !plan.jobs.length || plan.jobs.some(job =>
+                    !job || !allowed.has(job.nodeId) || typeof job.prompt !== 'string' || !job.prompt.trim() || job.prompt.length > 4000
+                    || !connections.some(link=>link.from===nodeId && link.to===job.nodeId) || !nodes.some(node=>node.id===job.nodeId && (node.agentChat || Object.hasOwn(nodeExecutors,node.type)) && !node.running && !node.imageGenerationTask))
+                    || new Set(plan.jobs.map(job=>job.nodeId)).size !== plan.jobs.length) {
+                    throw new Error('模型返回的执行计划无效，没有提交任务');
+                }
+                let sequential = Promise.resolve();
+                const teamResults = [];
+                const activeVisual = session.personaId ? await personaVisualFor(session.personaId) : null;
+                const results = await Promise.allSettled(plan.jobs.map(job => {
+                    const runJob = async () => {
+                        if(controller.signal.aborted || canvas?.id !== sourceCanvas) throw new Error('任务已停止');
+                        const node = nodes.find(item=>item.id===job.nodeId);
+                        if(!node || !(node.agentChat || Object.hasOwn(nodeExecutors,node.type)) || node.running || node.imageGenerationTask
+                            || !connections.some(link=>link.from===nodeId && link.to===node.id)) throw new Error('节点已断开或正在运行');
+                        if (node.agentChat) {
+                            message.progress = '组员执行中 · ' + (node.name || node.id);
+                            renderMessages();
+                            const previous = teamResults.length ? '\n本轮前序组员结果：\n' +
+                                JSON.stringify(teamResults).slice(0,10000) : '';
+                            const result = await window.CanvasAgent.runMember(node, {
+                                prompt:job.prompt + previous, signal:controller.signal,
+                                references:taskReferences, supervisor:nodeId
+                            });
+                            teamResults.push({name:node.name || node.id, result});
+                            return result;
+                        }
+                        return nodeExecutors[node.type](node,withPersonaVisual(job.prompt,activeVisual),upstreamImages);
+                    };
+                    if(nodes.find(node=>node.id===job.nodeId)?.type==='imageGen') return Promise.resolve().then(runJob);
+                    const pending = sequential.then(runJob);
+                    sequential = pending.catch(()=>{});
+                    return pending;
+                }));
+                controller.signal.throwIfAborted();
+                message.text = results.map((result,index) => {
+                    const job = plan.jobs[index];
+                    const label = targets.find(node => node.id === job.nodeId)?.name || job.nodeId;
+                    const output = result.status === 'rejected' ? '失败：' + (result.reason?.message || result.reason)
+                        : typeof result.value === 'string' ? result.value : '已结束\n' + job.prompt;
+                    return label + '\n' + output;
+                }).join('\n\n');
+            }
+            if (delegation || (executeNodes && team.length)) {
+                if (message.status !== 'completed' || !message.text.trim()) throw new Error('AI 未返回可交付的结果');
+                const node = nodes.find(item => item.id === nodeId);
+                if (!node || canvas?.id !== sourceCanvas) throw new DOMException('画布已切换','AbortError');
+                node.outputText = message.text;
+                syncGeneratorInputs();
+                scheduleSave();
+                return message.text;
+            }
         } catch(error){
             controller?.abort();
             message.status=error.name==='AbortError'?'interrupted':'failed';message.text=error.name==='AbortError'?'已停止生成。已完成的外部工具操作不会撤销。':error.message;
-            if(chatCanvasId===requestCanvas && !$('prompt').value){session.draft=prompt;$('prompt').value=prompt;syncComposer();}
+            if(!delegation && chatCanvasId===requestCanvas && !$('prompt').value){session.draft=prompt;$('prompt').value=prompt;syncComposer();}
+            if(delegation) throw error;
         } finally{
+            delegation?.signal.removeEventListener('abort', cancelDelegation);
             message.elapsedMs=Date.now()-message.startedAt;
             if(message.thinkingMs==null)message.thinkingMs=message.elapsedMs;
             controller=null;$('run').hidden=false;$('stop').hidden=true;syncComposer();persist(session,requestCanvas);
@@ -573,19 +816,21 @@
     }
     async function open() {
         if(!panel)buildDialog();loadChat();
-        if(!panel.hidden){closePanel();return;}
-        panel.hidden=false;document.body.classList.add('canvas-agent-open');document.getElementById('canvasAgentToggle')?.setAttribute('aria-expanded','true');
+        if(!nodeId && !panel.hidden){closePanel();return;}
+        panel.hidden=false;
+        if(!nodeId){document.body.classList.add('canvas-agent-open');document.getElementById('canvasAgentToggle')?.setAttribute('aria-expanded','true');}
         renderReferences();syncComposer();notice('正在加载模型与工具…');
+        refreshSkills().catch(error=>notice(error.message));
         try{
             const [providers]=await Promise.all([fetch('/api/providers').then(response=>{if(!response.ok)throw new Error('模型配置读取失败');return response.json();}),refresh()]);
             models=buildModels(providers.providers || []);
             if(selectedModelIndex()<0 && models.length)chat.model=JSON.stringify([models[0].provider,models[0].model]);
             renderModelMenu();renderMessages();
-            notice('');$('prompt').focus();
+            notice('');if(!nodeId)$('prompt').focus();
         }catch(error){notice(error.message);}
     }
     // 检测在后台完成 / 强制显示变更后，已打开的面板要跟着刷新
-    if(window.ModelAvailability)window.ModelAvailability.subscribe(async()=>{
+    if(!nodeId && window.ModelAvailability)window.ModelAvailability.subscribe(async()=>{
         try{
             const data=await fetch('/api/providers').then(r=>r.json());
             models=buildModels(data.providers||[]);
@@ -593,6 +838,49 @@
             updateModelLabel();
         }catch(e){}
     });
-    window.CanvasAgent={open,canvasLoaded:loadChat};
-    document.getElementById('canvasAgentToggle')?.addEventListener('click',()=>open());
+    return {
+        async runMember(delegation){
+            if(!panel) buildDialog();
+            loadChat();
+            if(!models.length) {
+                const response = await fetch('/api/providers', {signal:delegation.signal});
+                if(!response.ok) throw new Error('模型配置读取失败');
+                models = buildModels((await response.json()).providers || []);
+            }
+            return run(false, delegation);
+        },
+        open, canvasLoaded:loadChat, canvasId:()=>chatCanvasId,
+        body(){
+            if(!panel){buildDialog();void open();}
+            return panel;
+        },
+        dispose(){clearTimeout(saveTimer);persist();controller?.abort();try{recognizer?.stop();}catch{}}
+    };
+    }
+    const sidebar=createChat();
+    const panels=new Map();
+    window.CanvasAgent={
+        open:sidebar.open,
+        canvasLoaded(){
+            sidebar.canvasLoaded();
+            for(const [id,chat] of panels){if(chat.canvasId()!==canvas?.id+'::'+id){chat.dispose();panels.delete(id);}}
+
+        },
+        runMember(node, delegation){
+            if(!panels.has(node.id)) panels.set(node.id,createChat(node.id));
+            return panels.get(node.id).runMember(delegation);
+        },
+        nodeBody(node){
+            if(!panels.has(node.id))panels.set(node.id,createChat(node.id));
+            return panels.get(node.id).body();
+        },
+        prune(){
+            for(const [id,chat] of panels){
+                if(nodes.some(node=>node.id===id && node.agentChat))continue;
+                chat.dispose();
+                panels.delete(id);
+            }
+        }
+    };
+    document.getElementById('canvasAgentToggle')?.addEventListener('click',()=>sidebar.open());
 })();

@@ -31,14 +31,31 @@ from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
 
 import main as _main
+from core import procedural_model3d as procedural
+from core.game_projects import atomic_write
+from core.user_paths import migrate_legacy_paths, user_data_dir
+from tools.api_compat import api_root, sanitize_api_key
+from urllib.parse import urlsplit
 
 router = APIRouter()
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG_PATH = ROOT / "data" / "rodin3d.json"
-TASK_DIR = ROOT / "data" / "rodin3d-tasks"
-STATS_PATH = ROOT / "data" / "rodin3d-stats.json"
-REDO_PATH = ROOT / "data" / "rodin3d-redo.json"
+_DATA_ROOT = Path(user_data_dir()) / "rodin3d"
+CONFIG_PATH = _DATA_ROOT / "config.json"
+TASK_DIR = _DATA_ROOT / "tasks"
+STATS_PATH = _DATA_ROOT / "stats.json"
+REDO_PATH = _DATA_ROOT / "redo.json"
+_LEGACY_DATA = ROOT / "data"
+_LEGACY_PATHS = [
+    (_LEGACY_DATA / "rodin3d.json", CONFIG_PATH),
+    (_LEGACY_DATA / "rodin3d-tasks", TASK_DIR),
+    (_LEGACY_DATA / "rodin3d-stats.json", STATS_PATH),
+    (_LEGACY_DATA / "rodin3d-redo.json", REDO_PATH),
+    (_LEGACY_DATA / "img2threejs", _DATA_ROOT / "img2threejs"),
+]
+if any(src.exists() for src, _dst in _LEGACY_PATHS):
+    migrate_legacy_paths("rodin3d", _LEGACY_PATHS)
+_PROCEDURAL_JOBS = {}
 # hyper3d 每个生成任务自带 10 次免费重做（x 10），用掉一次少一次。
 REDO_LIMIT = 10
 RODIN_URL_RE = re.compile(r"^https://hyper3d\.ai/workspace/rodin/([a-f0-9-]{36})$")
@@ -124,11 +141,13 @@ class GenerateBody(BaseModel):
     prompt: Optional[str] = None
     resume_url: Optional[str] = Field(None, description="复用已生成任务：https://hyper3d.ai/workspace/rodin/{uuid}")
     idempotency_key: Optional[str] = None
-    provider: Literal["hyper3d", "hunyuan", "tripo"] = "hyper3d"
+    provider: Literal["hyper3d", "hunyuan", "tripo", "img2threejs"] = "hyper3d"
     max_credits: Optional[int] = Field(None, strict=True, ge=0)
     topology: Literal["quad", "triangle"] = "quad"
     face_count: int = Field(20000, strict=True, ge=100, le=60000)
     dry_run: bool = True
+    provider_id: str = Field("", max_length=120)
+    model: str = Field("", max_length=200)
 
 
 class RedoBody(BaseModel):
@@ -146,7 +165,7 @@ class TopologyBody(BaseModel):
     idempotency_key: Optional[str] = Field(None, max_length=128)
 
 
-def _topology_input(body: TopologyBody) -> tuple[str, bytes]:
+def _topology_input(body: TopologyBody, request: Request | None = None) -> tuple[str, bytes]:
     if body.topology not in ("quad", "triangle"):
         raise HTTPException(400, "拓扑只能是 quad / triangle")
     if body.source_task_id:
@@ -155,6 +174,8 @@ def _topology_input(body: TopologyBody) -> tuple[str, bytes]:
         if not re.fullmatch(r"[A-Za-z0-9]{8,64}", body.source_task_id):
             raise HTTPException(400, "来源任务号格式不正确")
         cached = _load_task(body.source_task_id)
+        if cached.get("provider") == "img2threejs":
+            _procedural_owner(request, cached)
         url = str(cached.get("file_url") or "")
         if not url.startswith("/output/"):
             raise HTTPException(409, "请先载入一个已完成的模型")
@@ -236,7 +257,7 @@ def _sniff(raw: bytes) -> str:
 
 def _store_task(task_id: str, payload: dict) -> None:
     TASK_DIR.mkdir(parents=True, exist_ok=True)
-    (TASK_DIR / f"{task_id}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), "utf-8")
+    atomic_write(TASK_DIR / f"{task_id}.json", json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
 def _load_task(task_id: str) -> dict:
@@ -422,8 +443,64 @@ async def set_config(body: ConfigBody):
     return {"ok": True, "base_url": current["base_url"], "has_key": bool(current["api_key"]), "key_hint": _mask(current["api_key"])}
 
 
+async def _run_procedural(task, directory, reference, description, workflow, connection):
+    task_id = task["id"]
+    try:
+        data, info = await procedural.generate(directory, reference, description, workflow, connection)
+        output_dir, url = _main.media_paths.resolve_media_dir(
+            owner=task["owner"], feature="rodin3d", kind="model", ext=".glb", root=_main.OUTPUT_DIR
+        )
+        name = f"img2threejs_{task_id}.glb"
+        atomic_write(Path(output_dir) / name, data)
+        task.update(status="succeeded", file_url=f"{url}/{name}", file_bytes=len(data),
+                    faces=info["triangles"], **info)
+    except asyncio.CancelledError:
+        task.update(status="cancelled")
+        raise
+    except (ValueError, HTTPException) as exc:
+        task.update(status="failed", error=str(exc.detail if isinstance(exc, HTTPException) else exc))
+    except Exception:
+        task.update(status="failed", error="程序化建模失败，请检查 Codex CLI 和任务日志")
+    finally:
+        _store_task(task_id, task)
+
+
+def _procedural_owner(request, task=None):
+    if (not request.client or request.client.host not in ("127.0.0.1", "::1")
+            or request.url.hostname not in ("127.0.0.1", "::1", "localhost")):
+        raise HTTPException(403, "程序化建模仅支持本机使用")
+    if request.headers.get("origin") or request.headers.get("referer") or not request.headers.get("authorization", "").lower().startswith("bearer "):
+        _main.ensure_same_origin_request(request)
+    owner = _main.require_valid_token(_main.request_auth_token(request))
+    if task and owner != task["owner"]:
+        raise HTTPException(404, "任务不存在")
+    return owner
+
+
+def _procedural_providers():
+    for provider in _main.load_api_providers():
+        if not provider.get("enabled") or _main.provider_protocol(provider) not in ("openai", "codex"):
+            continue
+        url = urlsplit(provider.get("base_url") or "")
+        if url.scheme not in ("https", "http") or not url.hostname or url.username or url.password or url.query or url.fragment:
+            continue
+        key = sanitize_api_key(_main.get_provider_api_key(provider["id"]))
+        if key and provider.get("chat_models"):
+            yield provider, key
+
+
+@router.get("/api/rodin3d/procedural-models")
+async def procedural_models(request: Request):
+    _procedural_owner(request)
+    return {"providers": [
+        {"id": provider["id"], "name": provider["name"], "models": provider["chat_models"],
+         "labels": provider.get("model_labels", {})}
+        for provider, _ in _procedural_providers()
+    ]}
+
+
 @router.post("/api/rodin3d/generate")
-async def generate(body: GenerateBody):
+async def generate(body: GenerateBody, request: Request):
     if body.effort not in ("low", "medium", "high"):
         raise HTTPException(400, "档位只能是 low / medium / high")
     raw, ext = _read_image(body.image)
@@ -431,6 +508,37 @@ async def generate(body: GenerateBody):
         raise HTTPException(400, "图片内容为空")
     if len(raw) > 24 * 1024 * 1024:
         raise HTTPException(400, "图片超过 24MB")
+    if body.provider == "img2threejs":
+        owner = _procedural_owner(request)
+        workflow = procedural.checkout()
+        connection = None
+        if body.provider_id or body.model:
+            for provider, secret in _procedural_providers():
+                if provider["id"] == body.provider_id and body.model in provider["chat_models"]:
+                    connection = (api_root(provider["base_url"]), body.model, secret)
+                    break
+            if not connection:
+                raise HTTPException(422, "所选 API 模型不可用，请检查 API 设置")
+        if body.dry_run:
+            return {"status": "validated", "provider": body.provider}
+        key = body.idempotency_key
+        task_id = uuid.uuid5(uuid.NAMESPACE_URL, f"islechain:img2threejs:{owner}:{key}").hex if key else uuid.uuid4().hex
+        existing = _load_task(task_id)
+        if existing:
+            return {field: existing[field] for field in ("id", "status", "provider")}
+        if _PROCEDURAL_JOBS:
+            raise HTTPException(429, "已有程序化建模任务正在执行")
+        directory = TASK_DIR / task_id
+        directory.mkdir(parents=True, exist_ok=True)
+        reference = directory / f"reference.{ext}"
+        reference.write_bytes(raw)
+        task = dict(id=task_id, owner=owner, provider=body.provider, operation="generate",
+                    status="running", created_at=time.strftime("%Y-%m-%d %H:%M:%S"))
+        _store_task(task_id, task)
+        running = asyncio.create_task(_run_procedural(task, directory, reference, body.prompt, workflow, connection))
+        _PROCEDURAL_JOBS[task_id] = running
+        running.add_done_callback(lambda _: _PROCEDURAL_JOBS.pop(task_id, None))
+        return {field: task[field] for field in ("id", "status", "provider")}
     hunyuan = body.provider == "hunyuan"
     tripo = body.provider == "tripo"
     if tripo:
@@ -513,9 +621,9 @@ async def generate(body: GenerateBody):
 
 
 @router.post("/api/rodin3d/topology")
-async def topology(body: TopologyBody):
+async def topology(body: TopologyBody, request: Request):
     """复用 webai2api 混元适配器；默认只预检，真实提交由用户显式触发。"""
-    filename, raw = _topology_input(body)
+    filename, raw = _topology_input(body, request)
     value = _load_config()
     payload = {
         "model": "hunyuan_3d/low-poly",
@@ -617,10 +725,39 @@ async def redo(body: RedoBody):
     return {"id": task_id, "status": task.get("status"), "used": used, "left": max(0, REDO_LIMIT - used), "limit": REDO_LIMIT}
 
 
+@router.post("/api/rodin3d/task/{task_id}/cancel")
+async def cancel_procedural(task_id: str, request: Request):
+    if not re.fullmatch(r"[a-f0-9]{32}", task_id):
+        raise HTTPException(404, "任务不存在")
+    task = _load_task(task_id)
+    if task.get("provider") != "img2threejs":
+        raise HTTPException(404, "程序化建模任务不存在")
+    _procedural_owner(request, task)
+    running = _PROCEDURAL_JOBS.get(task_id)
+    if running and not running.done() and not running.cancelling():
+        running.cancel()
+    if running:
+        await asyncio.gather(running, return_exceptions=True)
+    task = _load_task(task_id)
+    if task["status"] == "running":
+        task.update(status="cancelled")
+        _store_task(task_id, task)
+    return {"status": task["status"]}
+
+
 @router.get("/api/rodin3d/task/{task_id}")
-async def task_status(task_id: str):
+async def task_status(task_id: str, request: Request):
     if not re.fullmatch(r"[A-Za-z0-9]{8,64}", task_id):
         raise HTTPException(400, "任务号格式不正确")
+    local = _load_task(task_id)
+    if local.get("provider") == "img2threejs":
+        _procedural_owner(request, local)
+        if local["status"] == "running" and task_id not in _PROCEDURAL_JOBS:
+            local.update(status="failed", error="服务已重启，任务已中断")
+            _store_task(task_id, local)
+        if local["status"] == "running":
+            local["progress"] = procedural.progress(TASK_DIR / task_id)
+        return {key: value for key, value in local.items() if key != "owner"}
     value = _load_config()
     async with _client(value) as client:
         try:
@@ -647,12 +784,21 @@ async def task_status(task_id: str):
 
 
 @router.get("/api/rodin3d/task/{task_id}/file")
-async def task_file(task_id: str, fmt: str = "glb"):
+async def task_file(task_id: str, request: Request, fmt: str = "glb"):
     """给页面「下载」按钮用：按 fmt 返回 glb / stl / obj / fbx / usdz。"""
     fmt = (fmt or "glb").lower().lstrip(".")
+    if not re.fullmatch(r"[A-Za-z0-9]{8,64}", task_id):
+        raise HTTPException(400, "任务号格式不正确")
+    cached = _load_task(task_id)
+    if cached.get("provider") == "img2threejs":
+        _procedural_owner(request, cached)
+        if cached["status"] != "succeeded":
+            raise HTTPException(409, "模型尚未生成完成")
+        if fmt == "source":
+            return FileResponse(TASK_DIR / task_id / "source.zip", filename="img2threejs-source.zip",
+                                media_type="application/zip")
     if fmt not in FORMATS:
         raise HTTPException(400, f"不支持的格式 {fmt}，可选 {'/'.join(FORMATS)}")
-    cached = _load_task(task_id)
     file_url = cached.get("file_url")
     if not file_url:
         value = _load_config()
@@ -679,7 +825,7 @@ async def task_file(task_id: str, fmt: str = "glb"):
 
 
 @router.get("/api/rodin3d/history")
-async def history(limit: int = 20):
+async def history(request: Request, limit: int = 20):
     """最近生成过的任务，方便回头取模型。"""
     if not TASK_DIR.is_dir():
         return {"items": []}
@@ -690,7 +836,8 @@ async def history(limit: int = 20):
             data = json.loads(path.read_text("utf-8"))
         except ValueError:
             continue
-        if not data.get("file_url"):
+        if not data.get("file_url") or (data.get("owner") and
+                data["owner"] != _main.get_username_by_token(_main.request_auth_token(request))):
             continue
         items.append({"id": data.get("id") or path.stem, "file_url": data["file_url"],
                       "bytes": data.get("file_bytes"), "created_at": data.get("created_at"),

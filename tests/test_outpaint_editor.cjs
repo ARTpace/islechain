@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const elements={};
+for(const id of ['stage','bounds','preview','dimensions','reset','uploadZone','padLeft','padRight','padTop','padBottom'])elements[id]={style:{},value:'0',hidden:false,clientWidth:640,clientHeight:390,offsetLeft:32,offsetTop:32,naturalWidth:800,naturalHeight:600,events:{},classList:{add(){},remove(){}},addEventListener(type,fn){this.events[type]=fn;}};
+const handles=['e','nw'].map(direction=>({dataset:{direction},events:{},addEventListener(type,fn){this.events[type]=fn;},setPointerCapture(){}}));
+const root={getElementById:id=>elements[id],querySelectorAll:()=>handles},window={};
+vm.runInNewContext(fs.readFileSync('static/modules/outpaint-editor.js','utf8'),{window,ResizeObserver:class{observe(){}}});
+const editor=window.OutpaintEditor.bind(root);
+assert.equal(elements.bounds.hidden,true);
+elements.preview.events.load();assert.equal(elements.dimensions.value,'800 × 600 px');
+elements.padLeft.value='200';elements.padLeft.events.change();assert.equal(elements.dimensions.value,'1000 × 600 px');
+const h=handles[0];h.events.pointerdown({button:0,pointerId:1,clientX:100,clientY:100,preventDefault(){}});h.events.pointermove({pointerId:1,clientX:130,clientY:100});assert(Number(elements.padRight.value)>0);h.events.pointerup();
+elements.padTop.value='9999';elements.padTop.events.change();assert.equal(elements.padTop.value,2048);
+elements.reset.onclick();assert.equal(elements.dimensions.value,'800 × 600 px');
+editor.clear();assert.equal(elements.bounds.hidden,true);
+console.log('Outpaint editor: natural dimensions, precise inputs, drag, limits, reset and clear passed');

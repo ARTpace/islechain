@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Optional
 import bcrypt
@@ -6,6 +6,8 @@ import hashlib
 import os
 import time
 import uuid
+
+from core import recovery
 
 router = APIRouter()
 
@@ -39,6 +41,13 @@ class AdminResetPasswordRequest(BaseModel):
 class AdminDeleteUserRequest(BaseModel):
     token: str = Field(min_length=1)
     username: str = Field(min_length=1, max_length=40)
+
+
+class AuthRecoverRequest(BaseModel):
+    """忘记密码自助重置：用户名 + 新密码（本机直连即可，恢复码可选）。"""
+    username: str = Field(min_length=1, max_length=40)
+    new_password: str = Field(min_length=1, max_length=100)
+    code: str = Field(default="", max_length=64)
 
 
 # --- 辅助函数 ---
@@ -204,6 +213,46 @@ def is_admin_by_token(token):
     return bool(user and user.get("is_admin", False))
 
 
+def _is_local_request(request) -> bool:
+    """是不是主机本机直连（局域网访客不算）。
+
+    只认回环地址：局域网访客的 `client.host` 一定是他们自己的内网 IP，
+    所以不必再叠加端口判断（`lan_sharing._is_local` 多了端口条件，浏览器
+    走 IPv4-mapped IPv6 时会被误判成「非本机」，这里统一去前缀）。
+    """
+    ip = ((request.client.host if request.client else "") or "").removeprefix("::ffff:").strip()
+    return ip in {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+_LOCAL_HOST_NAMES = {"127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"}
+
+
+def _origin_parts(value: str) -> tuple[str, str, int] | None:
+    from urllib.parse import urlsplit
+    try:
+        parsed = urlsplit(value)
+        scheme = parsed.scheme.lower()
+        host = (parsed.hostname or "").lower()
+        if scheme not in {"http", "https"} or not host or parsed.username or parsed.password:
+            return None
+        port = parsed.port or (443 if scheme == "https" else 80)
+        return scheme, host, port
+    except (TypeError, ValueError):
+        return None
+
+
+def _same_origin(request) -> bool:
+    """只接受与本机地址完全同源的浏览器请求。"""
+    if request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+        return False
+    origin = (request.headers.get("origin") or "").strip()
+    if not origin:
+        return True
+    expected = _origin_parts(str(request.url))
+    actual = _origin_parts(origin)
+    return bool(expected and actual and expected == actual and actual[1] in _LOCAL_HOST_NAMES)
+
+
 # --- 认证路由 ---
 @router.post("/api/auth/register")
 async def auth_register(payload: AuthRegisterRequest):
@@ -264,6 +313,54 @@ async def auth_logout(payload: Optional[TokenRequest] = None):
             users[username]["token"] = ""
             save_users(users)
     return {"ok": True}
+
+
+@router.get("/api/auth/recover/info")
+async def auth_recover_info(request: Request):
+    """登录页「忘记密码」用来判断能不能自助重置、恢复码在哪个文件。"""
+    local = _is_local_request(request)
+    return {
+        "ok": True,
+        "local": local,
+        "code_file": recovery.recovery_code_path() if local else "",
+    }
+
+
+@router.post("/api/auth/recover")
+async def auth_recover(payload: AuthRecoverRequest, request: Request):
+    """本机直连即可重设密码；账号不存在时重建（账号数据目录一直都在）。
+
+    恢复码是可选的：填了就校验（给「本机判定失灵」时留一条后路），没填要求
+    请求来自本机直连且同源，挡掉局域网访客与跨站伪造。
+    """
+    if not _is_local_request(request):
+        raise HTTPException(status_code=403, detail="只能在主机本机重置密码")
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="跨站请求被拒绝")
+    if payload.code.strip() and not recovery.verify_recovery_code(payload.code):
+        raise HTTPException(status_code=403, detail="恢复码不对（可留空，本机直接重置）")
+    username = payload.username.strip()
+    if not username:
+        raise HTTPException(status_code=400, detail="用户名不能为空")
+    users = load_users()
+    created = username not in users
+    if created:
+        users[username] = {
+            "password": hash_password(payload.new_password),
+            "is_admin": (username == SUPER_ADMIN_USERNAME),
+            "token": "",  # 重置后旧会话一律失效，必须用新密码重新登录
+            "created_at": time.time(),
+        }
+    else:
+        users[username]["password"] = hash_password(payload.new_password)
+        users[username]["token"] = ""
+    save_users(users)
+    return {
+        "ok": True,
+        "username": username,
+        "created": created,
+        "is_admin": bool(users[username].get("is_admin", False)),
+    }
 
 
 @router.get("/api/auth/admin/users")

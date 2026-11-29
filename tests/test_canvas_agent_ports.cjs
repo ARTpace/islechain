@@ -1,14 +1,14 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const source=fs.readFileSync('static/js/canvas-agent.js','utf8');
-const host={querySelectorAll:()=>[],scrollTop:0,scrollHeight:0,clientHeight:0};
+const source=fs.readFileSync('static/js/canvas-agent.js','utf8').replace(/\r\n/g,'\n');
+const host={classList:{toggle(){}},querySelectorAll:()=>[],scrollTop:0,scrollHeight:0,clientHeight:0};
 const context={host,window:{},document:{getElementById:id=>id==='board'?{getBoundingClientRect:()=>({left:0,top:0,width:1000,height:800})}:null},
- nodes:[{id:'a',type:'extension',x:0,y:0},{id:'b',type:'extension',x:500,y:0,outputText:'stale',extensionPortOutputs:{old:1}}],
+ selected:new Set(), nodes:[{id:'a',type:'extension',x:0,y:0},{id:'b',type:'extension',x:500,y:0,outputText:'stale',extensionPortOutputs:{old:1}}],
  connections:[{id:'edge',from:'a',to:'b',bindings:[{source:'old',target:'old'}]}],canvas:{id:'canvas'},undoStack:[],
  escapeHtml:s=>s.replaceAll('<','&lt;'),canConnectNodes:()=>true,canConnect:()=>true,screenToWorld:()=>({x:0,y:0}),
  pushUndo(){context.undoStack.push(JSON.parse(JSON.stringify({nodes:context.nodes,connections:context.connections})));},
  uid:()=> 'new-edge',render(){},scheduleSave(){},fitAllNodesViewport(){}};
-const expose=`window.CanvasAgent={snapshot,fingerprint,apply,changePreview,prepare(value){candidate=value;sourceCanvas=canvas.id;base=fingerprint();panel={querySelector:()=>host};}};`;
-vm.createContext(context);vm.runInContext(source.replace('window.CanvasAgent={open,canvasLoaded:loadChat};',expose),context);
+const expose=`return {snapshot,fingerprint,apply,changePreview,prepare(value){candidate=value;sourceCanvas=canvas.id;base=fingerprint();panel={querySelector:()=>host};}};`;
+context.canvasHistory={snapshot:()=>context.undoStack.slice(),restore:stack=>{context.undoStack=stack.slice();}};vm.createContext(context);vm.runInContext(source.replace('    return {\n        open, canvasLoaded:loadChat,', expose+'\n    return {\n        open, canvasLoaded:loadChat,').replace('open:sidebar.open,','...sidebar,'),context);
 const api=context.window.CanvasAgent;
 (async()=>{
  const snap=api.snapshot();snap.connections[0].bindings[0].source='mutated';assert.equal(context.connections[0].bindings[0].source,'old','snapshot must not share bindings');

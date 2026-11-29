@@ -5,7 +5,7 @@ knowledge.py — 知识库管理
 
 核心设计：
   - anima-knowledge.txt 是只读的源文件（不在此模块中修改）
-  - 用户新增/删除的条目存储在 data/user-knowledge.json 中
+  - 用户新增/删除的条目存储在 <用户数据>/ability-library/knowledge/entries.json
   - search() 做关键词检索，只返回 top-N 片段嵌入 system prompt
     显著减少 token 消耗 vs 旧版全量嵌入
 
@@ -16,16 +16,25 @@ knowledge.py — 知识库管理
 
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 MODULE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = MODULE_DIR.parent
+_ROOT = str(PROJECT_DIR)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from core.user_paths import ability_path, migrate_legacy_paths, user_data_dir
 
 # anima-knowledge.txt 的路径（只读源文件）
 KNOWLEDGE_FILE = PROJECT_DIR / "data" / "anima-knowledge.txt"
 # 用户自定义知识条目
-USER_KNOWLEDGE_FILE = PROJECT_DIR / "data" / "user-knowledge.json"
+_USER_DATA = Path(user_data_dir())
+USER_KNOWLEDGE_FILE = Path(ability_path(_USER_DATA, "knowledge")) / "entries.json"
+_LEGACY_USER_KNOWLEDGE_FILE = PROJECT_DIR / "data" / "user-knowledge.json"
+if _LEGACY_USER_KNOWLEDGE_FILE.is_file():
+    migrate_legacy_paths("knowledge", [(_LEGACY_USER_KNOWLEDGE_FILE, USER_KNOWLEDGE_FILE)])
 
 
 # ═══════════════════════════════════════════════════════════════════════

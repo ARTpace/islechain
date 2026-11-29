@@ -14,7 +14,7 @@ function htmlFiles(dir) {
   return readdirSync(dir, {withFileTypes:true}).sort((a,b) => a.name.localeCompare(b.name)).flatMap(entry => {
     if (['vendor', 'dist', 'node_modules'].includes(entry.name) || entry.isSymbolicLink()) return [];
     const path = join(dir, entry.name);
-    return entry.isDirectory() ? htmlFiles(path) : entry.name.endsWith('.html') ? [path] : [];
+    return entry.isDirectory() ? htmlFiles(path) : entry.name.endsWith('.html') && !/\.pre-.+\.html$/i.test(entry.name) ? [path] : [];
   });
 }
 export function syncAssets({root = resolve(fileURLToPath(new URL('..', import.meta.url))), check = false, paths} = {}) {

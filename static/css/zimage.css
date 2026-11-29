@@ -686,11 +686,25 @@ body.studio-theme-dark .extra-neg-textarea::placeholder { color:var(--ui-muted);
     .chat-model-menu button.anima-ctrl-menu-item.active { color:var(--ui-text); background:color-mix(in srgb, var(--ui-accent, #00f0ff) 12%, transparent); }
     .chat-model-menu button.anima-ctrl-menu-item .chk { color:var(--ui-accent, #00f0ff); }
     @media(max-width:640px) { body.chat-layout .chat-model-control { flex:1; width:auto; } }
+    body.chat-layout .chat-persona-control { position:relative; width:176px; flex:0 1 176px; min-width:0; }
+    body.chat-layout #chatPersonaPick { width:100%; max-width:none; display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; }
+    body.chat-layout #chatPersonaPick span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    body.chat-layout .chat-persona-menu { width:max(100%, 210px); }
+    body.chat-layout .chat-model-menu button.chat-persona-item > .chat-persona-avatar { flex:0 0 22px; width:22px; height:22px; border-radius:50%; object-fit:cover; overflow:hidden; background:var(--ui-soft); border:1px solid var(--ui-line); }
+    body.chat-layout .chat-model-menu button.chat-persona-item > .chat-persona-avatar svg { width:100%; height:100%; display:block; image-rendering:pixelated; }
+    body.chat-layout .chat-model-menu button.chat-persona-item > .chat-persona-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    body.chat-layout .chat-persona-badge { flex:0 0 auto; font-size:10px; line-height:1; padding:3px 5px; border-radius:6px; color:var(--ui-accent, #06b6d4); background:color-mix(in srgb, var(--ui-accent, #06b6d4) 14%, transparent); }
+    /* 只在「角色没生效」这类异常时出现的一行小字，正常状态不占位 */
+    body.chat-layout #chatPersonaHint { flex:0 0 auto; max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; line-height:1; padding:4px 6px; border-radius:6px; color:var(--warn-ink, #e0a33c); background:color-mix(in srgb, var(--warn-ink, #e0a33c) 14%, transparent); }
+    @media(max-width:640px) { body.chat-layout .chat-persona-control { width:126px; flex:0 0 126px; } }
     body.chat-layout .chat-history-control { position:relative; display:flex; flex-shrink:0; border:1px solid var(--ui-line); border-radius:10px; background:var(--ui-soft); }
     body.chat-layout .chat-history-control > .chat-top-btn { border:0; background:transparent; border-radius:9px 0 0 9px; }
     body.chat-layout .chat-history-control > #chatNewBtn { border-left:1px solid var(--ui-line); border-radius:0 9px 9px 0; padding:0 10px; }
     body.chat-layout .chat-history-row { display:flex; align-items:center; border-radius:10px; }
     body.chat-layout .chat-history-row .chat-history-item { flex:1; min-width:0; }
+    body.chat-layout form.chat-history-row { gap:4px; padding:4px; }
+    body.chat-layout .chat-history-row input { flex:1; min-width:0; color:var(--ui-text); background:var(--ui-soft); border:1px solid var(--ui-line); border-radius:var(--ui-r-sm); padding:5px 8px; }
+    body.chat-layout .chat-history-row .chat-top-btn { flex-shrink:0; white-space:nowrap; }
     body.chat-layout .chat-history-delete { flex-shrink:0; width:30px; height:30px; border:0; border-radius:8px; background:transparent; color:var(--ui-muted); cursor:pointer; }
     body.chat-layout .chat-history-delete:hover { color:#ef4444; background:rgba(239,68,68,.1); }
     body.chat-layout .chat-history.open { display:block; }

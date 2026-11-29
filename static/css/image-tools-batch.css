@@ -1,0 +1,45 @@
+/* Shared ordinary-tool shell: preserve existing workflow DOM and controls. */
+.batch-tool,.batch-tool *{box-sizing:border-box}
+.batch-tool{font-size:13px}
+.batch-tool .layout-container,.batch-tool .app-container{width:100%;max-width:1480px;margin:0 auto;padding:16px 20px}
+.batch-tool header{padding-top:0;padding-bottom:14px}
+.batch-tool h1,.batch-tool .panel-header{display:none}
+.batch-tool .console-card,.batch-tool .input-panel{background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:var(--ui-r);padding:16px;box-shadow:none}
+.batch-tool button{white-space:nowrap;line-height:1;min-height:34px;font-size:12px;vertical-align:middle}
+.batch-tool button svg{width:16px;height:16px;flex-shrink:0}
+.batch-tool input,.batch-tool select,.batch-tool textarea{max-width:100%;min-width:0;font-size:13px;color:var(--ui-text)}
+.batch-tool input:not([type=range]):not([type=file]):not([type=checkbox]),.batch-tool select{height:34px;background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:var(--ui-r-xs)}
+.batch-tool textarea{background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:var(--ui-r-xs)}
+.batch-tool #mainGenBtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:96px;width:auto;height:34px;min-height:34px;padding:0 14px;color:var(--ui-accent);background:var(--ui-accent-soft);border:1px solid var(--ui-accent);border-radius:var(--ui-r-xs);box-shadow:none;font-size:12px}
+/* Angle retains the actual WebGL viewport and all camera actions. */
+.angle-page .input-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}
+.angle-page .upload-zone,.angle-page .preview-container,.angle-page .viewer-section,.angle-page .prompt-section,.angle-page #progressInline,.angle-page .status-bar{grid-column:1/-1;margin:0}
+.angle-page .upload-zone{padding:18px;min-height:100px;height:auto;background:var(--ui-soft);border:1px dashed var(--ui-line-strong)}
+.angle-page .viewer-container{height:clamp(360px,48vh,580px);min-height:360px;background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:var(--ui-r-sm);overflow:hidden}
+.angle-page .viewer-controls,.angle-page .viewer-prompt,.angle-page .viewer-info,.angle-page .viewer-help{background:color-mix(in srgb,var(--ui-panel) 88%,transparent);border:1px solid var(--ui-line);color:var(--ui-text);padding:10px;border-radius:var(--ui-r-sm);max-width:calc(50% - 24px)}
+.angle-page .viewer-controls h3,.angle-page .viewer-prompt h3,.angle-page .viewer-help h4{font-size:12px;margin:0 0 8px;color:var(--ui-muted)}
+.angle-page .viewer-controls .viewer-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.angle-page .viewer-btn,.angle-page .quick-prompt-btn,.angle-page .apply-prompt-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;background:var(--ui-soft);border:1px solid var(--ui-line);color:var(--ui-text);border-radius:var(--ui-r-xs)}
+.angle-page .param-section{margin:0;min-width:0}.angle-page .param-label{font-size:12px;margin-bottom:6px}
+.angle-page .prompt-textarea{min-height:70px;height:80px;margin:0;padding:10px}
+.angle-page .quick-prompts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.angle-page #mainGenBtn{justify-self:end;align-self:end}
+/* Three-view keeps dynamic engines, capabilities and presets. */
+.threeview-page .control-row{gap:24px;align-items:start}
+.threeview-page .control-left,.threeview-page .control-right{min-width:0}
+.threeview-page #paramsPanel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;padding:0}
+.threeview-page .generation-options-section{margin:0;padding:0;min-width:0}
+.threeview-page .generation-options-section h3{font-size:12px;margin:0 0 8px}
+.threeview-page .generation-options-segments{display:flex;flex-wrap:wrap;gap:6px}
+.threeview-page #progressInline{min-height:52px;margin-bottom:12px}
+/* Watermark retains multi-image queue and the complete advanced parameters. */
+.watermark-removal-page .console-card>div:first-child{padding:0 0 12px;background:none}
+.watermark-removal-page .console-card>div:first-child>div{margin:0}
+.watermark-removal-page .adv-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;max-height:none;opacity:1;overflow:visible;padding:0;border:0}
+.watermark-removal-page .param-slider-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;margin:0}
+.watermark-removal-page .param-slider-row label{font-size:12px;white-space:nowrap}
+.watermark-removal-page .param-slider-row input,.watermark-removal-page .param-slider-row select{flex:1;width:100%;min-width:0}
+.watermark-removal-page #clearAllBtn{background:none;border:0;opacity:1;color:var(--ui-text);padding:0 8px}
+.watermark-removal-page .upload-zone{width:100%;max-width:none;background:var(--ui-soft);border:1px dashed var(--ui-line-strong)}
+.watermark-removal-page #advToggle{display:none}
+@media(max-width:900px){.angle-page .input-panel,.threeview-page #paramsPanel,.watermark-removal-page .adv-panel{grid-template-columns:minmax(0,1fr)}.angle-page .viewer-info,.angle-page .viewer-help{max-width:calc(50% - 24px);font-size:10px}.angle-page .viewer-prompt{max-width:calc(50% - 24px)}.batch-tool .layout-container,.batch-tool .app-container{padding:12px}}

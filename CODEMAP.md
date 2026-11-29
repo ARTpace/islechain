@@ -19,6 +19,28 @@ core/                                                 公共底座
 
 ## 根目录文件
 
+UI 强制设计规范：`docs/ui-design-rules.md`；后续功能必须复用基准设计，项目 `AGENTS.md` 已登记读取要求。
+
+画布自治内核（Canvas Autoloop）整合设计：`docs/canvas-autoloop-integration.md`（v0.1 草案，参考 agent-autoloop 的四机制、用 Python 落地；含契约先行 P0、分层目录 `core/autoloop/`、分阶段 P0–P4、测试镜像与开放问题，**未开始实施**）。
+
+角色、技能、成长与小队：`docs/persona-skill-evolution-plan.md`。运行期 `core/persona_runtime.py`、视觉身份 `core/persona_visual.py`、小人形象 `core/persona_look.py`、成长 `core/persona_growth.py`、小队 `core/persona_party.py`、角色卡 `core/persona_card_png.py`，接口 `routers/persona_system.py`、`routers/persona_visual.py` 与 `routers/ability_packs.py`，页面 `static/app/skill-library.html`（入口：主界面侧边栏「素材库」展开菜单末尾的「人设库」项，走 `#frame-skill-library` iframe + `openPersonaLibrary()`，侧边栏保持可见，**不要改成整页 `<a href>` 跳转**；另有对话页「角色技能」抽屉右上角「管理技能库」图标；`persona-island.html` 为旧路径跳转；角色卡的「试聊」标签页已移除，试聊统一在对话页，后端 `/personas/{name}/trial` 接口保留；角色详情页顶部不再有角色切换条，切角色回名册；导入导出收进名称行一个图标按钮，点开浮层才是「导出角色卡 / 导出含记忆 / 导入角色卡」（`toggleCardTransfer` / `importCardFile`），档案卡不再放导出按钮）。前端共用模块 `static/modules/persona-visual-editor.js`（编辑）、`static/modules/persona-visual-plan.js`（注入）、`static/modules/persona-look.js`（像素小人渲染）、`static/modules/persona-look-editor.js`（小人形象编辑）、`static/modules/chat-persona-picker.js`（对话页选角色）、`static/modules/prompt-drawer-personas.js`（角色技能抽屉的角色条，纯字符串、可测）。测试 `tests/test_persona_runtime.py`、`tests/test_persona_visual.py`、`tests/test_persona_visual_plan.cjs`、`tests/test_persona_look.py`、`tests/test_persona_look.cjs`、`tests/test_chat_persona.py`、`tests/test_chat_persona_picker.cjs`、`tests/test_persona_partial_edit.py`、`tests/test_persona_resolve.py`、`tests/test_prompt_drawer_personas.cjs`、`tests/test_persona_memory.py`。便笺与记忆的自动生长：`desk_context()` 把便笺正文和文件清单注入 `trial_context()` 与画布上下文，画布角色可用 `read_desk` / `write_desk` 读写自己的书桌（只追加、带时间戳、正文上限 16000 字）；`POST /personas/{name}/memory/summarize` 手动从最近会话提炼记忆，定时任务的历史结果也算材料；自动记默认开启（角色 `memory_auto: false` 才跳过），由 `core/agent_schedule.py` 每天补一次（每角色每日最多一次，没有对话和任务结果的直接略过），条目带 `source` / `created_at`，内容相同或互相包含的直接跳过。两条写入口约定：`_clean_persona_payload(partial=True)` 只覆盖调用方真正提交的字段（`name/description/prompt/hidden` 带非 None 默认值，部分提交曾把角色岗位规则正文冲成空串），新建仍走全量默认；`resolve_persona()` 对裸名字按 `game→material→studio→custom→chat` 依次试（`chat:` 源已下线，但老卡片/老小队成员仍存裸名字）。
+
+> **角色视觉身份（visual）——角色库跨工具的唯一「长相声明」**：数据形状在 `core/persona_visual.py`（`image_prompt` / `negative` / `loras` / `strength`，参考图与出图模型沿用既有 `ref_images` / `preferred_image_model`，不另立字段），**只加不改**，旧角色与 v1 角色卡自动兼容（缺字段即默认 `soft`）。三档强度：`off` 只聊文字、`soft` 只把外观写进对话上下文由模型自行组织、`strict` 额外强制拼前缀、合并负面词与 LoRA。编译出口 `GET /api/packs/personas/{name}/visual`（`?with_refs=true` 才转 base64 参考图，`routers/persona_visual.py`），任何工具只读这一份，不各自拼装。参考图存 `library/refs/<uuid>.png`（上传缩到 768，`POST/DELETE /personas/{name}/refs`，静态出口 `/api/packs/persona-refs/{filename}`）。注入点：对话生图 `generation-workspace.html` 的 `drawWithConsole`（`personaVisualPlan` → 前缀/负面/LoRA/参考图，任务条显示「已应用」）、画布 AI `static/js/canvas-agent.js` 的 `withPersonaVisual`（只对生成类节点的 job.prompt 拼前缀）、角色上下文 `core/persona_runtime.py` 的 `build_context`（`context_lines` 段落）。角色卡：`export.png` 带 `card_version=3` 与 `visual`，参考图以 `data:image/png;base64,` 内嵌进 `visual_refs`（384px，导入还原到 `refs/`）；`import-card` 同时接受 v1。**携带字段清单收敛在 `routers/persona_system.py` 的 `CARD_FIELDS`**（导出与导入共用一份，含 `identity` / `public_face` / `yuan` / `handoff_rules` / `server_ids` / `allowed_cli` / `trusted_tools` / 模型偏好；装备与模型指向本机资源，跨机器缺失只显示未安装，不阻断导入）。全量功能样本角色卡：`docs/samples/persona-yanqiu.png`（对应角色「砚秋」，写盘结构与接口同源）。`core/persona_runtime.py` 的 `strip_handoff` 只清长度 ≤512 的类路径串，避免把以 `/` 开头的 base64 图当成本机路径抹掉。**边界**：视频生成、画布节点自身直出（不经 AI 面板分派）尚未注入 visual；角色首选出图模型不自动切换（沿用用户在画布/对话里选的模型）。
+
+> **小人形象（look）——角色库的头像语言**：数据形状在 `core/persona_look.py`（`hair/skin/shirt/pants/accent/eye/hat/prop/island`，只加不改），缺字段按**角色 id 的 sha1** 从 `PALETTE`（12 套）补默认——早前前端 `LOOKS[index % 6]` 按下标取色，插一个角色全员换脸，已废弃。颜色只收 `#rgb/#rrggbb/#rrggbbaa`（会拼进 SVG 属性，非法值一律回退）。渲染在 `static/modules/persona-look.js`：`svg()` 浮岛整身（名册、详情、配色按钮）、`avatar()` 只取头部（对话选择器 22px 圆里塞整座岛会糊）。编辑在 `static/modules/persona-look-editor.js`，挂在技能库「小人形象」区（与「出图形象」= `visual` 分开：一个改头像，一个改生成参数）。选项目录 `GET /api/packs/persona-look/palette` 由后端给，前端不复制。头像来源 `avatar_style`：`pixel`（默认）画小人，`portrait` 用 AI 立绘缩略图；`/api/packs/personas` 摘要同时下发 `look` 与 `avatar_style`。写盘只在 `has_look()` 为真且与打开时的值不同时保存（`diff()` 相同返回 `{}`），否则以后调色板更新老角色会被钉死。角色卡 `CARD_FIELDS` 带 `look` / `avatar_style`，导入后头像不退回随机配色。**边界**：`look` 只管头像与名册观感，不参与出图（出图读 `visual`）；改头像不会改生成的长相。
+
+> **提示词设定已并入角色技能库**：旧的账号预设选择器、分组管理、角色风格绑定与 `prompt_skill` / `prompt_style` 字段、`/api/prompt-module/presets|selected-preset|effective-style|groups` 路由、`/api/smart-prompt/presets|selected-preset` 路由均已删除。历史 `slot: prompt` 技能文件仍留在技能目录，但被 `persona_runtime` / 技能库 / 装备面板过滤，不进聊天上下文；AI 提示词生成继续走 `prompt/core.py` 的生成规则预设。
+
+> **卡片即装备槽（拖到卡片即装即用）**：角色详情页「技能」页签里，常驻技能默认 2 张卡片槽、按需技能默认 4 张（`SKILL_SLOTS` / `skillSlotCount`，已装数量超过基础槽数时自动扩槽，并永远保留至少一个空槽）。**没有「添加技能」小按钮**：空槽是虚线占位卡片，点它打开技能选择器，往它（或任何一张已装技能卡片）拖入技能文件夹 / ZIP / 裸 `SKILL.md` 就安装并装到那一槽；拖到已装卡片是替换该槽，拖到卡片间隙则由 `attachSkillDrop` 兜底落到第一个空槽。拖动时只点亮目标卡片，`installSkillIntoSlot` 统一处理「先摘掉另一组同名技能 → 落槽 → 保存 → 刷新」，避免同一技能重复装备。三种来源归一到同一个接口 `POST /api/packs/skills/drop`：文件夹由前端递归读出「相对路径 + File」列表（`static/modules/skill-drop.js`，`webkitGetAsEntry`），ZIP 由后端解（`core/skill_drop.py` 的 `decode_zip`，按扩展名或 `PK` 魔数判定，不信扩展名），裸 `SKILL.md` 直接当单文件装。核心逻辑在 `core/skill_drop.py`：`unpack` → `strip_root`（剥掉最外层目录让 `SKILL.md` 落到技能根，压缩包里多包一层也能装）→ `validate`（路径不得越界/撞 Windows 保留名、不得重名（大小写不敏感）、总量 ≤64 MB、根目录须有非空 UTF-8 的 `SKILL.md` 且 ≤256 KB）→ `install`（先在临时目录装好再改名，中途失败不留半个技能目录）。技能名优先取 `SKILL.md` 的 frontmatter `name`，其次取来源文件夹名或压缩包名。同名技能返回 409 不覆盖。噪音目录（`__MACOSX` / `.git` / `node_modules` / `__pycache__`）在前后端两侧都过滤。测试 `tests/test_skill_drop.py`（核心逻辑 12 例）、`tests/test_skill_drop_endpoint.py`（真实接口端到端）、`tests/skill-drop.test.cjs`（前端目录读取 5 例）、`tests/test_skill_drop_slot.cjs`（卡片槽位：固定槽数 / 空槽点击 / 单卡拖入 / 落槽与替换 / 空白兜底）。
+
+> **角色详情其余页签沿用同一套卡片语言**：`static/app/skill-library.html` 的「装备 / 档案 / 记忆」页签与技能区统一——卡片恒等 72px、文字单行省略且完整内容挂 `title`、解释性长文案一律挂 `title` 不常驻、破坏性操作一律两段式、开关统一 `role=switch` + `aria-checked` 的 `.skill-toggle`。装备页 `EQUIPMENT_SLOTS = 4` + `equipmentSlotCount()` 默认 4 张卡片槽（`makeEmptySlot` 与技能区共用），已装卡片 `makeEquipmentCard` 复用 `.compact-skill.skill-slot`，移除时从 `p.raw.server_ids` / `allowed_cli` 摘掉 id 再 `savePersona`，补上「能加能删」闭环；档案页 `renderSetup` 三项事实改成 `.dossier-facts` 每项独占一行（标签与值同一行）；「角色指令」不折叠、过长用 `.dossier-scroll` 滚动；「工作规范 / 交付与验收」合并成一个 `.dossier-rule-area` 参数框——显示时拼接 `standards`+`acceptance`，保存时按单字段上限 4000 切回两字段，不改后端契约；详情页顶栏整行收起，`#backBtn` / `#primaryAction` 移进 hero 图标组并统一图标化（`syncDetailActions()` 管状态、`renderChrome()` 管归位），同时删掉 `renderPromptTab` 与整套未入 DOM 的影子 UI；记忆页 `renderMemory` / `renderCharacterNotes` 把自动记改成开关、列表加「暂无记忆」空态、合并与删除不再弹系统 `confirm`。仍是桌面端应用，平板式应用只作设计参照。**踩坑**：`renderDetail()` 会先把 `#primaryAction` 移进尚未插入文档的 hero，此时 `getElementById` 返回 null，故 `syncDetailActions(p, node)` 支持显式传节点并对 null 静默跳过（2026-11-29 修「点卡片报 Cannot set properties of null (setting 'className')」）。**测试** `tests/test_detail_tabs.cjs`。
+
+> **对话页直接选角色（`persona_id` 走 ChatRequest）**：`main.py` 的 `ChatRequest.persona_id` 只在**新建会话**时生效，`routers/chat.py` 的 `resolve_persona_id()` 统一裁决——会话已绑角色则以其为准，请求带别的角色直接 409「该会话已绑定其他角色，请新建对话」，避免中途换人设和上文历史打架。`/api/chat/stream` 与 `/api/chat` 两条路都在 `persona_id` 存在时用 `read_persona` + `trial_context` 装配人设，并强制 `use_tools=False`（角色对话只读）；文本路径统一走 `core/persona_visual.py` 的 `compose_system(人设, image_protocol)`，所以角色会话里出图协议不再被吞。前端 `static/app/generation-workspace.html` 顶栏 `#chatPersonaControl` 挂 `chat-persona-picker.js`：`pendingPersona`（首句未发出前的预选）与 `conversationPersona`（会话记录）由 `personaForRequest()` 合并成 `activePersonaId()`，请求体与 `image_protocol` 全部读它；`meta` 事件回填 `persona_id` 后预选转正。已有内容的会话换角色会先 `confirm` 再 `startNewChat()`，旧对话留在对话历史里。**模型归属**：对话页模型以页面上选的为准，角色的 `preferred_chat_model` 只在用户没选模型时兜底且渠道必须可用（`routers/chat.py` 的 `usable_channel` / `preferred_model_update`，试聊页 `routers/ability_packs.py: stream_persona_trial` 同一套降级），不可用则静默回退，不把对话变成「未配置 Key」报错。**旧后端可见**：`loadPersonaVisual` 在 `/visual` 返回 404/405 时把 `#chatPersonaHint` 显示成「角色形象 · 服务需重启」——「选了角色回答没变」先看这个信号，那是服务没重启，不是人设写错。**顶栏不放形象开关**：出图形象由角色自己定义（技能库「出图形象」），对话页只做数据读取与异常提示，避免「同一角色两种样子」的错觉。
+
+UI 试点实施记录：`docs/tool-ui-pilot-progress.md`；本地静态确认稿位于 `artifacts/ui-prototypes/image-tools/`，尚未接入生产页面。
+
+应用 UI 复用后续开发计划：`docs/tool-ui-reuse-development.md`（待实施，首批为抠图与高清修复；不代表组件已交付）。
+
 项目结构、公共组件复用与分阶段重构计划见 [项目优化开发方案](docs/project-optimization-plan.md)（分批实施，验收状态见文档）。
 
 本轮自动检查及登录后界面验收结果见 [优化回归测试记录](docs/optimization-test-report.md)，包含未通过项和未验证范围。
@@ -31,7 +53,7 @@ core/                                                 公共底座
 
 平台配置：`providers/config.py` 管理 ProviderStore、规范化与公开字段；`catalog.py` 为推荐目录；`schemas.py` 为请求契约；`upstream.py` 为上游模型发现与唯一分类实现，均不导入 main。配置路由直接依赖对应模块；main 保留兼容导出，认证/用户上下文仍由入口装配。`tools/api_compat.py` 提供请求地址与密钥清理兼容；`core/json_store.py` 提供原子 JSON 写入。验证：`test_provider_config.py`、`test_provider_upstream.py`、`test_json_store.py`。
 
-资源版本：`scripts/asset-versions.mjs` 自动发现 HTML 直接引用的本地 JS/CSS，显式处理主题叶资源→js/theme.js→theme.js，再更新 HTML 与 `static/asset-versions.json`；--check 不写文件。CI/桌面源码装配检查版本；不打包或重排原生脚本。其他运行时拼接路径仍归各入口管理。验证：`tests/asset-versions.test.mjs`。完整验收缺口及两项既有测试替身失败详见优化方案。
+资源版本：`scripts/asset-versions.mjs` 自动发现 HTML 直接引用的本地 JS/CSS，显式处理主题叶资源→js/theme.js→theme.js，再更新 HTML 与 `static/asset-versions.json`；忽略 `.pre-*.html` 历史快照，`--check` 不写文件。CI/桌面源码装配检查版本；不打包或重排原生脚本。其他运行时拼接路径仍归各入口管理。验证：`tests/asset-versions.test.mjs`。完整验收缺口及两项既有测试替身失败详见优化方案。
 
 | 文件 | 职责 |
 |---|---|
@@ -53,7 +75,9 @@ core/                                                 公共底座
 
 | 模块 | 职责 |
 |---|---|
-| `user_paths.py` | 用户数据目录（`%APPDATA%\art-canvas`）与项目内路径的唯一来源 |
+| `user_paths.py` | 数据根（`%APPDATA%\art-canvas`，`ART_CANVAS_HOME` 可改）、角色域统一布局 `ABILITY_LAYOUT` / `ability_path()` / `ability_subpath()`、旧 `accounts/` 数据一次性迁移、原子安全复制与迁移冲突重试（重试来源限当前工程/用户根）；项目内路径的唯一来源 |
+| `user_backups.py` | 用户数据 ZIP 备份、清单与 SHA-256 校验、恢复预览、原子发布且只补缺失的安全合并恢复 |
+| `data_lifecycle.py` | 临时文件、状态缓存、普通日志与派生预览的保留计划、只读预览、计划指纹确认清理；活动路径与媒体引用保护，审计落 `logs/lifecycle/` |
 | `media_paths.py` | 媒体落盘路径推导，层级为 `owner/type/feature/date`；类型自动登记 |
 | `media_migration.py` | 旧版媒体目录结构迁移 |
 | `preset_manager.py` | 提示词预设库读写，基线 + 用户覆盖层双层 |
@@ -66,6 +90,8 @@ core/                                                 公共底座
 | `smart_tts.py` | 语音合成（LLM 直调） |
 | `image_cutout.py` | 图像抠图 |
 | `lan_sharing.py` | 局域网共享与访问控制 |
+
+> **角色域数据统一布局（2026-11-29）**：角色全局共用，**不再按账号隔离**。角色数据只认 `<数据根>/ability-library/`：本体 `personas.json`；附属数据 `personas/<sha256(角色id)>/{memory.json, desk.json, files/}`；以及 `skills/`、`refs/`、`thumbnails/`、`growth/`、`schedules/`、`party-runs/`、`agent-template-packs/`、`parties.json`、`auto-memory.json`、`smart-prompt/{config.json, presets/}`。路径只经 `core/user_paths.py` 的 `ABILITY_LAYOUT` 键解析（`main.ability_path(key)` 薄包装，运行时读 `USER_DATA_DIR`，覆盖它即可隔离测试），业务模块不自己拼字符串。启动时 `migrate_legacy_persona_data()` 一次性把旧 `accounts/*/persona-memories`、`agent-schedules`、`smart-prompt-config.json` 等**复制**进新布局（admin 优先、不覆盖已有、旧目录原样保留、`.persona-layout-migrated` 防重复）。**非角色域**（会话、素材库、提示词字典、抠图、tts_voices）仍按账号存放，登录鉴权体系不变。`core/agent_schedule.py` 直接扫全局 `schedules/` 与 `personas/*/memory.json`，不再 glob `accounts/*`；自动总结的状态也只留一份 `auto-memory.json`，账号目录仅作为会话来源遍历。**测试** `tests/test_user_paths.py`（子进程隔离 `ART_CANVAS_HOME`）。
 
 ## 业务包
 
@@ -80,14 +106,14 @@ core/                                                 公共底座
 
 | 域 | 文件 |
 |---|---|
-| 认证与用户 | `auth.py` `user_assets.py` |
+| 认证与用户 | `auth.py` `user_assets.py` `user_data.py`（本机管理员备份、恢复与迁移冲突入口）`data_lifecycle.py`（本机管理员清理计划与显式确认执行）；局域网访客由 `_host_only` 拦截。用户表路径由 `main.users_file_path()` 在**调用时**解析，`main.USERS_FILE` 只是导入期默认值。测试要隔离账号必须把 `main.USER_DATA_DIR` 或 `main.USERS_FILE` 显式指到临时目录：2026-11-29 曾因只改 `USER_DATA_DIR`、`USERS_FILE` 仍是真实路径，`main.save_users({'tester': …})` 把真实 `users.json` 覆盖成测试夹具，全部账号登录报「用户不存在」）。忘记密码走**本机自助重置**：`POST /api/auth/recover`（登录页「忘记密码」弹窗，只要用户名 + 新密码）要求 `client.host` 是回环地址（`auth._is_local_request`，去 `::ffff:` 前缀）且 `Origin` 的协议、主机、有效端口与本机请求完全一致（`auth._same_origin`，挡 CSRF）；局域网访客另有 `_host_only` 拦 `/api/auth/recover`。账号不存在时会顺手重建（`admin` 自动是管理员），重置会清空该账号旧 token。`core/recovery.py` 的 `recovery-code.txt` 只是可选后路：请求里填了 `code` 才校验，不填不影响本机重置（早期版本强制恢复码，2026-11-29 因本机判定过严 + 旧进程 404 被前端误判成「非本机」而卡死，已放宽）。测试 `tests/test_auth_recover.py`） |
 | 在线生成 | `online_gen.py` `ms_generate.py` `modelscope.py` `runninghub.py` `ideogram4.py` `jimeng.py` |
 | ComfyUI | `comfyui.py` `canvas_comfy.py` `workflows.py` `workflows_legacy.py` `interrogate.py` |
 | 无限画布 | `canvases.py` `canvas_tasks.py` `canvas_workflows.py` `smart_canvas.py` |
 | 对话 | `chat.py` |
 | 资产与媒体 | `assets.py` `asset_library.py` `media_ops.py` `gallery.py` `output_ops.py` `output_zip.py` `shared_folders.py` `proxy_download.py` |
 | 内容包 | `characters.py` `artists.py` `content_pack_routes.py`（路由工厂，三种包共用 5 个同构端点） |
-| 提示词 | `presets.py` `prompt_libraries.py` `prompt_dict.py` `wildcards.py` `smart_prompt.py` `random_sources.py` `translate.py` |
+| 提示词 | `presets.py` `prompt_libraries.py` `prompt_dict.py` `wildcards.py` `smart_prompt.py` `random_sources.py` `translate.py`（`smart_prompt.py` 的 `/api/smart-prompt/config` 经 `_config_file()` → `main.smart_prompt_config_path()`，与 `core/smart_prompt.py` 共读同一份按账号隔离的配置；2026-11-29 从 main 拆出时漏定义该函数导致 500，已补齐并加回归测试 `tests/test_smart_prompt_config.py`，同时校验两个设置页的 vendor 脚本路径；本地 vendor 化的 Play CDN 已静默官方「请勿用于生产」警告，两页缓存版本同步为 `20261129001`） |
 | 训练与 LoRA | `training.py` `lora_manager.py` `lora_scan.py` |
 | 其它 | `config.py` `history.py` `tts.py` `poster.py` `angle.py` `generation_dashboard.py` `cli_tools.py` `restart.py` `static_files.py` `animadex.py` |
 
@@ -105,6 +131,9 @@ core/                                                 公共底座
 | 资产库 | `asset-manager.html` |
 
 独立 ComfyUI 应用在 `static/app/`：`generation-workspace.html`（生图）、`klein.html`（编辑）、`angle.html`（3D 视角）、`cgstyle.html`、`2dstyle.html`、`rmbg.html`（抠图）、`yichuwuti.html`（移除物体）、`gaoqingxiufu.html`（高清修复）、`kuotu.html`（扩图）、`promptgen.html`（反推）、`textmatting.html`（文字抠图）、`watermark-removal.html`、`poster.html`、`tts.html`、`litevideo.html`、`training.html`、`generation-dashboard.html`、`chat-gen.html`、`studio-chat.html`。
+
+> **共享 UI 原语与组件原型（2026-11-29 起）**：`static/css/ui-kit.css` 提供 7 个原语（工具条 / 卡片 / 表单行 / 上传区 / 进度 / Toast / 模态 / 空态，只引用 `--ui-*` token），`static/modules/ui-kit.js` 暴露 `window.UIKit`（`toolbar` / `card` / `toast` / `confirm` / `progress` / `dropzone` / `empty`），原型展示页 `static/app/ui-kit-preview.html`（组件索引 + 变体 + 可点交互 + 代码复制；主界面入口是「应用」菜单末尾的「组件库 UI Kit」，外壳里对应 `#frame-ui-kit` 与 `switchUI(this,'ui-kit','comfy')`）。新页面必须按 `studio-ui.css` → `ui-kit.css` → `ui-kit.js` 顺序引用，页面自有 `<style>` ≤ 200 行且不得重定义共享选择器。原型页按功能分六大类共 29 组：`01 表单与输入 / 02 容器与布局 / 03 反馈与状态 / 04 数据与内容 / 05 工具页组合 / 06 画布节点`（编号 `1.1` = 第 1 类第 1 组）：同一功能的所有现存写法并列在同一组，组头标注「现存几种写法 · 合计多少处」，点「现状位置」展开 `文件:行号` 清单（数据来自 `docs/ui-kit-inventory.json` 全量扫描），路径可点击复制，供后续逐条统一。ui-kit.css 目前覆盖 7 个结构原语 + 15 个控件/变体（`.ui-select/.ui-check/.ui-radio/.ui-stepper/.ui-range/.ui-search/.ui-banner/.ui-log/.ui-grid-wall/.ui-tile/.ui-file-item/.ui-steps/.ui-compare/.ui-ctxmenu/.ui-spinner` + `.ui-badge--ok/warn/error/muted`、`.ui-status-dot--ok/warn/error`、`.ui-btn-danger/.ui-btn-sm/is-loading`），JS 侧新增 `UIKit.range/stepper/compare/ctxmenu/log/node`。画布节点壳 `.ui-node`（head / title / actions / port / body / resize，媒体变体 `--media`、分组变体 `--group`）用 `UIKit.node({title,icon,status,actions,ports,resize,variant})` 生成，节点体内继续复用上面的控件；`static/js/canvas.js:6537`、`static/js/smart-canvas.js:7183/7926/7994` 的 3 套壳是待替换对象，`static/js/canvas-color-tags.js` 已改为走 `UIKit.nodeShell(el)`（`shell.actions` / `addOverlay` / `titleText()`，未加载 UIKit 时有最小回退），不再直接读 `.node-head > div`；`UIKit.nodeShell()` 同时兼容新壳 `.ui-node-head/-title/-actions` 与老壳 `.node-head/.node-title/尾部 flex 容器`。原型页现为六大类 34 个区块 / 33 组对比 / 61 张整合卡 + 每组一行词典规范，新增 1.8 图标按钮、1.9 设置行、1.10 下拉菜单、4.7 对话气泡；每张变体卡上方是「真实外观」（同源 iframe + 该页面自己的样式表 + lucide 图标补画），结构图折叠在下方。
+每组另有「并排看 N 种写法」：用脚本从各页面真实 DOM 抽出结构图（`docs/ui-kit-variants.json`，方框＝元素、标签＝类名、斜纹＝图片、蓝底＝按钮），配“节点数 / 嵌套深度 / 含按钮·图片·输入·进度”与一句「建议基准 + 理由」，点卡片即复制源码位置（一写法一行、右列整幅结构图，横排/竖排按真实排版还原）；结构图生成脚本思路见 `docs/ui-reuse-migration-plan.md` §13.1。方案 `docs/ui-reuse-migration-plan.md`，规范 `docs/ui-design-rules.md`。
 
 > **MiniMax H3 Image 接入**：`workflows/text2image/minimax-h3-image.json`（文生图）+ `workflows/image-edit/minimax-h3-image-edit.json`（图像编辑），均为 API 格式精简版（LCM 祖先采样 / BasicScheduler simple 6 步 / 无 CFG，T8 提示词扩写默认旁路）。节点契约：`3`=UNETLoader、`4`=CLIPLoader、`5`=VAELoader、`23`=PrimitiveStringMultiline(`value`)、`144`=MiniMaxH3ImageConditioning(`width`/`height`/`images.image_N`)、`158`=RandomNoise(`noise_seed`)、`132`=SaveImage；编辑工作流另有 `14`=LoadImage，尺寸 0 表示按参考图推导。权重名以 ComfyUI `models/diffusion_models` 与 `models/text_encoders` 实际文件为准。前端注入在 `static/modules/image-generation-workflow.js`（含从其它模型切来时恢复默认 UNET），生图页显示名在 `static/app/generation-workspace.html`，编辑页入口在 `static/app/klein.html`，可见性开关在 `static/modules/model-visibility.js`。
 
@@ -228,3 +257,11 @@ core/                                                 公共底座
 5. 新增文件后，同步更新本文件的对应表格。
 
 生成工作区入口：`static/app/generation-workspace.html`；`static/app/zimage.html` 仅保留旧链接兼容跳转，完整保留查询参数与锚点。内部模块 ID、API 类型和存储键不随文件改名。
+
+> **改组件前先读规范（2026-11-29 起，硬约定）**：每组组件的「要求」来自 `https://studiofirework.com/vocabulary/`（75 条可交互词条），落地映射在 `docs/ui-kit-spec.json`（`groups[组名] = { terms:[{id,name,quote,url}], fit }`）。原型页每组标题下常驻一行 `.kit-spec`（词条 → 原文 → 我方：已对齐/部分/未做），「0 · 使用约定」里有 33 组总索引表（效果模式也强制显示）；`static/css/ui-kit.css` 头部约定第 5 条指向同一份规范。当前 33 组状态：已对齐 21 / 部分 10 / 未做 1（`.ui-select` 仍是原生，combobox 未做）/ 词典无专属词条 1（步进，按 §19 尺寸标尺）；同心圆角 / 文件名中间截断 / 表格空态与骨架见 `ui-kit.css §23` + `UIKit.middleName/tableState`；悬停/按下、图标过渡、两段式确认见 `ui-kit.css §24` + `UIKit.swapIcon/iconToggle/twoStep`。约束：①新组件先查词条再实现，禁止凭空自创尺寸与状态；②与词条冲突时必须在 `fit` 里写偏离理由；③词条原文读不到就不许编引文，只放链接。尺寸标尺见 `ui-kit.css §19`（桌面 42 / 平板 46 / 手机 48，点击区 32→44），多端行为见 `§20`（`pointer: coarse` + `.ui-sheet` 底部抽屉 / `.ui-action-bar`）。
+
+> **组件库增补（2026-11-29 晚，§25 / §26）**：`ui-kit.css` 追加两块，页面原型同步演示：
+> - `§25 .ui-media-card`（内容卡 / 游戏卡）：`-media / -flag / -mark / -actions / -body / -title / -meta / -state`，四态（悬浮抬 2px + 缩略图 1.045 + 浮层操作、按下 .992、选中 `inset 0 0 0 2px` 内环、锁定 0.45 / 加载扫光）。**选中不写 border**，避免 1px→2px 撑大卡片导致整排错位。配套 `UIKit.cardGroup(root,{multi})` / `UIKit.selectCard(card,on)`，卡片用 `aria-selected` 表达状态。
+> - `§25.1 .ui-btn--ico`：文字按钮的 16px 图标槽（`gap:7px`，图标不参与宽度），配合 `.ui-btn-text` 做省略；按下动效按主/次/图标三档分。
+> - `§26 .ui-toggle-row` + `.ui-seg--pair`：两个固定选项不再用下拉——布尔立刻生效走开关，两个有名字的模式走 2 段分段；存量 `game-workbench.html:114`、`setting/api-settings.html:1058`、`app/skill-library.html:1688` 待替换。
+> - 词典规范同步：`KIT_SPEC.card` 6 条词（card-bottom-alignment / hover-reveal / status-dot / nested-cards / radius / padding）、`KIT_SPEC.select` 3 条（switch-vs-checkbox / tabs-vs-segmented / combobox），`docs/ui-kit-spec.json` 与页面保持一致；`KIT_AFTER.card` 增加「④ 内容卡三态」。

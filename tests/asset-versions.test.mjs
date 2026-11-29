@@ -9,8 +9,12 @@ try {
   writeFileSync(join(root, 'static/modules/test.js'), 'window.example = 1;');
   const html = join(root, 'static/index.html');
   writeFileSync(html, '<script src="/static/modules/test.js?mode=one&v=old"></script><script src="https://external.test/test.js?v=old"></script>');
+  const snapshot = join(root, 'static/ui-kit-preview.pre-mode.html');
+  writeFileSync(snapshot, '<link rel="stylesheet" href="/static/css/studio-ui.css?v=old">');
+  const snapshotBefore = readFileSync(snapshot, 'utf8');
   const options = {root, paths:['modules/test.js']};
   assert.equal(syncAssets(options).length, 2);
+  assert.equal(readFileSync(snapshot, 'utf8'), snapshotBefore, 'historical previews stay outside the release manifest');
   assert.match(readFileSync(html, 'utf8'), /mode=one&v=[a-f0-9]{16}/);
   assert.match(readFileSync(html, 'utf8'), /external.test\/test.js\?v=old/);
   assert.deepEqual(syncAssets({...options, check:true}), []);

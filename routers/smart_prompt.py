@@ -3,12 +3,17 @@
 前缀: /api/smart-prompt
 """
 from fastapi import HTTPException
-import json, os, urllib.error, uuid
+import json, os, urllib.error, urllib.request, uuid
 from fastapi import APIRouter
 
 import main as _main
 
 router = APIRouter()
+
+
+def _config_file():
+    """配置文件路径统一走 main 的账号目录，避免与 core/smart_prompt.py 读写两份配置。"""
+    return _main.smart_prompt_config_path()
 
 
 @router.get("/api/smart-prompt/config")
@@ -127,108 +132,6 @@ async def _smart_prompt_comfyui_test(req: _main.SmartPromptRequest):
             "detail": f"ComfyUI 可达，工作流[{wf_rel}]可用{suffix}"}
 
 # === 提示词预设 CRUD ===
-def _presets_dir():
-    return _main.smart_presets_dir()
-
-def _config_file():
-    return _main.smart_prompt_config_path()
-
-def load_presets():
-    presets = []
-    presets_dir = _presets_dir()
-    if os.path.exists(presets_dir):
-        for f in sorted(os.listdir(presets_dir)):
-            if f.endswith('.json'):
-                try:
-                    with open(os.path.join(presets_dir, f), 'r', encoding='utf-8') as fh:
-                        presets.append(json.load(fh))
-                except Exception:
-                    pass
-    return presets
-
-def save_preset(preset):
-    pid = preset.get('id', '')
-    if not pid:
-        pid = 'preset-' + uuid.uuid4().hex[:8]
-        preset['id'] = pid
-    path = os.path.join(_presets_dir(), f'{pid}.json')
-    _main.atomic_write_json(path, preset, ensure_ascii=False, indent=2)
-    return preset
-
-@router.get("/api/smart-prompt/presets")
-async def list_presets():
-    return {"presets": load_presets()}
-
-@router.post("/api/smart-prompt/presets")
-async def create_preset(payload: dict):
-    preset = {
-        "id": payload.get('id', ''),
-        "name": payload.get('name', '新预设'),
-        "description": payload.get('description', ''),
-        "provider_id": payload.get('provider_id', ''),
-        "system_prompt": payload.get('system_prompt', ''),
-        "temperature": payload.get('temperature', 0.3),
-        "max_tokens": payload.get('max_tokens', 1024),
-        "quality_tags": payload.get('quality_tags', 'masterpiece, best quality, ultra detailed, highres'),
-        "negative_default": payload.get('negative_default', 'worst quality, low quality, bad anatomy, bad hands, missing fingers, extra digits, fewer digits, cropped, lowres, blurry'),
-        "output_format": payload.get('output_format', 'tag_only'),
-        "is_default": payload.get('is_default', False),
-        "created_at": payload.get('created_at', ''),
-    }
-    saved = save_preset(preset)
-    return {"success": True, "preset": saved}
-
-@router.put("/api/smart-prompt/presets/{preset_id}")
-async def update_preset(preset_id: str, payload: dict):
-    payload['id'] = preset_id
-    saved = save_preset(payload)
-    return {"success": True, "preset": saved}
-
-@router.delete("/api/smart-prompt/presets/{preset_id}")
-async def delete_preset(preset_id: str):
-    path = os.path.join(_presets_dir(), f'{preset_id}.json')
-    if os.path.exists(path):
-        os.remove(path)
-    return {"success": True}
-
-# === 提示词预设选择(文生图用) ===
-
-@router.get("/api/smart-prompt/selected-preset")
-async def get_selected_preset():
-    select_file = _config_file()
-    try:
-        if os.path.exists(select_file):
-            with open(select_file, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                return {"preset_id": data.get('preset_id', 'default')}
-    except Exception:
-        pass
-    return {"preset_id": "default"}
-
-@router.post("/api/smart-prompt/selected-preset")
-async def set_selected_preset(payload: dict):
-    select_file = _config_file()
-    os.makedirs(os.path.dirname(select_file), exist_ok=True)
-    data = {}
-    if os.path.exists(select_file):
-        try:
-            with open(select_file, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-        except Exception:
-            pass
-    data['preset_id'] = payload.get('preset_id', 'default')
-    _main.atomic_write_json(select_file, data, ensure_ascii=False, indent=2)
-    # [FIX 2026-07-28] 同步到新模块 index.json。
-    # 否则 new-module 生成路径里 generate() -> get_selected_preset_id() 读的是
-    # prompt/presets/index.json 的 selected_preset_id，而本端点只写 data/smart-prompt-config.json，
-    # 导致用户在 UI 选中的带规则预设从未被加载，模型只按字面生成。
-    try:
-        from prompt.preset import set_selected_preset_id as _sp_set_selected
-        _sp_set_selected(data['preset_id'])
-    except Exception:
-        pass
-    return {"success": True}
-
 @router.post("/api/smart-prompt")
 async def smart_prompt(req: _main.SmartPromptRequest):
     """智能提示词生成: 中文描述 → 扩写后 prompt (支持 LLM 平台或本地 ComfyUI 工作流)"""
@@ -242,40 +145,11 @@ async def smart_prompt(req: _main.SmartPromptRequest):
             import traceback
             return {"success": False, "prompt": "", "negative": "", "raw": "", "error": str(e), "traceback": traceback.format_exc()[-1500:]}
     try:
-        if _main.USE_NEW_PROMPT_MODULE:
-            # 新模块：内部处理预设加载 + 配置解析 + 知识库检索
-            result = _main.generate_smart_prompt(
-                req.prompt,
-                preset_id=None,
-                config_override=req.config,
-                provider_id_override=req.provider_id,
-            )
-        else:
-            # 旧版兼容路径
-            preset_id = 'default'
-            try:
-                if os.path.exists(SMART_PRESET_SELECT_FILE):
-                    with open(SMART_PRESET_SELECT_FILE, 'r', encoding='utf-8') as f:
-                        data = json.load(f)
-                        preset_id = data.get('preset_id', 'default')
-            except Exception:
-                pass
-            preset = None
-            for p in load_presets():
-                if p.get('id') == preset_id:
-                    preset = p
-                    break
-            config = _main.load_config()
-            if req.config:
-                config.update(req.config)
-            if preset:
-                if preset.get('provider_id'):
-                    config['_preset_provider'] = preset['provider_id']
-                if preset.get('temperature') is not None:
-                    config['temperature'] = preset['temperature']
-                if preset.get('max_tokens') is not None:
-                    config['max_tokens'] = preset['max_tokens']
-            result = _main.generate_smart_prompt(req.prompt, config, preset)
-        return result
+        return _main.generate_smart_prompt(
+            req.prompt,
+            preset_id=req.preset_id,
+            config_override=req.config,
+            provider_id_override=req.provider_id,
+        )
     except Exception as e:
         return {"success": False, "prompt": "", "negative": "", "raw": "", "error": str(e), "traceback": traceback.format_exc()[-1500:]}

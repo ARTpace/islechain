@@ -5,7 +5,7 @@
     let presets=null,presetRequest=null,presetError='';
     async function loadPresets(){
         if(presets)return presets;
-        if(!presetRequest)presetRequest=fetch('/api/materials/presets').then(async r=>{if(!r.ok)throw Error('材质人设加载失败，请检查服务');const data=await r.json();return data.presets||[];});
+        if(!presetRequest)presetRequest=fetch('/api/packs/personas?source=material').then(async r=>{if(!r.ok)throw Error('材质人设加载失败，请检查服务');const data=await r.json();return data.presets||[];});
         try{presets=await presetRequest;presetError='';return presets;}
         catch(error){presetRequest=null;presetError=error.message;throw error;}
     }

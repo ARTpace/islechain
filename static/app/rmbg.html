@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -140,21 +140,27 @@
         .param-toggle.on::after { left: 18px; }
         .theme-dark .param-toggle.on { background: var(--ui-accent); }
         .adv-toggle {
-            background: none;
-            border: none;
-            font-size: 9px;
+            background: var(--ui-soft, rgba(127, 127, 127, .08));
+            border: 1px solid var(--ui-line, rgba(127, 127, 127, .22));
+            border-radius: 8px;
+            font-size: 10px;
             font-weight: 700;
-            color: var(--ui-faint);
+            color: var(--ui-muted);
             text-transform: uppercase;
             letter-spacing: 0.05em;
             cursor: pointer;
-            padding: 4px 0;
-            display: flex;
+            padding: 0 9px 0 7px;
+            min-height: 30px;
+            display: inline-flex;
             align-items: center;
-            gap: 4px;
-            transition: color 0.2s;
+            gap: 5px;
+            transition: color .2s, border-color .2s, background-color .2s, transform .12s ease;
         }
-        .adv-toggle:hover { color: var(--ui-muted); }
+        .adv-toggle:hover {
+            color: var(--ui-text);
+            border-color: var(--ui-line-strong, rgba(127, 127, 127, .42));
+        }
+        .adv-toggle:active { transform: translateY(1px); }
         .adv-toggle svg { width: 12px; height: 12px; transition: transform 0.2s; }
         .adv-toggle.open svg { transform: rotate(90deg); }
         .adv-panel {
@@ -231,8 +237,8 @@
 
 
     </style>
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
 <style id="ui-responsive">
 /* 响应式底座：避免横向溢出；flex/grid 子项允许收缩 */
 body { overflow-x: hidden; }
@@ -261,7 +267,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 </style>
     <script src="/static/modules/comfy-progress.js?v=7442f623e7629c56"></script>
     <script src="/static/modules/comfy-tool-runtime.js?v=47c0bfc41b9f0293"></script>
-    <script src="/static/modules/upload-zone.js?v=9010fdd17898112a"></script>
+    <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
 </head>
@@ -288,7 +294,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                 <div class="text-[11px] font-bold text-gray-400 uppercase">点击、拖拽或 Ctrl+V 上传</div>
                                 <input type="file" id="fileInput" accept="image/*" style="display: none;">
                                 <img class="preview-image" id="preview" alt="图像预览">
-                                <button onclick="clearImage(event)" id="clearImgBtn" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-red-500 transition-all z-10 opacity-0 group-hover:opacity-100" title="清除图片" style="display:none">
+                                <button type="button" onclick="clearImage(event)" id="clearImgBtn" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-red-500 transition-all z-10 opacity-0 group-hover:opacity-100" title="清除图片" style="display:none">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                                 </button>
                             </div>
@@ -313,7 +319,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                     <option value="Black">黑色背景</option>
                                 </select>
                             </div>
-                            <button class="adv-toggle" onclick="toggleAdvParams()" id="advToggle">
+                            <button type="button" class="adv-toggle" onclick="toggleAdvParams()" id="advToggle">
                                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                 高级参数
                             </button>
@@ -321,31 +327,31 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                 <div class="param-slider-row">
                                     <label>遮罩模糊</label>
                                     <div class="param-stepper">
-                                        <button onclick="adjustParam('maskBlur', -1)">−</button>
+                                        <button type="button" onclick="adjustParam('maskBlur', -1)">−</button>
                                         <span id="maskBlurVal">0</span>
-                                        <button onclick="adjustParam('maskBlur', 1)">+</button>
+                                        <button type="button" onclick="adjustParam('maskBlur', 1)">+</button>
                                     </div>
                                 </div>
                                 <div class="param-slider-row">
                                     <label>遮罩偏移</label>
                                     <div class="param-stepper">
-                                        <button onclick="adjustParam('maskOffset', -1)">−</button>
+                                        <button type="button" onclick="adjustParam('maskOffset', -1)">−</button>
                                         <span id="maskOffsetVal">0</span>
-                                        <button onclick="adjustParam('maskOffset', 1)">+</button>
+                                        <button type="button" onclick="adjustParam('maskOffset', 1)">+</button>
                                     </div>
                                 </div>
                                 <div class="param-slider-row">
                                     <label>反转输出</label>
-                                    <button class="param-toggle" id="invertOutputBtn" onclick="toggleParam(this, 'invertOutput')"></button>
+                                    <button type="button" class="param-toggle" id="invertOutputBtn" onclick="toggleParam(this, 'invertOutput')"></button>
                                 </div>
                                 <div class="param-slider-row">
                                     <label>精细前景</label>
-                                    <button class="param-toggle" id="refineFgBtn" onclick="toggleParam(this, 'refineFg')"></button>
+                                    <button type="button" class="param-toggle" id="refineFgBtn" onclick="toggleParam(this, 'refineFg')"></button>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <button id="mainGenBtn" onclick="handleRender()" class="w-full md:w-56 h-12 btn-rmbg-glow rounded-xl font-bold text-[13px] flex items-center justify-center" disabled>
+                    <button type="button" id="mainGenBtn" onclick="handleRender()" class="w-full md:w-56 h-12 btn-rmbg-glow rounded-xl font-bold text-[13px] flex items-center justify-center" disabled>
                         <span id="btnText">一键抠图</span>
                     </button>
                     <div id="progressInline" class="progress-inline">

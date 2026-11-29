@@ -16,6 +16,27 @@
         return data;
     }
     function notice(message) { $('notice').textContent = message || ''; }
+
+    async function copyIslechainConfig(button) {
+        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+            notice('当前环境无法写入剪贴板，请在本机浏览器打开 IsleChain 后重试。');
+            return;
+        }
+        button.disabled = true;
+        let requestError;
+        try {
+            const config = api('/export-config', 'POST').then(
+                data => new Blob([JSON.stringify(data, null, 2)], {type: 'text/plain'}),
+                error => { requestError = error; throw error; }
+            );
+            await navigator.clipboard.write([new ClipboardItem({'text/plain': config})]);
+            notice('已复制，粘贴到目标 MCP 客户端即可。');
+        } catch {
+            notice(requestError?.message || '复制失败，请检查浏览器剪贴板权限后重试。');
+        } finally {
+            button.disabled = false;
+        }
+    }
     function endpoint(config) { return config.transport === 'stdio' ? config.command : config.url; }
     function activeConfig() { return state.configs.find(item => item.id === state.activeId); }
     function toolCount(config) { return (config.enabledTools || []).length; }
@@ -220,6 +241,7 @@
         const el = ev.target.closest('[data-act]');
         if (!el || el.disabled) return;
         const act = el.dataset.act;
+        if (act === 'copy-islechain') { await copyIslechainConfig(el); return; }
         if (act === 'add') { $('import').open = true; $('config').focus(); return; }
         if (act === 'reload') { refresh().catch(error => notice(error.message)); return; }
         const config = state.configs.find(item => item.id === el.dataset.id) || activeConfig();

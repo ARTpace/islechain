@@ -6,7 +6,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from core.json_store import atomic_write_json
-from core.user_paths import user_data_dir
+from core.user_paths import migrate_legacy_paths, user_data_dir
 from providers.catalog import MODELSCOPE_DEFAULT_LORAS
 
 _log = logging.getLogger(__name__)
@@ -100,15 +100,19 @@ class ProviderStore:
         try:
             data = json.loads(legacy.read_text(encoding='utf-8'))
             if isinstance(data, list) and data:
-                atomic_write_json(self.path, data, ensure_ascii=False, indent=2)
+                migrate_legacy_paths(
+                    'api-providers', [(legacy, Path(self.path))],
+                    home=Path(self.path).parent,
+                )
         except Exception as error:
             _log.warning("API provider migration failed: %s", error)
 
     def load(self):
         self.migrate()
         if not os.path.exists(self.path):
-            with suppress(Exception):
-                atomic_write_json(self.path, [], ensure_ascii=False, indent=2)
+            if not (self.app_dir / 'api_providers.json').exists():
+                with suppress(Exception):
+                    atomic_write_json(self.path, [], ensure_ascii=False, indent=2)
             return []
         try:
             with open(self.path, encoding='utf-8') as handle:

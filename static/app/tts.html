@@ -7,7 +7,7 @@
     <link rel="icon" href="/static/logo.png" type="image/png">
     <title>TTS 语音合成 | IsleChain</title>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <script>
         (function(){
             try {
@@ -21,7 +21,7 @@
     </script>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
@@ -675,7 +675,7 @@
                         <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">TTS 语音合成</span>
                         <div class="flex items-center gap-2">
                             <span id="statusText" class="text-[9px] font-bold text-gray-500 uppercase">系统就绪</span>
-                            <div id="dotColor" class="w-1.5 h-1.5 bg-black rounded-full"></div>
+                            <div id="dotColor" class="w-1.5 h-1.5 rounded-full" style="background:#22c55e"></div>
                         </div>
                     </div>
 
@@ -697,15 +697,15 @@
                                     </div>
                                     <div class="ref-audio-empty-text">拖拽或点击上传音频</div>
                                     <div class="ref-audio-empty-actions" onclick="event.stopPropagation()">
-                                        <button onclick="event.stopPropagation(); startRecording()" class="ref-action-btn ref-action-btn-lg ref-action-btn-record" id="recordBtn" title="开始录音">
+                                        <button type="button" onclick="event.stopPropagation(); startRecording()" class="ref-action-btn ref-action-btn-lg ref-action-btn-record" id="recordBtn" title="开始录音">
                                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                                             <span>录音</span>
                                         </button>
-                                        <button onclick="event.stopPropagation(); openVoicePicker()" class="ref-action-btn ref-action-btn-lg ref-action-btn-voice" title="从音色库选择">
+                                        <button type="button" onclick="event.stopPropagation(); openVoicePicker()" class="ref-action-btn ref-action-btn-lg ref-action-btn-voice" title="从音色库选择">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                                             <span>音色库</span>
                                         </button>
-                                        <button onclick="event.stopPropagation(); randomVoice()" class="ref-action-btn ref-action-btn-lg" style="background:linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(251, 191, 36, 0.12)); border-color:rgba(245, 158, 11, 0.35); color:#f59e0b;" title="随机选择音色">
+                                        <button type="button" onclick="event.stopPropagation(); randomVoice()" class="ref-action-btn ref-action-btn-lg" style="background:linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(251, 191, 36, 0.12)); border-color:rgba(245, 158, 11, 0.35); color:#f59e0b;" title="随机选择音色">
                                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
                                             <span>随机</span>
                                         </button>
@@ -717,13 +717,13 @@
                                     <span class="recording-text">录音中</span>
                                     <span class="recording-time" id="recordingTime">0:00</span>
                                     <div class="recording-waveform-mini" id="recordingWaveform"></div>
-                                    <button onclick="event.stopPropagation(); stopRecording()" class="ref-action-btn ref-action-btn-record" style="height:20px; padding:0 8px; font-size:9.5px;">停止</button>
+                                    <button type="button" onclick="event.stopPropagation(); stopRecording()" class="ref-action-btn ref-action-btn-record" style="height:20px; padding:0 8px; font-size:9.5px;">停止</button>
                                 </div>
                             </div>
 
                             <!-- 已上传状态 -->
                             <div id="audioPreviewCard" class="ref-audio-card" style="display:none;">
-                                <button onclick="toggleRefPlay()" id="refPlayBtn" class="ref-play-btn-lg">
+                                <button type="button" onclick="toggleRefPlay()" id="refPlayBtn" class="ref-play-btn-lg">
                                     <svg id="refPlayIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="position:relative;z-index:1;"><polygon points="8,5 20,12 8,19"/></svg>
                                 </button>
                                 <span class="ref-audio-info-name" id="audioFileName" title="reference.wav">reference.wav</span>
@@ -733,19 +733,19 @@
                                 </div>
                                 <span class="ref-audio-info-time" id="audioFileMeta"><span id="refCurrentTime">0:00</span> / <span id="refDuration">0:00</span></span>
                                 <div class="ref-audio-actions">
-                                    <button onclick="randomVoice()" class="ref-icon-btn" title="随机选择音色" style="color:#f59e0b;">
+                                    <button type="button" onclick="randomVoice()" class="ref-icon-btn" title="随机选择音色" style="color:#f59e0b;">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
                                     </button>
-                                    <button onclick="startRecording()" class="ref-icon-btn" title="重新录音" style="color:#ef4444;">
+                                    <button type="button" onclick="startRecording()" class="ref-icon-btn" title="重新录音" style="color:#ef4444;">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                                     </button>
-                                    <button onclick="openVoicePicker()" class="ref-icon-btn" title="从音色库替换" style="color:var(--ui-accent);">
+                                    <button type="button" onclick="openVoicePicker()" class="ref-icon-btn" title="从音色库替换" style="color:var(--ui-accent);">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                                     </button>
-                                    <button onclick="document.getElementById('refAudioInput').click()" class="ref-icon-btn" title="替换音频文件">
+                                    <button type="button" onclick="document.getElementById('refAudioInput').click()" class="ref-icon-btn" title="替换音频文件">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
                                     </button>
-                                    <button onclick="removeRefAudio()" class="ref-icon-btn ref-icon-btn-danger" title="移除音频">
+                                    <button type="button" onclick="removeRefAudio()" class="ref-icon-btn ref-icon-btn-danger" title="移除音频">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                                     </button>
                                 </div>
@@ -760,7 +760,7 @@
                         <div id="refTextSection" class="flex items-center gap-2 mt-2">
                             <span class="text-[9px] font-bold text-gray-400 uppercase whitespace-nowrap">文本</span>
                             <input id="refTextInput" type="text" class="tts-input flex-1" placeholder="参考音频说了什么（留空则自动生成）" style="padding:4px 8px; font-size:11px; height:28px;">
-                            <button onclick="runAsr()" id="asrBtn" class="anima-ctrl" title="识别参考音频文本" style="height:28px; padding:0 8px; gap:3px;">
+                            <button type="button" onclick="runAsr()" id="asrBtn" class="anima-ctrl" title="识别参考音频文本" style="height:28px; padding:0 8px; gap:3px;">
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                                 <span id="asrBtnText">识别</span>
                             </button>
@@ -771,7 +771,7 @@
                             <span class="text-[9px] font-bold text-gray-400 uppercase whitespace-nowrap">风格</span>
                             <input id="instructInput" type="text" class="tts-input flex-1" placeholder="如: 女，低音调，四川话" style="padding:4px 8px; font-size:11px; height:28px;">
                             <div class="anima-ctrl-wrap">
-                                <button onclick="toggleMenu('styleMenu')" class="anima-ctrl" title="添加风格标签" style="height:28px; padding:0 8px;">
+                                <button type="button" onclick="toggleMenu('styleMenu')" class="anima-ctrl" title="添加风格标签" style="height:28px; padding:0 8px;">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
                                 </button>
                                 <div id="styleMenu" class="anima-ctrl-menu" style="min-width:180px; max-height:320px; overflow-y:auto;">
@@ -828,7 +828,7 @@
                         <div class="flex items-center justify-between mb-2">
                             <label class="text-[9px] font-bold text-gray-400 uppercase">说话人设置</label>
                             <div class="flex items-center gap-2">
-                                <button onclick="randomVoicesForSpeakers()" class="text-tag" style="background:linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(251, 191, 36, 0.12)); border-color:rgba(245, 158, 11, 0.35); color:#f59e0b; font-weight:600;" title="随机选择所有说话人音色">
+                                <button type="button" onclick="randomVoicesForSpeakers()" class="text-tag" style="background:linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(251, 191, 36, 0.12)); border-color:rgba(245, 158, 11, 0.35); color:#f59e0b; font-weight:600;" title="随机选择所有说话人音色">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
                                     <span>随机音色</span>
                                 </button>
@@ -837,7 +837,7 @@
                                 <span id="pauseValue" class="text-[10px] font-mono text-gray-500">0.3s</span>
                                 <span class="text-[10px] text-gray-500">人数</span>
                                 <div class="anima-ctrl-wrap">
-                                    <button onclick="toggleMenu('speakerCountMenu')" id="speakerCountBtn" class="anima-ctrl" style="height:26px;padding:0 8px;font-size:10px;">
+                                    <button type="button" onclick="toggleMenu('speakerCountMenu')" id="speakerCountBtn" class="anima-ctrl" style="height:26px;padding:0 8px;font-size:10px;">
                                         <span id="speakerCountText">2 人</span>
                                         <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
                                     </button>
@@ -868,7 +868,7 @@
                             <div class="text-toolbar-left">
                                 <!-- 合成模式 -->
                             <div class="anima-ctrl-wrap">
-                                <button onclick="toggleMenu('modeMenu')" id="modeBtn" class="text-tag text-tag-primary" title="合成模式">
+                                <button type="button" onclick="toggleMenu('modeMenu')" id="modeBtn" class="text-tag text-tag-primary" title="合成模式">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                                     <span id="modeText">声音克隆</span>
                                     <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
@@ -881,7 +881,7 @@
                             </div>
                             <!-- 预设 -->
                             <div class="anima-ctrl-wrap">
-                                <button onclick="toggleMenu('presetMenu')" id="presetBtn" class="text-tag" title="参数预设">
+                                <button type="button" onclick="toggleMenu('presetMenu')" id="presetBtn" class="text-tag" title="参数预设">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
                                     <span id="presetText">自定义</span>
                                     <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
@@ -904,7 +904,7 @@
                             </div>
                             <!-- 批量 -->
                             <div class="anima-ctrl-wrap">
-                                <button onclick="toggleMenu('batchMenu')" id="batchBtn" class="text-tag" title="批量生成">
+                                <button type="button" onclick="toggleMenu('batchMenu')" id="batchBtn" class="text-tag" title="批量生成">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="13" height="13" rx="2"/><path d="M3 9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2"/></svg>
                                     <span id="batchText">×1</span>
                                 </button>
@@ -917,7 +917,7 @@
                             </div>
                             <!-- AI 转写（类型选择器） -->
                             <div class="anima-ctrl-wrap">
-                                <button onclick="toggleMenu('genreMenu')" class="text-tag" title="AI 智能转写" id="genreBtn">
+                                <button type="button" onclick="toggleMenu('genreMenu')" class="text-tag" title="AI 智能转写" id="genreBtn">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                                     <span id="genreBtnText">AI 转写</span>
                                 </button>
@@ -936,20 +936,20 @@
                                             <span class="text-[9px] text-gray-400">字数</span>
                                             <input id="genreWordCount" type="number" value="500" min="100" max="5000" step="100" style="flex:1;height:22px;border:1px solid rgba(0, 0, 0, 0.08);border-radius:4px;font-size:10px;padding:0 4px;background:transparent;outline:none;">
                                         </div>
-                                        <button onclick="executeGenreConvert()" style="margin-top:6px;width:100%;padding:6px 0;border-radius:6px;background:linear-gradient(135deg, #a855f7, #7c3aed);color:var(--ui-text);font-size:11px;font-weight:600;cursor:pointer;border:none;transition:all 0.15s;" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">✨ 开始转写</button>
+                                        <button type="button" onclick="executeGenreConvert()" style="margin-top:6px;width:100%;padding:6px 0;border-radius:6px;background:linear-gradient(135deg, #a855f7, #7c3aed);color:var(--ui-text);font-size:11px;font-weight:600;cursor:pointer;border:none;transition:all 0.15s;" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">✨ 开始转写</button>
                                     </div>
                                 </div>
                             </div>
 
                             <!-- 参数 -->
-                            <button onclick="toggleAdvancedPanel()" class="text-tag" title="高级参数" id="advancedBtn">
+                            <button type="button" onclick="toggleAdvancedPanel()" class="text-tag" title="高级参数" id="advancedBtn">
                                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                                 <span>参数</span>
                             </button>
                             <div class="text-toolbar-sep"></div>
                             <!-- 拼音 -->
                             <div class="anima-ctrl-wrap">
-                                <button onclick="toggleMenu('pinyinMenu')" class="text-tag" title="拼音纠错">
+                                <button type="button" onclick="toggleMenu('pinyinMenu')" class="text-tag" title="拼音纠错">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
                                     <span>拼音</span>
                                 </button>
@@ -963,8 +963,9 @@
                             <div class="text-toolbar-sep"></div>
                             <!-- 情绪 -->
                                 <div class="anima-ctrl-wrap">
-                                    <button onclick="toggleMenu('emotionMenu')" class="text-tag" title="情绪标签">
-                                        <span>😊 情绪</span>
+                                    <button type="button" onclick="toggleMenu('emotionMenu')" class="text-tag" title="情绪标签">
+                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14.5s1.4 2 4 2 4-2 4-2"/><line x1="9" y1="9.5" x2="9.01" y2="9.5"/><line x1="15" y1="9.5" x2="15.01" y2="9.5"/></svg>
+                                        <span>情绪</span>
                                     </button>
                                     <div id="emotionMenu" class="anima-ctrl-menu" style="min-width:140px;">
                                         <div class="anima-ctrl-menu-item" onclick="insertTag('[laughter],')">😂 笑声</div>
@@ -989,16 +990,16 @@
                         <!-- 多人对话：说话人快捷标签（仅 multi 模式显示） -->
                         <div id="multiSpeakerToolbar" class="text-toolbar" style="display:none;border-top:none;border-radius:0 0 8px 8px;margin-top:-4px;">
                             <span class="text-toolbar-label">角色</span>
-                            <button onclick="insertSpeakerTag(1)" class="text-tag" style="background:linear-gradient(135deg,rgba(0, 0, 0, 0.1),rgba(8, 145, 178, 0.06));border-color:rgba(6, 182, 212, 0.25);color:var(--ui-accent);font-weight:600;">S1</button>
-                            <button onclick="insertSpeakerTag(2)" class="text-tag" style="background:linear-gradient(135deg,rgba(6, 182, 212, 0.1),rgba(239, 68, 68, 0.06));border-color:rgba(6, 182, 212, 0.25);color:var(--ui-accent);font-weight:600;">S2</button>
-                            <button onclick="insertSpeakerTag(3)" class="text-tag" style="background:linear-gradient(135deg,rgba(245, 158, 11, 0.1),rgba(249, 115, 22, 0.06));border-color:rgba(245, 158, 11, 0.25);color:#d97706;font-weight:600;">S3</button>
-                            <button onclick="insertSpeakerTag(4)" class="text-tag" style="background:linear-gradient(135deg,rgba(168, 85, 247, 0.1),rgba(99, 102, 241, 0.06));border-color:rgba(168, 85, 247, 0.25);color:var(--ui-accent);font-weight:600;">S4</button>
+                            <button type="button" onclick="insertSpeakerTag(1)" class="text-tag" style="background:linear-gradient(135deg,rgba(0, 0, 0, 0.1),rgba(8, 145, 178, 0.06));border-color:rgba(6, 182, 212, 0.25);color:var(--ui-accent);font-weight:600;">S1</button>
+                            <button type="button" onclick="insertSpeakerTag(2)" class="text-tag" style="background:linear-gradient(135deg,rgba(6, 182, 212, 0.1),rgba(239, 68, 68, 0.06));border-color:rgba(6, 182, 212, 0.25);color:var(--ui-accent);font-weight:600;">S2</button>
+                            <button type="button" onclick="insertSpeakerTag(3)" class="text-tag" style="background:linear-gradient(135deg,rgba(245, 158, 11, 0.1),rgba(249, 115, 22, 0.06));border-color:rgba(245, 158, 11, 0.25);color:#d97706;font-weight:600;">S3</button>
+                            <button type="button" onclick="insertSpeakerTag(4)" class="text-tag" style="background:linear-gradient(135deg,rgba(168, 85, 247, 0.1),rgba(99, 102, 241, 0.06));border-color:rgba(168, 85, 247, 0.25);color:var(--ui-accent);font-weight:600;">S4</button>
                             <span class="text-[9px] text-gray-400 ml-1">选中文本点按钮加角色前缀</span>
                         </div>
                         <div class="tts-textarea-wrapper">
                             <div id="synthTextHighlight" class="tts-textarea-highlight"></div>
                             <textarea id="synthText" rows="6" class="tts-textarea" placeholder="输入要合成的文本..." oninput="onSynthTextInput()" onscroll="updateSpeakerHighlight()" style="position:relative;z-index:1;"></textarea>
-                            <button onclick="clearSynthText()" id="clearSynthTextBtn" class="tts-corner-btn" title="清空文本" style="bottom:6px;right:6px;display:none;">
+                            <button type="button" onclick="clearSynthText()" id="clearSynthTextBtn" class="tts-corner-btn" title="清空文本" style="bottom:6px;right:6px;display:none;">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                             </button>
                             <div id="charCount" class="char-count-label" style="position:absolute;bottom:8px;left:10px;font-size:9px;pointer-events:none;z-index:2;">0 字</div>
@@ -1017,7 +1018,7 @@
                                         <option value="th">🇹🇭 泰语</option>
                                         <option value="vi">🇻🇳 越南语</option>
                                     </select>
-                                    <button onclick="translateSynthText(event)" id="translateSynthBtn" class="tts-corner-btn" title="翻译文本" style="bottom:0;right:0;position:static;border-radius:0 5px 5px 0;">
+                                    <button type="button" onclick="translateSynthText(event)" id="translateSynthBtn" class="tts-corner-btn" title="翻译文本" style="bottom:0;right:0;position:static;border-radius:0 5px 5px 0;">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
                                     </button>
                                 </div>
@@ -1030,7 +1031,7 @@
                         <div class="advanced-window" onclick="event.stopPropagation()">
                             <div class="advanced-window-header">
                                 <h3 class="advanced-window-title">高级参数设置</h3>
-                                <button onclick="toggleAdvancedPanel()" class="advanced-close-btn" title="关闭">
+                                <button type="button" onclick="toggleAdvancedPanel()" class="advanced-close-btn" title="关闭">
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                                 </button>
                             </div>
@@ -1098,7 +1099,7 @@
                         <div class="advanced-item">
                             <div class="flex items-center justify-between mb-1">
                                 <label class="text-xs font-medium text-gray-600">种子</label>
-                                <button onclick="randomSeed()" class="text-[10px] text-cyan-500 hover:text-cyan-600">🔄 随机</button>
+                                <button type="button" onclick="randomSeed()" class="text-[10px] text-cyan-500 hover:text-cyan-600">🔄 随机</button>
                             </div>
                             <input id="seedInput" type="number" class="tts-input" value="0" min="0" placeholder="0 = 随机">
                             <p class="text-[10px] text-gray-400 mt-0.5">固定种子可复现相同结果，0 为随机。</p>
@@ -1203,7 +1204,7 @@
                         <span id="actualModeTag" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-400" style="display:none;"></span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button id="mainGenBtn" onclick="handleGenerate()" class="h-8 px-5 btn-render rounded-xl font-bold text-[11px] uppercase flex items-center justify-center gap-2">
+                        <button type="button" id="mainGenBtn" onclick="handleGenerate()" class="h-8 px-5 btn-render rounded-xl font-bold text-[11px] uppercase flex items-center justify-center gap-2">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-yellow-400"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                             <span id="btnText">生成</span>
                         </button>
@@ -1218,25 +1219,25 @@
             <!-- 工具栏 -->
             <div id="ttsToolbar" class="tts-toolbar" style="display:none;">
                 <div class="tts-toolbar-left">
-                    <button onclick="toggleTtsSearch()" class="toolbar-btn" id="ttsSearchBtn" title="搜索">
+                    <button type="button" onclick="toggleTtsSearch()" class="toolbar-btn" id="ttsSearchBtn" title="搜索">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
                     </button>
                     <div id="ttsSearchBox" class="tts-search-box" style="display:none;">
                         <input type="text" id="ttsSearchInput" placeholder="搜索提示词..." oninput="filterTtsHistory(this.value)">
-                        <button onclick="clearTtsSearch()" class="tts-search-clear">×</button>
+                        <button type="button" onclick="clearTtsSearch()" class="tts-search-clear">×</button>
                     </div>
                 </div>
                 <div class="tts-toolbar-right">
-                    <button onclick="toggleTtsViewMode()" class="toolbar-btn" id="ttsViewBtn" title="切换视图">
+                    <button type="button" onclick="toggleTtsViewMode()" class="toolbar-btn" id="ttsViewBtn" title="切换视图">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
                     </button>
-                    <button onclick="toggleTtsFavFilter()" class="toolbar-btn" id="ttsFavBtn" title="仅显示收藏">
+                    <button type="button" onclick="toggleTtsFavFilter()" class="toolbar-btn" id="ttsFavBtn" title="仅显示收藏">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                     </button>
-                    <button onclick="toggleBatchMode()" class="toolbar-btn" id="ttsBatchBtn" title="批量管理">
+                    <button type="button" onclick="toggleBatchMode()" class="toolbar-btn" id="ttsBatchBtn" title="批量管理">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
                     </button>
-                    <button onclick="deleteSelectedTts()" class="toolbar-btn toolbar-btn-danger" id="ttsDeleteSelectedBtn" style="display:none;" title="删除选中">
+                    <button type="button" onclick="deleteSelectedTts()" class="toolbar-btn toolbar-btn-danger" id="ttsDeleteSelectedBtn" style="display:none;" title="删除选中">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/></svg>
                     </button>
                 </div>
@@ -1289,7 +1290,7 @@
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00f0ff" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                     <span>音频预览</span>
                 </div>
-                <button onclick="closeAudioPreview()" class="audio-preview-close">
+                <button type="button" onclick="closeAudioPreview()" class="audio-preview-close">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 </button>
             </div>
@@ -1304,7 +1305,7 @@
                     <div class="audio-preview-waveform-progress" id="previewProgressFill"></div>
                 </div>
                 <div class="audio-preview-controls">
-                    <button onclick="togglePreviewPlay()" id="previewPlayBtn" class="audio-preview-play">
+                    <button type="button" onclick="togglePreviewPlay()" id="previewPlayBtn" class="audio-preview-play">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="8,5 20,12 8,19"/></svg>
                     </button>
                     <span class="audio-preview-time"><span id="previewCurrentTime">0:00</span> / <span id="previewDuration">0:00</span></span>
@@ -1314,11 +1315,11 @@
                 </div>
             </div>
             <div class="audio-preview-actions">
-                <button onclick="downloadPreviewAudio()" class="audio-preview-action-btn">
+                <button type="button" onclick="downloadPreviewAudio()" class="audio-preview-action-btn">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
                     下载
                 </button>
-                <button onclick="copyPreviewText()" class="audio-preview-action-btn">
+                <button type="button" onclick="copyPreviewText()" class="audio-preview-action-btn">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                     复制文本
                 </button>
@@ -1336,7 +1337,7 @@
             <div class="voice-picker-header">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255, 255, 255, 0.5)" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                 <input id="voiceSearchInput" type="text" class="voice-picker-search" placeholder="搜索角色名、分类、指令..." oninput="filterVoices(this.value)">
-                <button onclick="closeVoicePicker()" class="anima-ctrl" style="background:rgba(255, 255, 255, 0.1);color:var(--ui-text);">关闭</button>
+                <button type="button" onclick="closeVoicePicker()" class="anima-ctrl" style="background:rgba(255, 255, 255, 0.1);color:var(--ui-text);">关闭</button>
             </div>
             <div class="voice-picker-body">
                 <!-- 侧边栏分类 -->
@@ -1353,15 +1354,15 @@
             <div class="voice-picker-footer">
                 <span class="voice-picker-hint">点击卡片导入音色（多人模式下导入到当前说话人）</span>
                 <div style="display:flex;gap:6px;">
-                    <button onclick="refreshVoiceLibrary()" class="anima-ctrl" style="background:rgba(168, 85, 247, 0.15);color:var(--ui-accent);border:1px solid rgba(168, 85, 247, 0.3);gap:4px;">
+                    <button type="button" onclick="refreshVoiceLibrary()" class="anima-ctrl" style="background:rgba(168, 85, 247, 0.15);color:var(--ui-accent);border:1px solid rgba(168, 85, 247, 0.3);gap:4px;">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
                         刷新
                     </button>
-                    <button onclick="openImportVoiceModal()" class="anima-ctrl" style="background:rgba(6, 182, 212, 0.15);color:var(--ui-accent);border:1px solid rgba(6, 182, 212, 0.3);gap:4px;">
+                    <button type="button" onclick="openImportVoiceModal()" class="anima-ctrl" style="background:rgba(6, 182, 212, 0.15);color:var(--ui-accent);border:1px solid rgba(6, 182, 212, 0.3);gap:4px;">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
                         导入音色
                     </button>
-                    <button onclick="deleteSelectedVoice()" class="anima-ctrl" style="background:rgba(239, 68, 68, 0.2);color:#ef4444;">删除</button>
+                    <button type="button" onclick="deleteSelectedVoice()" class="anima-ctrl" style="background:rgba(239, 68, 68, 0.2);color:#ef4444;">删除</button>
                 </div>
             </div>
         </div>
@@ -1372,7 +1373,7 @@
         <div style="background:var(--ui-panel);border:1px solid rgba(255, 255, 255, 0.1);border-radius:16px;width:400px;max-height:80vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0, 0, 0, 0.5);">
             <div style="padding:16px 20px;border-bottom:1px solid rgba(255, 255, 255, 0.08);display:flex;justify-content:space-between;align-items:center;">
                 <span style="color:var(--ui-text);font-size:14px;font-weight:600;">导入音色</span>
-                <button onclick="closeImportVoiceModal()" style="background:none;border:none;color:rgba(255, 255, 255, 0.5);cursor:pointer;font-size:18px;">✕</button>
+                <button type="button" onclick="closeImportVoiceModal()" style="background:none;border:none;color:rgba(255, 255, 255, 0.5);cursor:pointer;font-size:18px;">✕</button>
             </div>
             <div style="padding:20px;">
                 <!-- 音频上传 -->
@@ -1394,7 +1395,7 @@
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255, 255, 255, 0.3)" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                         </div>
                         <div>
-                            <button onclick="document.getElementById('importAvatarInput').click()" style="background:rgba(255, 255, 255, 0.08);border:1px solid rgba(255, 255, 255, 0.15);border-radius:6px;padding:6px 12px;color:var(--ui-text);font-size:11px;cursor:pointer;">选择图片</button>
+                            <button type="button" onclick="document.getElementById('importAvatarInput').click()" style="background:rgba(255, 255, 255, 0.08);border:1px solid rgba(255, 255, 255, 0.15);border-radius:6px;padding:6px 12px;color:var(--ui-text);font-size:11px;cursor:pointer;">选择图片</button>
                             <div style="color:rgba(255, 255, 255, 0.3);font-size:10px;margin-top:4px;">支持 JPG/PNG/WebP</div>
                         </div>
                     </div>
@@ -1427,8 +1428,8 @@
 
                 <!-- 按钮 -->
                 <div style="display:flex;gap:8px;justify-content:flex-end;">
-                    <button onclick="closeImportVoiceModal()" style="background:rgba(255, 255, 255, 0.08);border:1px solid rgba(255, 255, 255, 0.15);border-radius:8px;padding:8px 16px;color:rgba(255, 255, 255, 0.6);font-size:12px;cursor:pointer;">取消</button>
-                    <button onclick="submitImportVoice()" style="background:linear-gradient(135deg, #06b6d4, #0891b2);border:none;border-radius:8px;padding:8px 20px;color:var(--ui-text);font-size:12px;font-weight:600;cursor:pointer;">导入</button>
+                    <button type="button" onclick="closeImportVoiceModal()" style="background:rgba(255, 255, 255, 0.08);border:1px solid rgba(255, 255, 255, 0.15);border-radius:8px;padding:8px 16px;color:rgba(255, 255, 255, 0.6);font-size:12px;cursor:pointer;">取消</button>
+                    <button type="button" onclick="submitImportVoice()" style="background:linear-gradient(135deg, #06b6d4, #0891b2);border:none;border-radius:8px;padding:8px 20px;color:var(--ui-text);font-size:12px;font-weight:600;cursor:pointer;">导入</button>
                 </div>
             </div>
         </div>
@@ -1566,15 +1567,18 @@
         const dotColor = document.getElementById('dotColor');
         if (!statusText || !dotColor) return;
 
+        // 状态点的颜色走内联色值：本页 Tailwind 构建里没有 bg-green-500 这类色类，
+        // 之前写 bg-black / bg-green-500 实际渲染成透明，点等于不存在。
         const states = {
-            idle: { text: '系统就绪', color: 'bg-green-500' },
-            busy: { text: '生成中...', color: 'bg-yellow-500 animate-pulse' },
-            offline: { text: '离线', color: 'bg-red-500' }
+            idle: { text: '系统就绪', color: '#22c55e', pulse: false },
+            busy: { text: '生成中...', color: '#eab308', pulse: true },
+            offline: { text: '离线', color: '#ef4444', pulse: false }
         };
 
         const s = states[state] || states.idle;
         statusText.textContent = s.text;
-        dotColor.className = `w-1.5 h-1.5 rounded-full ${s.color}`;
+        dotColor.style.background = s.color;
+        dotColor.classList.toggle('animate-pulse', !!s.pulse);
     }
 
     // ==================== 加载历史记录 ====================
@@ -2365,7 +2369,7 @@
 
             return `
                 <div class="voice-card ${selectedVoiceName === name ? 'selected' : ''}" onclick="selectVoice('${name.replace(/'/g, "\\'")}')">
-                    <button class="voice-card-preview" onclick="event.stopPropagation(); previewVoice('${name.replace(/'/g, "\\'")}', this)" title="试听">
+                    <button type="button" class="voice-card-preview" onclick="event.stopPropagation(); previewVoice('${name.replace(/'/g, "\\'")}', this)" title="试听">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
                     </button>
                     ${avatarUrl 
@@ -2961,7 +2965,7 @@
                         <div class="speaker-badge ${colors[i]}">S${idx}</div>
                         ${hasAudio ? `
                             <div class="speaker-audio-card" style="flex:1;">
-                                <button class="ref-play-btn-lg" onclick="toggleSpeakerPlay(${i})" id="spkPlayBtn${i}">
+                                <button type="button" class="ref-play-btn-lg" onclick="toggleSpeakerPlay(${i})" id="spkPlayBtn${i}">
                                     <svg id="spkPlayIcon${i}" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="8,5 20,12 8,19"/></svg>
                                 </button>
                                 <span class="ref-audio-info-name" title="${displayName}">${displayName}</span>
@@ -2970,7 +2974,7 @@
                                     <div class="ref-waveform-progress" id="spkProgress${i}"></div>
                                 </div>
                                 <span class="ref-audio-info-time" id="spkTime${i}" style="font-size:9px;white-space:nowrap;"><span id="spkCurTime${i}">0:00</span></span>
-                                <button onclick="clearSpeakerAudio(${i})" class="ref-icon-btn ref-icon-btn-danger" title="移除">
+                                <button type="button" onclick="clearSpeakerAudio(${i})" class="ref-icon-btn ref-icon-btn-danger" title="移除">
                                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                                 </button>
                                 <audio id="spkAudio${i}" preload="metadata" style="display:none;"
@@ -2985,11 +2989,11 @@
                                     上传
                                     <input type="file" accept="audio/*" style="display:none" onchange="handleSpeakerAudio(this.files, ${i})">
                                 </label>
-                                <button class="speaker-audio-btn" onclick="openVoicePickerForSpeaker(${i})" title="从音色库选择">
+                                <button type="button" class="speaker-audio-btn" onclick="openVoicePickerForSpeaker(${i})" title="从音色库选择">
                                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                                     音色库
                                 </button>
-                                <button class="speaker-audio-btn" style="color:#ef4444;" onclick="recordSpeaker(${i})">
+                                <button type="button" class="speaker-audio-btn" style="color:#ef4444;" onclick="recordSpeaker(${i})">
                                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/></svg>
                                     录音
                                 </button>
@@ -3337,10 +3341,10 @@
                         ${synthText ? `<span class="audio-result-synthtext" style="display:none">${synthText}</span>` : ''}
                     </div>
                     <div class="audio-result-actions">
-                        <button onclick="openAudioPreview('${cardId}', '${rawAudioUrl}')" class="audio-action-btn" title="预览详情">
+                        <button type="button" onclick="openAudioPreview('${cardId}', '${rawAudioUrl}')" class="audio-action-btn" title="预览详情">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M14 9l3 3-3 3"/></svg>
                         </button>
-                        <button onclick="toggleAudioFavorite(this, '${cardId}')" class="audio-action-btn fav-btn" title="收藏" data-fav="0">
+                        <button type="button" onclick="toggleAudioFavorite(this, '${cardId}')" class="audio-action-btn fav-btn" title="收藏" data-fav="0">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
                         </button>
                     </div>

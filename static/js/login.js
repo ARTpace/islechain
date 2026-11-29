@@ -53,12 +53,14 @@ if (window.LoginBg) window.LoginBg.mount(document.getElementById('bgCanvas'));
 
 var errorText = loginError.firstElementChild;
 
-function showError(msg, field) {
+function showError(msg, field, ok) {
     errorText.textContent = msg;
+    loginError.classList.toggle('is-ok', !!ok);
     loginError.classList.add('is-on');
     if (field) field.focus();
 }
 function hideError() {
+    loginError.classList.remove('is-ok');
     if (!loginError.classList.contains('is-on')) return;
     loginError.classList.remove('is-on');
     // 等折叠过渡结束再清文字，避免残影
@@ -115,14 +117,98 @@ async function submitAuth(path, label) {
 
 function doLogin() { return submitAuth(registering ? '/api/auth/register' : '/api/auth/login', registering ? '注册' : '登录'); }
 
+/* 忘记密码：本机直连自助重置（不再要恢复码；局域网访客与跨站请求后端会拒） */
+var recoverDialog = document.getElementById('recoverDialog');
+var recoverForm = document.getElementById('recoverForm');
+var recoverUser = document.getElementById('recoverUser');
+var recoverPassword = document.getElementById('recoverPassword');
+var recoverConfirm = document.getElementById('recoverConfirm');
+var recoverSubmit = document.getElementById('recoverSubmit');
+var recoverCancel = document.getElementById('recoverCancel');
+var recoverError = document.getElementById('recoverError');
+var recoverErrorText = recoverError.firstElementChild;
+var recoverLocal = true;   // 先乐观；info 接口回来再校正
+
+function showRecoverError(msg) {
+    recoverErrorText.textContent = msg;
+    recoverError.classList.add('is-on');
+}
+function clearRecoverError() {
+    recoverError.classList.remove('is-on');
+    recoverErrorText.textContent = '';
+}
+[recoverUser, recoverPassword, recoverConfirm].forEach(function (el) {
+    el.addEventListener('input', clearRecoverError);
+});
+recoverCancel.addEventListener('click', function () { recoverDialog.close(); });
+recoverDialog.addEventListener('close', function () { recoverSubmit.disabled = false; });
+
+recoverForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var user = recoverUser.value.trim();
+    var pwd = recoverPassword.value;
+    if (!user) { showRecoverError('请填要重置的用户名'); recoverUser.focus(); return; }
+    if (!pwd) { showRecoverError('请填新密码'); recoverPassword.focus(); return; }
+    if (pwd !== recoverConfirm.value) { showRecoverError('两次输入的新密码不一致'); recoverConfirm.focus(); return; }
+    clearRecoverError();
+    recoverSubmit.disabled = true;
+    fetch('/api/auth/recover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: user, new_password: pwd })
+    }).then(function (resp) {
+        return resp.json().catch(function () { return {}; }).then(function (data) {
+            if (!resp.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '重置失败');
+            return data;
+        });
+    }).then(function (data) {
+        recoverDialog.close();
+        usernameInput.value = data.username;
+        passwordInput.value = '';
+        passwordInput.focus();
+        showError((data.created ? '已重建账号 ' + data.username + '，' : '密码已重设，') + '请用新密码登录', null, true);
+        try { window.localStorage.setItem('xy_login_username', data.username); } catch (err) { /* 记住账号失败不阻断 */ }
+    }).catch(function (err) {
+        showRecoverError(err.message);
+    }).then(function () {
+        recoverSubmit.disabled = !recoverLocal;
+    });
+});
+
+function openRecoverDialog() {
+    if (busy) return;
+    recoverUser.value = usernameInput.value.trim();
+    recoverPassword.value = '';
+    recoverConfirm.value = '';
+    clearRecoverError();
+    recoverSubmit.disabled = false;
+    recoverLocal = true;
+    fetch('/api/auth/recover/info').then(function (r) {
+        if (!r.ok) throw new Error('stale');
+        return r.json();
+    }).then(function (info) {
+        recoverLocal = !!info.local;
+        if (!info.local) {
+            recoverSubmit.disabled = true;
+            showRecoverError('当前不是主机本机访问，不能在这里重置密码。');
+        }
+    }).catch(function () {
+        /* 接口还没起来（服务是旧版），别把 404 当成「非本机」 */
+        recoverLocal = false;
+        recoverSubmit.disabled = true;
+        showRecoverError('服务还没更新到这一版，请重启 Islechain 后再试。');
+    });
+    if (typeof recoverDialog.showModal === 'function') recoverDialog.showModal();
+    else recoverDialog.setAttribute('open', '');
+    window.setTimeout(function () { recoverUser.focus(); }, 0);
+}
+
 
 loginForm.addEventListener('submit', function (e) {
     e.preventDefault();
     doLogin();
 });
-forgotPassword.addEventListener('click', function () {
-    showError('密码找回暂未接入，请联系管理员重置密码。');
-});
+forgotPassword.addEventListener('click', openRecoverDialog);
 
 /* 开始修正输入时立刻收起错误，不打断输入 */
 [usernameInput, passwordInput, confirmPassword].forEach(function (el) {

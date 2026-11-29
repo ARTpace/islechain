@@ -1,3 +1,6 @@
+if __name__ == "__main__":
+    raise SystemExit("这是历史参考实现，请从项目根目录运行 main.py；此文件不作为独立服务入口。")
+
 import json
 import uuid
 import base64

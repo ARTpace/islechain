@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <link rel="stylesheet" href="/static/css/generation-ui.css?v=c087c7e3d6edfe81">
@@ -216,8 +216,8 @@
 
 
         </style>
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
 
     <!-- 公共缩略图 / 历史模块（统一一处改全处同步） -->
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -249,7 +249,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
     <script src="/static/modules/comfyui-utils.js?v=688303b0ef09f849"></script>
     <script src="/static/modules/comfy-progress.js?v=7442f623e7629c56"></script>
     <script src="/static/modules/comfy-tool-runtime.js?v=47c0bfc41b9f0293"></script>
-    <script src="/static/modules/upload-zone.js?v=9010fdd17898112a"></script>
+    <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
 </head>
@@ -263,8 +263,8 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                             <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest" id="pageTitle">F2K 高清修复</span>
                             <!-- 模式 Tab -->
                             <div class="flex items-center bg-white/60 rounded-full p-1 border border-gray-200/60" id="modeTabs">
-                                <button onclick="switchMode('f2k',this)" data-mode="f2k" class="mode-tab active text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-full transition">F2K 修复</button>
-                                <button onclick="switchMode('seedvr2',this)" data-mode="seedvr2" class="mode-tab text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-full transition">SeedVR2.5</button>
+                                <button type="button" onclick="switchMode('f2k',this)" data-mode="f2k" class="mode-tab active text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-full transition">F2K 修复</button>
+                                <button type="button" onclick="switchMode('seedvr2',this)" data-mode="seedvr2" class="mode-tab text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-full transition">SeedVR2.5</button>
                             </div>
                         </div>
                         <div id="statusDot" class="flex items-center gap-2">
@@ -322,8 +322,8 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                         <!-- SeedVR2 特有：2K/4K 紧凑切换 + vram 提示 -->
                         <div id="seedvrResolutionRow" style="display:none">
                             <div class="flex items-center gap-1.5" id="resolutionGroup">
-                                <button onclick="setResolution(2048,this)" data-res="2K" class="res-btn active text-[9px] font-bold uppercase px-3 py-1.5 rounded-lg border border-gray-200 text-gray-500 hover:border-gray-400 transition">2K</button>
-                                <button onclick="setResolution(4096,this)" data-res="4K" class="res-btn text-[9px] font-bold uppercase px-3 py-1.5 rounded-lg border border-gray-200 text-gray-500 hover:border-gray-400 transition">4K</button>
+                                <button type="button" onclick="setResolution(2048,this)" data-res="2K" class="res-btn active text-[9px] font-bold uppercase px-3 py-1.5 rounded-lg border border-gray-200 text-gray-500 hover:border-gray-400 transition">2K</button>
+                                <button type="button" onclick="setResolution(4096,this)" data-res="4K" class="res-btn text-[9px] font-bold uppercase px-3 py-1.5 rounded-lg border border-gray-200 text-gray-500 hover:border-gray-400 transition">4K</button>
                             </div>
                             <div id="vramHint" class="text-[9px] text-gray-300 mt-0.5"></div>
                         </div>
@@ -344,15 +344,15 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                                     <span id="sizeHint" class="text-[9px] text-gray-300"></span>
                                                 </div>
                                                 <div class="flex gap-1 mt-1.5 flex-wrap" id="scaleButtons">
-                                                    <button onclick="setScale(1024)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">1K</button>
-                                                    <button onclick="setScale(1536)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">1.5K</button>
-                                                    <button onclick="setScale(2048)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">2K</button>
-                                                    <button onclick="setScale(3072)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">3K</button>
-                                                    <button onclick="setScale(4096)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">4K</button>
+                                                    <button type="button" onclick="setScale(1024)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">1K</button>
+                                                    <button type="button" onclick="setScale(1536)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">1.5K</button>
+                                                    <button type="button" onclick="setScale(2048)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">2K</button>
+                                                    <button type="button" onclick="setScale(3072)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">3K</button>
+                                                    <button type="button" onclick="setScale(4096)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-gray-200 text-gray-400 hover:border-gray-400 hover:text-gray-600 transition">4K</button>
                                                     <span class="text-[9px] text-gray-300 mx-0.5">|</span>
-                                                    <button onclick="setMultiplier(2)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-cyan-200 text-cyan-500 hover:bg-cyan-50 transition" title="原图×2">×2</button>
-                                                    <button onclick="setMultiplier(3)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-cyan-200 text-cyan-500 hover:bg-cyan-50 transition" title="原图×3">×3</button>
-                                                    <button onclick="setMultiplier(4)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-cyan-200 text-cyan-500 hover:bg-cyan-50 transition" title="原图×4">×4</button>
+                                                    <button type="button" onclick="setMultiplier(2)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-cyan-200 text-cyan-500 hover:bg-cyan-50 transition" title="原图×2">×2</button>
+                                                    <button type="button" onclick="setMultiplier(3)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-cyan-200 text-cyan-500 hover:bg-cyan-50 transition" title="原图×3">×3</button>
+                                                    <button type="button" onclick="setMultiplier(4)" class="scale-btn text-[9px] px-2 py-0.5 rounded border border-cyan-200 text-cyan-500 hover:bg-cyan-50 transition" title="原图×4">×4</button>
                                                 </div>
                                             </div>
                                         </div>
@@ -401,14 +401,14 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                                         <span class="text-[9px] font-bold text-gray-400 uppercase mb-1" id="seedLabel">随机种子</span>
                                         <div class="flex items-center gap-2">
                                             <input id="seedInput" type="number" value="53361663273666" min="0" max="999999999999999" class="w-24 bg-transparent outline-none border-b border-transparent focus:border-black text-xs font-bold">
-                                            <button onclick="randomizeSeed()" class="text-[10px] text-gray-400 hover:text-black">🎲</button>
+                                            <button type="button" onclick="randomizeSeed()" class="text-[10px] text-gray-400 hover:text-black">🎲</button>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </details>
                         <div style="margin-top:auto;padding-top:8px;">
-                            <button id="mainGenBtn" onclick="handleRender()" class="btn mainGenBtn" disabled>
+                            <button type="button" id="mainGenBtn" onclick="handleRender()" class="btn mainGenBtn" disabled>
                                 <span id="btnLabel"><i data-lucide="zap" id="btnIcon" class="w-4 h-4" style="display:inline;vertical-align:middle;margin-right:8px;"></i>F2K 高清修复</span>
                                 <span class="animation"></span>
                             </button>
@@ -442,7 +442,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
     <!-- 前后对比悬浮层 -->
     <div id="compareOverlay" class="compare-overlay">
-        <button class="compare-close" onclick="closeCompare()">✕</button>
+        <button type="button" class="compare-close" onclick="closeCompare()">✕</button>
         <div id="compareStage" class="compare-stage">
             <img id="compareAfter" class="cmp-after" src="" alt="修复后">
             <div id="compareBeforeWrap" class="cmp-before-wrap">

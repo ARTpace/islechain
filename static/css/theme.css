@@ -1692,3 +1692,15 @@ body.studio-theme-dark .create-menu .menu-btn:hover:not(:disabled) {
     background: color-mix(in srgb, var(--cm-accent) 18%, transparent) !important;
     color: color-mix(in srgb, var(--cm-accent) 62%, #ffffff) !important;
 }
+
+/* =====================================================================
+   焦点兜底 · 2026-11-29 UI 审计 P1-4
+   现状：全站 :hover 1046 条，:focus-visible 只有 95 条（9%），键盘 / 手柄
+   用户看不出焦点在哪。这里统一给可交互元素一个 2px 主色环。
+   输入框不在此列 —— 它们有自定义双环 box-shadow（studio-ui.css 铁律 2）。
+   特异性约 (0,5,0)，不用 !important，页面可精确覆盖。
+   ===================================================================== */
+html body :is(button, [role="button"], a[href], summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--ui-accent, #4f7cff);
+  outline-offset: 2px;
+}

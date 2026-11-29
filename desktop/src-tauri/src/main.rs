@@ -161,6 +161,7 @@ fn start_backend(app: &AppHandle) -> Result<(), String> {
     cmd.arg("main.py")
         .current_dir(&app_dir)
         .env("PYTHONUTF8", "1")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
         .env("PYTHONIOENCODING", "utf-8")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

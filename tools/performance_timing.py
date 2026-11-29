@@ -37,8 +37,8 @@ class PerformanceTimingMiddleware:
                 headers_ms = (time.perf_counter() - start) * 1000
                 headers = MutableHeaders(scope=message)
                 headers.append('Server-Timing', f'app;dur={headers_ms:.1f}, loop;dur={lag * 1000:.1f}')
-                headers['X-ArtCanvas-Boot'] = self.boot_id
-                headers['X-ArtCanvas-Perf'] = '20261027-2'
+                headers['X-IsleChain-Boot'] = self.boot_id
+                headers['X-IsleChain-Perf'] = '20261027-2'
             await send(message)
 
         monitor = asyncio.create_task(heartbeat())

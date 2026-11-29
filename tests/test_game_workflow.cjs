@@ -29,7 +29,7 @@ const ctx = {
 };
 context.window.GamePipeline = {get project() {return p;}, workflow: fn => fn(ctx)};
 context.fetch = async path => {
-    if (path === '/api/game-projects/presets') return {ok: true, json: async () => ({presets: [
+    if (path === '/api/packs/personas?source=game') return {ok: true, json: async () => ({presets: [
         {id: 'default', name: '通用助手', kinds: ['plan', 'assets']},
         {id: 'game-director', name: '游戏制作人', kinds: ['plan']},
         {id: 'art-director', name: '美术总监', kinds: ['assets']},
@@ -40,6 +40,8 @@ context.fetch = async path => {
 vm.runInContext(fs.readFileSync('static/js/game-workflow.js', 'utf8'), context);
 const canvasSource = fs.readFileSync('static/js/canvas.js', 'utf8');
 const start = canvasSource.indexOf('function canConnect(');
+context.cliNodeType = () => false;
+vm.runInContext(canvasSource.slice(canvasSource.indexOf("const GAME_NODE_TYPES"), canvasSource.indexOf("const GAME_NODE_OR_DOC")+canvasSource.slice(canvasSource.indexOf("const GAME_NODE_OR_DOC")).indexOf(";")+1), context);
 context.CANVAS_GENERATOR_TYPES = ['generator'];
 context.CANVAS_MEDIA_OUTPUT_TYPES = [];
 vm.runInContext(canvasSource.slice(start, canvasSource.indexOf('function sanitizeConnections(', start)), context);

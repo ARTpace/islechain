@@ -151,7 +151,7 @@ async function open(anchor, presetId){
         // 老后端没有 preset-detail（新接口需要重启服务）：退回用名单里的说明，至少能看人设简介
         let fallback = null;
         try {
-            const list = await fetch('/api/game-projects/presets').then(r => r.ok ? r.json() : null);
+            const list = await fetch('/api/packs/personas?source=game').then(r => r.ok ? r.json() : null);
             fallback = (list?.presets || []).find(item => item.id === presetId) || null;
         } catch(_) {}
         if(ticket !== seq || !pop) return;

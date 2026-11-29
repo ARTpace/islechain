@@ -94,7 +94,7 @@ let blenderPresets = null;
 function loadBlenderPresets(){
     if(blenderPresets !== null) return;
     blenderPresets = [];
-    fetch('/api/game-projects/presets').then(res => res.json()).then(data => {
+    fetch('/api/packs/personas?source=game').then(res => res.json()).then(data => {
         blenderPresets = (data.presets || []).filter(item => (item.kinds || []).includes('model'));
         render();
     }).catch(() => {});
@@ -190,7 +190,7 @@ function renderBlenderBody(node){
         </div>` : ''}
         <div class="llm-pane-label">建模需求</div>
         <textarea class="blender-prompt" placeholder="例如：建一个低多边形木箱，边长 1 米，深棕色木质材质…" style="width:100%;height:92px;flex:0 0 92px;resize:none;border-radius:8px;background:var(--ui-panel);border:1px solid var(--ui-line-strong);color:var(--ui-text);font-size:12px;padding:8px;line-height:1.5">${escapeHtml(node.prompt || '')}</textarea>
-        ${blenderPresetSelectHtml(node)}
+        ${blenderAgentInput(node) ? '<div class="blender-preset-desc">人设与技能来自上游 AI 对话</div>' : blenderPresetSelectHtml(node)}
         ${blenderTargetTrisHtml(node)}
         ${blenderModelSelectHtml(node)}
         ${(() => {
@@ -486,6 +486,7 @@ async function approveBlenderStage(nodeId, action){
     }catch(err){
         node.status = 'failed';
         node.statusText = err && err.message ? err.message : String(err);
+
     }finally{
         node.running = false;
         render();
@@ -562,6 +563,11 @@ async function blenderPollJob(node, jobId){
     throw new Error('建模超时（16 分钟）');
 }
 
+function blenderAgentInput(node){
+    const source = getConnections().find(link=>link.to===node.id && getNodes().some(item=>item.id===link.from && item.agentChat));
+    return source && getNodes().find(item=>item.id===source.from);
+}
+
 async function runBlenderGenNode(nodeId, opts={}){
     const node = getNodes().find(n => n.id === nodeId);
     if(!node || node.running) return;
@@ -569,9 +575,11 @@ async function runBlenderGenNode(nodeId, opts={}){
         alert('当前工序尚未接通，请切回建模后运行');
         return;
     }
-    if(blenderRefUrls(node).length > 8){ alert('当前建模最多支持 8 张参考图，请减少输入后再运行；不会静默截断。'); return; }
-    const prompt = String(node.prompt || '').trim();
-    if(!prompt){ alert('请先填写建模需求'); return; }
+    const agent = blenderAgentInput(node);
+    const urls = [...new Set([...blenderRefUrls(node), ...(opts.extraReferences || []).map(ref=>ref.url).filter(Boolean)])];
+    const prompt = String(opts.agentPrompt || agent?.outputText || node.prompt || '').trim();
+    const invalid = urls.length > 8 ? '当前建模最多支持 8 张参考图，请减少输入后再运行' : !prompt ? '请先填写建模需求' : '';
+    if(invalid){ if(opts.agentPrompt) throw new Error(invalid); alert(invalid); return; }
     if(!getCanvas() || !getCanvas().id){ alert('画布还没加载完成'); return; }
     node.running = true;
     node.status = 'submitting';
@@ -593,11 +601,11 @@ async function runBlenderGenNode(nodeId, opts={}){
             body: JSON.stringify({
                 canvasId: getCanvas().id,
                 prompt,
-                urls: blenderRefUrls(node),
+                urls,
                 modelUrl: baseModel ? baseModel.url : '',
                 modelName: baseModel ? baseModel.label : '',
                 blockoutOnly: !!node.blockoutOnly,
-                presetId: node.presetId || 'default',
+                presetId: opts.agentPrompt || agent ? 'default' : node.presetId || 'default',
                 targetTris: Math.max(0, parseInt(node.targetTris, 10) || 0),
                 provider: (node.modelRef || '').split('|')[0] || '',
                 model: (node.modelRef || '').split('|')[1] || ''
@@ -612,9 +620,11 @@ async function runBlenderGenNode(nodeId, opts={}){
         node.statusText = node.targetAssetId ? 'AI 正在改造基准模型…' : 'Blender 正在建模…';
         render();
         await blenderPollJob(node, data.jobId);
+        if(opts.agentPrompt && node.status==='failed') throw new Error(node.statusText);
     }catch(err){
         node.status = 'failed';
         node.statusText = err && err.message ? err.message : String(err);
+        if(opts.agentPrompt) throw err;
     }finally{
         node.running = false;
         render();

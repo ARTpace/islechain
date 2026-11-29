@@ -16,10 +16,21 @@ builder.py — System Prompt 模板引擎
 
 from pathlib import Path
 from typing import Optional, Dict, Any
+import re
+import sys
 
 MODULE_DIR = Path(__file__).resolve().parent
+_ROOT = str(MODULE_DIR.parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from core.user_paths import ability_path, migrate_legacy_paths, user_data_dir
+
 TEMPLATES_DIR = MODULE_DIR / "templates"
-CUSTOM_TEMPLATES_DIR = TEMPLATES_DIR / "custom"
+_USER_DATA = Path(user_data_dir())
+CUSTOM_TEMPLATES_DIR = Path(ability_path(_USER_DATA, "prompt_templates"))
+_LEGACY_CUSTOM_TEMPLATES_DIR = TEMPLATES_DIR / "custom"
+if _LEGACY_CUSTOM_TEMPLATES_DIR.is_dir():
+    migrate_legacy_paths("prompt-templates", [(_LEGACY_CUSTOM_TEMPLATES_DIR, CUSTOM_TEMPLATES_DIR)])
 
 
 # ── 模板变量默认值 ────────────────────────────────────────────────────
@@ -116,6 +127,12 @@ def list_templates() -> list:
     return templates
 
 
+def _custom_template_path(name: str) -> Path:
+    if not re.fullmatch(r'[a-zA-Z0-9_-]+', name):
+        raise ValueError("模板名称只允许字母、数字、下划线和连字符")
+    return CUSTOM_TEMPLATES_DIR / f"{name}.md"
+
+
 def save_custom_template(name: str, content: str):
     """
     保存自定义模板。
@@ -123,18 +140,17 @@ def save_custom_template(name: str, content: str):
     如果同名模板已存在则覆盖。
     模板名称只允许字母、数字、下划线、连字符。
     """
-    import re
-    if not re.match(r'^[a-zA-Z0-9_-]+$', name):
-        raise ValueError("模板名称只允许字母、数字、下划线和连字符")
-
+    path = _custom_template_path(name)
     CUSTOM_TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
-    path = CUSTOM_TEMPLATES_DIR / f"{name}.md"
     path.write_text(content, encoding='utf-8')
 
 
 def delete_custom_template(name: str) -> bool:
     """删除自定义模板。不能删除内置模板。"""
-    path = CUSTOM_TEMPLATES_DIR / f"{name}.md"
+    try:
+        path = _custom_template_path(name)
+    except ValueError:
+        return False
     if not path.exists():
         return False
     path.unlink()
@@ -143,16 +159,16 @@ def delete_custom_template(name: str) -> bool:
 
 def _load_template(template_name: str) -> Optional[str]:
     """从文件系统加载模板内容"""
-    # 1. 先查自定义模板
-    custom_path = CUSTOM_TEMPLATES_DIR / f"{template_name}.md"
-    if custom_path.exists():
+    try:
+        custom_path = _custom_template_path(template_name)
+    except ValueError:
+        return None
+    if custom_path.is_file():
         return custom_path.read_text(encoding='utf-8')
 
-    # 2. 再查内置模板
     builtin_path = TEMPLATES_DIR / f"{template_name}.md"
-    if builtin_path.exists():
+    if builtin_path.is_file():
         return builtin_path.read_text(encoding='utf-8')
-
     return None
 
 

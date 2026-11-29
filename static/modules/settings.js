@@ -703,8 +703,7 @@ class SettingsUI {
         restartBtn.onclick = () => {
             restartBtn.style.opacity = '0.5';
             restartBtn.style.pointerEvents = 'none';
-            fetch('/api/restart', { method: 'POST' }).catch(() => {});
-            setTimeout(() => location.reload(), 2000);
+            this.restartService();
         };
         container.appendChild(restartBtn);
         document.body.appendChild(container);
@@ -715,6 +714,47 @@ class SettingsUI {
         
     }
     
+    async restartService() {
+        if (this.restarting) return;
+        this.restarting = true;
+        const buttons = [...document.querySelectorAll('#restart-server-btn, #sys-restart-btn, #sidebar-restart-btn')];
+        buttons.forEach(button => { button.disabled = true; });
+        const shell = document.getElementById('workspace-loading');
+        const label = shell?.querySelector('.workspace-loading-label');
+        if (label) label.textContent = '正在重启本地服务…';
+        shell?.classList.add('is-visible');
+        try {
+            const response = await fetch('/api/restart', { method: 'POST', signal: AbortSignal.timeout(5000) });
+            if (!response.ok) throw new Error('重启请求失败，请稍后重试');
+            const previous = (await response.json()).boot_id;
+            const deadline = Date.now() + 90000;
+            while (Date.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 500));
+                try {
+                    const ready = await fetch('/api/ready', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
+                    if (!ready.ok) continue;
+                    const state = await ready.json();
+                    if (state.ready === true && state.boot_id && state.boot_id !== previous) {
+                        location.reload();
+                        return;
+                    }
+                } catch (_) { /* The connection is expected to drop during restart. */ }
+            }
+            throw new Error('本地服务重启超时，页面已保留。请检查服务日志后重试。');
+        } catch (error) {
+            shell?.classList.remove('is-visible');
+            alert(error.message || '重启失败，请稍后重试');
+        } finally {
+            this.restarting = false;
+            buttons.forEach(button => {
+                button.disabled = false;
+                button.style.opacity = '';
+                button.style.pointerEvents = '';
+            });
+            if (label) label.textContent = '正在打开工作区';
+        }
+    }
+
     createPanel() {
         // 全屏遮罩：点击空白处关闭面板（可穿透 iframe 捕获点击）
         const backdrop = document.createElement('div');
@@ -1075,8 +1115,7 @@ class SettingsUI {
         this.renderModules();
         if (sysRestartBtn) {
             sysRestartBtn.onclick = () => {
-                fetch('/api/restart', { method: 'POST' }).catch(() => {});
-                setTimeout(() => location.reload(), 2000);
+                this.restartService();
             };
         }
     }
@@ -2280,7 +2319,7 @@ class ComfyProcessManager {
         const sbRestart = document.getElementById('sidebar-restart-btn');
         if (sbRestart) {
             // 保留原来的重启服务功能，加一个右键菜单
-            sbRestart.onclick = () => { fetch('/api/restart', { method: 'POST' }).catch(() => {}); setTimeout(() => location.reload(), 2000); };
+            sbRestart.onclick = () => this.restartService();
         }
 
         // 初始状态轮询

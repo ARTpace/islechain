@@ -4,8 +4,45 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Get-ArtCanvasHome {
+    $userHome = $env:USERPROFILE
+    if ([string]::IsNullOrEmpty($userHome)) {
+        if ([string]::IsNullOrEmpty($env:HOMEPATH)) {
+            $userHome = "~"
+        } else {
+            $drive = $env:HOMEDRIVE
+            if ($null -eq $drive) { $drive = "" }
+            $userHome = $drive + $env:HOMEPATH
+        }
+    }
+    $override = $env:ART_CANVAS_HOME
+    if ($null -ne $override) { $override = $override.Trim() }
+    if ($override) {
+        if ($override.StartsWith("~")) {
+            $i = 1
+            while ($i -lt $override.Length -and $override[$i] -ne "/" -and $override[$i] -ne "\") { $i++ }
+            $targetUser = $override.Substring(1, $i - 1)
+            $suffix = $override.Substring($i)
+            if ($i -eq 1 -or $targetUser -ceq $env:USERNAME) {
+                $override = $userHome + $suffix
+            } else {
+                $homePath = $userHome.TrimEnd([char[]]@("/", "\"))
+                if ($env:USERNAME -ceq [System.IO.Path]::GetFileName($homePath)) {
+                    $parent = [System.IO.Path]::GetDirectoryName($homePath)
+                    $override = (Join-Path $parent $targetUser) + $suffix
+                }
+            }
+        }
+        return [System.IO.Path]::GetFullPath($override)
+    }
+    $base = $env:APPDATA
+    if ([string]::IsNullOrEmpty($base)) { $base = $userHome }
+    return Join-Path $base "art-canvas"
+}
+
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
-$logDir = Join-Path $root "logs"
+$dataHome = Get-ArtCanvasHome
+$logDir = Join-Path $dataHome "logs\cli"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logPath = Join-Path $logDir ("openai-codex-cli-install-{0}.log" -f (Get-Date -Format "yyyyMMdd-HHmmss"))
 Start-Transcript -Path $logPath -Force | Out-Null

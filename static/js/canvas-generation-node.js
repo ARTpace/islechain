@@ -410,7 +410,8 @@ const loraState = LoraManager.state;
     async function execute(node,options){
         const s=JSON.parse(JSON.stringify(settings(node))),data=inputs(node),prompt=(options.materialPrompt??[node.prompt,data.linkedPrompt].filter(Boolean).join('\n\n')).trim();if(!prompt)throw new Error('请输入提示词，或连接上游提示词节点');
         await loadCatalog();if(s.engine==='local'||!schemaFor(s))s.controls.res=Math.min(s.controls.res,s.engine==='local'?2:maxRes(s.cloud.model));
-        const snapshot={settings:s,prompt,refs:data.refs,size:sizeFor(s.controls)};
+        const refs = [...new Map([...data.refs, ...(options.extraReferences || [])].map(ref=>[ref.url,ref])).values()];
+        const snapshot={settings:s,prompt,refs,size:sizeFor(s.controls)};
         let payload,kind;
         if(s.engine==='cloud'){await refreshProvider(s);payload=cloudPayload(snapshot);kind='online';}
         else{const seed=s.controls.seedMode==='fixed'?Number(s.controls.fixedSeed):Math.floor(Math.random()*10**15);

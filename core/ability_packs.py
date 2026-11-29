@@ -229,6 +229,27 @@ def installed_dir():
     return Path(user_data_dir()) / 'packs'
 
 
+def install_local(pack_id):
+    """把目录里的能力包复制到用户目录。不执行安装步骤里的命令。"""
+    import shutil
+    source = None
+    for entry in catalog():
+        if entry['id'] != pack_id:
+            continue
+        if entry['installed']:
+            return {'id': pack_id, 'status': 'installed'}
+        source = Path(entry['dir'])
+    if source is None or not (source / 'pack.json').is_file():
+        raise FileNotFoundError(pack_id)
+    dest = installed_dir() / source.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        shutil.copytree(source, dest)
+    return {'id': pack_id, 'status': 'installed'}
+    from core.user_paths import user_data_dir
+    return Path(user_data_dir()) / 'packs'
+
+
 def catalog():
     """Installed packs first; the bundled catalog fills in what is not installed."""
     entries, seen = [], set()

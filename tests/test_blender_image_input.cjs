@@ -15,6 +15,10 @@ for (const type of ['image','group','output',...context.CANVAS_IMAGE_OUTPUT_TYPE
     assert.equal(context.canConnectNodes({id:'source',type}, target), true, type);
 }
 assert.equal(context.canConnectNodes(target, target), false);
+const agent = {id:'agent',type:'llm',agentChat:true};
+assert.equal(context.canConnectNodes(agent,target),true);
+assert.equal(context.canConnectNodes({id:'file',type:'gameFile'},agent),true);
+assert.equal(context.canConnectNodes(agent,agent),false);
 assert.equal(context.canConnectNodes({id:'video',type:'video'}, target), false);
 context.wouldCreateGeneratorCycle = () => true;
 assert.equal(context.canConnectNodes({id:'image',type:'image'}, target), false);

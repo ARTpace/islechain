@@ -30,8 +30,26 @@ function focusTaggedImage(nodeId) {
     scheduleSave();return true;
 }
 
+function colorTagShell(element) {
+    // 节点壳的稳定接口（UIKit.nodeShell 同时吃新壳 .ui-node-head 与老壳 .node-head）；
+    // 万一 ui-kit.js 没加载，退回最小实现，绝不直接摸 '.node-head > div'。
+    if (window.UIKit && UIKit.nodeShell) return UIKit.nodeShell(element);
+    const head = element.querySelector('.node-head');
+    if (!head) return null;
+    const actions = head.querySelector('[data-node-actions]')
+        || Array.from(head.querySelectorAll('div')).filter(item => item.querySelector('button')).pop()
+        || head;
+    return {
+        actions: actions,
+        addOverlay: child => { head.appendChild(child); return child; },
+        titleText: () => (head.querySelector('.node-title')?.textContent || '').trim()
+    };
+}
+
 function mountImageColorTag(element,node) {
-    const controls=element.querySelector('.node-head > div');
+    const shell=colorTagShell(element);
+    if(!shell)return;
+    const controls=shell.actions;
     const marker=document.createElement('button');marker.type='button';marker.className='image-color-marker';
     const color=IMAGE_TAG_COLORS.find(item=>item.id===node.colorTag);
     marker.setAttribute('aria-label',color?'颜色标记：'+color.name:'设置颜色标记');marker.title=marker.getAttribute('aria-label');
@@ -52,7 +70,7 @@ function mountImageColorTag(element,node) {
         }
         palette.onmousedown=e=>e.stopPropagation();
         palette.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();palette.remove();marker.setAttribute('aria-expanded','false');marker.focus();}};
-        element.querySelector('.node-head').appendChild(palette);marker.setAttribute('aria-expanded','true');
+        shell.addOverlay(palette);marker.setAttribute('aria-expanded','true');
     };
 }
 
@@ -105,7 +123,9 @@ function renderCanvasColorNavigator() {
                 const thumb=document.createElement('div');thumb.className='color-nav-thumb';
                 const img=document.createElement(node.type==='image'&&node.url?'img':'span');if(node.type==='image'&&node.url){img.src=canvasDisplayMediaUrl(node.url,node.name||'');img.alt='';img.loading='lazy';}else{img.textContent=node.type==='prompt'?'T':'◇';}
                 const number=document.createElement('span');number.className='color-nav-number';number.textContent=index+1;thumb.append(img,number);
-                const text=document.createElement('div');const name=document.createElement('span');name.textContent=node.name||node.title||document.querySelector(`.node[data-id="${CSS.escape(node.id)}"] .node-title`)?.textContent||'节点';
+                const text=document.createElement('div');const name=document.createElement('span');
+                const nodeEl=document.querySelector(`.node[data-id="${CSS.escape(node.id)}"]`);
+                name.textContent=node.name||node.title||(nodeEl?colorTagShell(nodeEl)?.titleText():'')||'节点';
                 const subtitle=document.createElement('small');subtitle.textContent=node.type==='image'?'图片':'节点';text.append(name,subtitle);item.append(thumb,text);item.onclick=()=>focusTaggedImage(node.id);list.appendChild(item);
             });
         };

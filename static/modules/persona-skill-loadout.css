@@ -1,0 +1,85 @@
+/* 角色技能装备面板：游戏化卡片，不用文字参数行。
+   所有颜色走 --ui-* 变量，跟随应用主题；缺失时有深色兜底。 */
+.sp-ai-drawer.is-loadout { height:min(680px, 84vh); }
+.sp-ai-drawer.is-loadout .psl-panel { flex:1 1 auto; min-height:0; overflow-y:auto; padding-right:3px; scrollbar-width:thin; }
+/* prompt-module 有一条 .sp-ai-drawer button { width:100% }，会把徽章/chip 撑满一行。
+   这里用同等特异性 + 后加载顺序把它收回来自适应宽度。 */
+html body .sp-ai-drawer button.psl-card-badge { width:auto; min-height:0; margin:0; padding:1px 5px;
+  border:0; border-radius:5px; font-size:9px; font-weight:700; }
+html body .sp-ai-drawer button.psl-chip { width:auto; min-height:0; margin:0; padding:3px 9px; }
+html body .sp-ai-drawer button.psl-slot-off { width:16px; min-height:0; margin:0; padding:0; }
+
+.psl-panel { display:flex; flex-direction:column; gap:8px; }
+
+/* 抽屉标题换成角色身份牌 */
+.sp-ai-head.psl-head { display:flex; align-items:center; gap:8px; padding:5px 6px; }
+.psl-head-mark { display:grid; place-items:center; width:28px; height:28px; border-radius:8px;
+  color:#ffb347; background:rgba(255,179,71,.14); box-shadow:0 0 10px rgba(255,179,71,.12); font-size:14px; }
+.psl-head-name { font-size:13px; font-weight:800; color:var(--ui-text, #e9eef7); }
+.psl-head-meta { font-size:10px; color:var(--ui-muted, #8a94a8); margin-left:auto; }
+.sp-ai-head.psl-head .sp-ai-manage-icon { margin-left:2px; }
+
+.psl-section-head { display:flex; align-items:baseline; gap:8px; margin-top:2px; }
+.psl-title { font-size:12px; font-weight:800; letter-spacing:.08em; color:var(--ui-text, #e9eef7); }
+.psl-title::before { content:''; display:inline-block; width:3px; height:11px; margin-right:6px;
+  border-radius:2px; background:var(--ui-accent, #00f0ff); vertical-align:-1px; box-shadow:0 0 8px var(--ui-accent, #00f0ff); }
+.psl-sub { font-size:10px; color:var(--ui-muted, #8a94a8); }
+
+/* 装备槽：4 个等宽格，空槽虚线引导点击 */
+.psl-slots { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+.psl-slot { position:relative; min-height:74px; border-radius:10px; padding:7px 5px 5px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  border:1px solid color-mix(in srgb, var(--ui-accent, #00f0ff) 32%, transparent);
+  background:linear-gradient(160deg, color-mix(in srgb, var(--ui-accent, #00f0ff) 14%, var(--ui-panel, #1c202a)), var(--ui-panel, #1c202a));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 0 12px color-mix(in srgb, var(--ui-accent, #00f0ff) 12%, transparent); }
+.psl-slot-empty { border-style:dashed; border-color:var(--ui-line, #343b4c); background:transparent; box-shadow:none; color:var(--ui-muted, #6b7488); }
+.psl-slot-empty span { font-size:20px; line-height:1; }
+.psl-slot-empty small { font-size:9px; }
+.psl-slot-no { position:absolute; top:4px; left:6px; font-size:9px; color:var(--ui-muted, #7d879c); }
+.psl-slot-icon { width:26px; height:26px; display:grid; place-items:center; color:var(--ui-accent, #00f0ff); }
+.psl-slot-icon svg { width:22px; height:22px; }
+.psl-slot b { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-size:10px; color:var(--ui-text, #e9eef7); }
+.psl-slot-off { position:absolute; top:2px; right:3px; width:16px; height:16px; border:0; border-radius:50%;
+  background:transparent; color:var(--ui-muted, #8a94a8); cursor:pointer; font-size:13px; line-height:1; }
+.psl-slot-off:hover { background:rgba(255,80,90,.2); color:#ff7a85; }
+
+/* 技能卡：左边图标、右边名字与说明、右上角模式徽章 */
+.psl-cards { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; }
+.psl-cards-lib { max-height:196px; overflow-y:auto; padding-right:2px; }
+.psl-card { position:relative; display:flex; align-items:center; gap:7px; min-width:0; min-height:52px;
+  padding:6px 8px; text-align:left; cursor:pointer; border-radius:9px;
+  border:1px solid var(--ui-line, #343b4c); background:var(--ui-card, #232935); color:var(--ui-text, #e9eef7);
+  transition:transform .12s ease, border-color .12s ease, box-shadow .12s ease; }
+.psl-card:hover { transform:translateY(-1px); border-color:color-mix(in srgb, var(--ui-accent, #00f0ff) 55%, transparent); }
+.psl-card.is-selected { border-color:var(--ui-accent, #00f0ff);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--ui-accent, #00f0ff) 45%, transparent), 0 0 12px color-mix(in srgb, var(--ui-accent, #00f0ff) 20%, transparent); }
+.psl-card.pin { background:linear-gradient(150deg, color-mix(in srgb, #ffb347 14%, var(--ui-card, #232935)), var(--ui-card, #232935)); }
+.psl-card.keyword { background:linear-gradient(150deg, color-mix(in srgb, #9b7bff 14%, var(--ui-card, #232935)), var(--ui-card, #232935)); }
+.psl-card-icon { flex:0 0 30px; width:30px; height:30px; display:grid; place-items:center; border-radius:7px;
+  color:var(--ui-accent, #00f0ff); background:color-mix(in srgb, var(--ui-accent, #00f0ff) 12%, transparent); }
+.psl-card.pin .psl-card-icon { color:#ffb347; background:rgba(255,179,71,.12); }
+.psl-card.keyword .psl-card-icon { color:#b39bff; background:rgba(155,123,255,.14); }
+.psl-card-icon svg { width:18px; height:18px; }
+.psl-card-main { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.psl-card-main b { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.psl-card-main small { font-size:9px; line-height:1.3; color:var(--ui-muted, #8a94a8);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.psl-card-badge { flex:0 0 auto; align-self:flex-start; font-size:9px; font-weight:700; padding:1px 5px; border-radius:5px;
+  cursor:pointer; border:0; color:var(--ui-muted, #8a94a8); background:color-mix(in srgb, var(--ui-muted, #8a94a8) 14%, transparent); }
+.psl-card-badge:hover { outline:1px solid currentColor; }
+.psl-card.pin .psl-card-badge { color:#ffb347; background:rgba(255,179,71,.16); }
+.psl-card.keyword .psl-card-badge { color:#b39bff; background:rgba(155,123,255,.16); }
+
+/* 分类 chip */
+.psl-chips { display:flex; gap:5px; overflow-x:auto; padding-bottom:2px; scrollbar-width:thin; }
+.psl-chip { flex:0 0 auto; border:1px solid var(--ui-line, #343b4c); border-radius:999px; padding:3px 9px;
+  background:transparent; color:var(--ui-muted, #8a94a8); font-size:10px; cursor:pointer; }
+.psl-chip span { opacity:.65; margin-left:2px; }
+.psl-chip.is-on { color:var(--ui-accent, #00f0ff); border-color:color-mix(in srgb, var(--ui-accent, #00f0ff) 60%, transparent);
+  background:color-mix(in srgb, var(--ui-accent, #00f0ff) 12%, transparent); }
+.psl-empty { grid-column:1/-1; padding:14px; text-align:center; font-size:10px; color:var(--ui-muted, #8a94a8); }
+
+/* 提示词风格：折叠条，不再占主界面 */
+  background:transparent; color:var(--ui-text, #e9eef7); text-align:left; cursor:pointer; }
+  background:transparent; color:var(--ui-muted, #8a94a8); cursor:pointer; }

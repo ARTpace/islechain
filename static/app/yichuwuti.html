@@ -10,10 +10,10 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
 
-    <link rel="stylesheet" href="/static/theme.css?v=1806ea79b5b85d71">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
     <script src="/static/modules/yichuwuti-image-viewer.js?v=5a2bcfbbed7b2992"></script>
     <link rel="stylesheet" href="/static/css/generation-ui.css?v=c087c7e3d6edfe81">
     <style>
@@ -368,9 +368,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 </div>
                 <div class="flex flex-col p-6 px-8 gap-6">
                     <div class="flex items-center gap-6">
-                        <button class="btn-secondary" onclick="undoStroke()"><i data-lucide="undo-2" class="w-4 h-4"></i>撤销</button>
-                        <button class="btn-secondary" onclick="clearMask()"><i data-lucide="trash-2" class="w-4 h-4"></i>清除绘制</button>
-                        <button class="btn-secondary" id="changeImageBtn" onclick="changeImage()" style="display: none;"><i data-lucide="refresh-cw" class="w-4 h-4"></i>更改图片</button>
+                        <button type="button" class="btn-secondary" onclick="undoStroke()"><i data-lucide="undo-2" class="w-4 h-4"></i>撤销</button>
+                        <button type="button" class="btn-secondary" onclick="clearMask()"><i data-lucide="trash-2" class="w-4 h-4"></i>清除绘制</button>
+                        <button type="button" class="btn-secondary" id="changeImageBtn" onclick="changeImage()" style="display: none;"><i data-lucide="refresh-cw" class="w-4 h-4"></i>更改图片</button>
                     </div>
                     <div class="flex items-center gap-8 flex-wrap">
                         <div class="flex items-center gap-3">
@@ -394,7 +394,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                             </div>
                         </div>
                     </div>
-                    <button id="mainGenBtn" onclick="handleRender()" class="w-full md:w-56 h-12 btn-remove-glow rounded-xl font-bold text-[13px] flex items-center justify-center" disabled>
+                    <button type="button" id="mainGenBtn" onclick="handleRender()" class="w-full md:w-56 h-12 btn-remove-glow rounded-xl font-bold text-[13px] flex items-center justify-center" disabled>
                         <span id="btnText">万物移除</span>
                     </button>
                 </div>

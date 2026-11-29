@@ -10,10 +10,14 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
+from core.user_paths import migrate_legacy_paths, user_data_dir
 
 router = APIRouter()
 _ROOT = Path(__file__).resolve().parents[1]
-_DATA_DIRECTORY = _ROOT / 'data' / 'tripo-studio'
+_DATA_DIRECTORY = Path(user_data_dir()) / 'tripo-studio'
+_LEGACY_DATA_DIRECTORY = _ROOT / 'data' / 'tripo-studio'
+if _LEGACY_DATA_DIRECTORY.is_dir():
+    migrate_legacy_paths('tripo-studio', [(_LEGACY_DATA_DIRECTORY, _DATA_DIRECTORY)])
 _lock = asyncio.Lock()
 _process = None
 _port = None
@@ -53,6 +57,7 @@ async def start():
         node = shutil.which('node')
         if not node:
             raise HTTPException(503, 'Tripo Studio 需要 Node.js 20 或更新版本')
+        _DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
         env = {**os.environ, 'ART_CANVAS_TRIPO_TOKEN': _token,
                'TRIPO_STUDIO_DATA_DIR': str(_DATA_DIRECTORY)}
         _process = await asyncio.create_subprocess_exec(

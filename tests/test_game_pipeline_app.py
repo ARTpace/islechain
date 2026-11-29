@@ -16,8 +16,11 @@ import core.media_migration
 core.media_migration.migrate = lambda *a, **k: {}
 import main
 import base64, io
+import tempfile
 from PIL import Image
 from fastapi.testclient import TestClient
+# 用户表指到临时目录：此前这里直接 main.save_users(...) 会覆盖真实 users.json
+main.USERS_FILE = os.path.join(tempfile.mkdtemp(prefix='game-pipeline-users-'), 'users.json')
 main.save_users({'preview': {'token': 'isolated-test-token'}, 'other': {'token': 'isolated-other-token'}})
 client = TestClient(main.app)
 headers = {'Authorization': 'Bearer isolated-test-token'}

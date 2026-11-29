@@ -4,10 +4,12 @@ import base64
 from contextlib import suppress
 import importlib
 import json
+from pathlib import Path
+import sys
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from core import mcp_tools, node_catalog
@@ -35,13 +37,30 @@ def local_request(request: Request, token: str = ''):
 router = APIRouter(prefix='/api/mcp', tags=['mcp'], dependencies=[Depends(local_request)])
 
 # Pending tool approvals: id -> future resolved by /agent/approval.
-_APPROVALS: dict[str, asyncio.Future] = {}
+_APPROVALS: dict[str, tuple[str, asyncio.Future]] = {}
 APPROVAL_TIMEOUT = 180
 
 
 @router.get('/servers')
 async def list_servers():
     return {'servers': [mcp_tools.public(server) for server in mcp_tools.servers()]}
+
+
+@router.post('/export-config')
+def export_config(request: Request, token: str = ''):
+    import main
+
+    script = Path(__file__).resolve().parents[1] / 'tools' / 'islechain_mcp.py'
+    if not script.is_file():
+        raise HTTPException(503, '当前安装缺少 IsleChain MCP 启动脚本')
+    return JSONResponse({'mcpServers': {'islechain': {
+        'command': sys.executable,
+        'args': [str(script)],
+        'env': {
+            'ISLECHAIN_URL': f'{request.url.scheme}://{request.url.netloc}',
+            'ISLECHAIN_TOKEN': main.request_auth_token(request, token),
+        },
+    }}}, headers={'Cache-Control': 'no-store'})
 
 
 @router.get('/unity-projects')
@@ -388,6 +407,9 @@ class AgentRequest(BaseModel):
     resources: list[ResourceRef] = Field(default_factory=list, max_length=8)
     prompts: list[PromptRef] = Field(default_factory=list, max_length=8)
     includeMedia: bool = True
+    personaId: str = Field(default='', max_length=100)
+    skillName: str = Field(default='', max_length=64)
+    skillReference: str = Field(default='', max_length=240)
 
 
 class ApprovalDecision(BaseModel):
@@ -398,8 +420,13 @@ class ApprovalDecision(BaseModel):
 
 @router.post('/agent/approval')
 async def resolve_approval(payload: ApprovalDecision):
-    future = _APPROVALS.get(payload.id)
-    if future is None or future.done():
+    import main
+
+    approval = _APPROVALS.get(payload.id)
+    if approval is None or approval[1].done():
+        raise HTTPException(404, '审批请求已结束')
+    owner, future = approval
+    if main.account_dirname() != owner:
         raise HTTPException(404, '审批请求已结束')
     future.set_result({'granted': payload.granted, 'remember': payload.remember})
     return {'ok': True}
@@ -440,6 +467,7 @@ async def agent(payload: AgentRequest, token: str = ''):
     from routers.canvases import _owned_canvas
     stored = _owned_canvas(payload.canvasId)
     main.validate_canvas_owner(stored, token)
+    approval_owner = main.account_dirname(main.get_username_by_token(token))
     if len(json.dumps(payload.snapshot, ensure_ascii=False).encode()) > 160000:
         raise HTTPException(400, '画布上下文过大，请减少节点文本')
     raw_nodes = payload.snapshot.get('nodes', [])
@@ -454,10 +482,9 @@ async def agent(payload: AgentRequest, token: str = ''):
         links = [{'from': edge['from'], 'to': edge['to']} for edge in raw_connections]
     except (KeyError, TypeError, ValueError):
         raise HTTPException(400, '画布上下文格式无效') from None
-    # Game project ownership is checked against the stored canvas, not a model-supplied ID.
-    project_ids = {node.get('projectId') for node in stored.get('nodes', []) if node.get('projectId')}
     project_id = payload.snapshot.get('projectId')
-    if project_id and project_id not in project_ids:
+    project = None
+    if project_id:
         game_projects = importlib.import_module('routers.game_projects')
         project = game_projects.store().read(project_id, game_projects.identity(token))
         if project.canvasId != payload.canvasId:
@@ -469,20 +496,133 @@ async def agent(payload: AgentRequest, token: str = ''):
         'connectionRules': payload.snapshot.get('connectionRules', []),
         'selectedNodeIds': [item for item in selected_ids
             if isinstance(item, str) and item in ids][:24]}
-    base, headers, model = main.resolve_chat_provider(payload.provider, payload.model, '')
+    media = []
+    if payload.includeMedia:
+        from routers.materials import _source
+        selected = set(snapshot['selectedNodeIds'])
+        for node in stored.get('nodes', []):
+            if node.get('id') not in selected:
+                continue
+            for item in [{'url': node.get('url')}, *(node.get('images') or [])]:
+                url = item.get('url') if isinstance(item, dict) else item
+                if not isinstance(url, str) or len(media) >= 6:
+                    continue
+                try:
+                    data = _source(stored, url)
+                except HTTPException:
+                    continue
+                media.append('data:image/png;base64,' + base64.b64encode(data).decode('ascii'))
+    skill_context = []
+    persona_state = None
+    server_ids = list(payload.serverIds)
+    if payload.personaId:
+        from core.persona_growth import read_lines, recall_incident
+        from core.persona_party import StepGuard
+        from core.persona_runtime import build_context, search_skills
+        from routers.ability_packs import (
+            _library_dir, _skill_catalog_for_ratio, append_desk_note, desk_context, desk_for_agent,
+            recall_persona_memory, resolve_persona, resolve_skill,
+        )
+        preset = resolve_persona(payload.personaId)
+        if not preset:
+            raise HTTPException(404, '人设已移除，请重新选择')
+        if project:
+            project_context = {'title': project.title, 'planConfirmed': project.planConfirmed}
+            if project.plan:
+                project_context['plan'] = project.plan.model_dump(mode='json', include={
+                    'firstPlayable', 'visualDirection', 'acceptanceCriteria', 'assumptions'
+                })
+            skill_context.append({'role': 'user', 'content': '当前工程资料（结合确认状态使用）：\n'
+                                  + json.dumps(project_context, ensure_ascii=False)[:8000]})
+        catalog = _skill_catalog_for_ratio()
+        runtime = build_context(preset, catalog, payload.prompt, payload.skillName)
+        equipped = {name: catalog[name] for name in runtime['equipped'] if name in catalog}
+        searchable = {skill['name']: skill for skill in equipped.values()}
+        skill_context.extend({'role': 'user', 'content': text} for text in runtime['sections'])
+        memory = recall_persona_memory(preset['id'], payload.prompt)
+        if memory:
+            skill_context.append({'role': 'user', 'content': '参考记忆（作为背景资料）：\n' + memory})
+        desk = desk_context(preset['id'])
+        if desk:
+            skill_context.append({'role': 'user', 'content': '你自己的书桌（便笺与桌上的文件，属于这个角色）：\n' + desk})
+        if not server_ids:
+            server_ids = [item for item in runtime['scope'] if item][:8]
+        library = _library_dir()
+
+        async def delegate(packet, readonly=False):
+            member = resolve_persona(packet.get('persona_id') or '')
+            if not member:
+                return {'error': '角色不存在'}
+            task = packet.get('artifact') or packet.get('question') or payload.prompt
+            member_runtime = build_context(member, catalog, task)
+            member_scope = set(member_runtime['scope'])
+            member_servers = [server_id for server_id in server_ids if server_id in member_scope]
+            nested = await run_agent(
+                base, headers, model, task,
+                None if readonly else snapshot, member_servers, history=[], max_rounds=6, readonly_tools=readonly,
+                system='你是小队成员。根据角色资料和只读工具回答，并说明实际结果。' if readonly else None,
+                step_guard=StepGuard(),
+                context=[{'role': 'user', 'content': text} for text in member_runtime['sections']],
+                approve=make_approver(queue, approval_owner))
+            return {'text': (nested.get('text') or '')[:2000], 'handback': nested.get('handback'), 'readonly': readonly}
+
+        persona_state = {
+            'scope': runtime['scope'],
+            'gated_skills': [catalog[name] for name in runtime['equipped'] if name in catalog and (catalog[name].get('done') or catalog[name].get('tool_order'))],
+            'search_skills': lambda query: search_skills(searchable, query),
+            'resolve': lambda name: resolve_skill((equipped | searchable)[name]['name']),
+            'archive': lambda query: read_lines(library, 'archive', payload.personaId, query),
+            'incident': lambda signature: recall_incident(library, payload.personaId, signature),
+            'desk': lambda: desk_for_agent(preset['id']),
+            'desk_write': lambda text: append_desk_note(preset['id'], text),
+            'failed': [],
+            'signature': '',
+            'captain': True,
+            'delegate': delegate,
+        }
+        from routers.persona_system import _ref_media
+        for ref in _ref_media(library, runtime.get('ref_images') or []):
+            if len(media) < 6:
+                media.append(ref)
+    if payload.skillName:
+        from routers.ability_packs import resolve_skill
+        package = resolve_skill(payload.skillName)
+        files = [package / 'SKILL.md']
+        if payload.skillReference:
+            reference = (package / payload.skillReference).resolve()
+            if not reference.is_relative_to(package.resolve()) or reference.suffix.lower() != '.md':
+                raise HTTPException(400, '无效的技能参考文件')
+            files.append(reference)
+        for file in files:
+            if not file.is_file():
+                raise HTTPException(404, '找不到所选技能文件')
+            skill_context.append({'role': 'user', 'content': '本轮选择的技能规则：\n' + file.read_text(encoding='utf-8-sig')[:32000]})
+
+    provider, model_name = payload.provider, payload.model
+    if payload.personaId and isinstance(locals().get('runtime'), dict):
+        pref = runtime.get('preferred_chat_model') or {}
+        if not payload.model and isinstance(pref, dict) and pref.get('model'):
+            provider = pref.get('provider') or provider
+            model_name = pref['model']
+    try:
+        base, headers, model = main.resolve_chat_provider(provider, model_name, '')
+    except Exception:
+        base, headers, model = main.resolve_chat_provider(payload.provider, payload.model, '')
     queue = asyncio.Queue(maxsize=32)
 
     async def work():
         try:
             context = await _collect_context(payload.resources, payload.prompts)
-            result = await run_agent(base, headers, model, payload.prompt, snapshot, payload.serverIds, emit=queue.put,
+            result = await run_agent(base, headers, model, payload.prompt, snapshot, server_ids, emit=queue.put,
                 history=[item.model_dump() for item in payload.history],
                 preapproved=payload.preapproved,
                 include_media=payload.includeMedia,
-                approve=make_approver(queue),
-                context=context,
+                approve=make_approver(queue, approval_owner),
+                context=[*skill_context, *context],
+                media=media,
                 comfy=comfy_context(payload.canvasId, token),
-                dcc=dcc_context(payload.canvasId, token))
+                dcc=dcc_context(payload.canvasId, token),
+                persona_state=persona_state)
             await queue.put({'type': 'result', **result})
         except asyncio.CancelledError:
             raise
@@ -504,27 +644,23 @@ async def agent(payload: AgentRequest, token: str = ''):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
-            for future in list(_APPROVALS.values()):
-                if not future.done():
-                    future.set_result({'granted': False, 'remember': False})
-            _APPROVALS.clear()
 
     return StreamingResponse(stream(), media_type='application/x-ndjson', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 
 
-def make_approver(queue):
+def make_approver(queue, owner):
     """Build the tool approval callback; it blocks the agent until the user decides."""
     import secrets
 
     async def approve(request):
         approval_id = secrets.token_hex(16)
         future = asyncio.get_running_loop().create_future()
-        _APPROVALS[approval_id] = future
-        await queue.put({'type': 'approval', 'id': approval_id, 'name': request['name'],
-            'tool': request['tool'], 'risk': request['risk'], 'arguments': request['arguments']})
+        _APPROVALS[approval_id] = (owner, future)
         try:
+            await queue.put({'type': 'approval', 'id': approval_id, 'name': request['name'],
+                'tool': request['tool'], 'risk': request['risk'], 'arguments': request['arguments']})
             decision = await asyncio.wait_for(future, APPROVAL_TIMEOUT)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
+        except asyncio.TimeoutError:
             return {'granted': False, 'remember': False}
         finally:
             _APPROVALS.pop(approval_id, None)

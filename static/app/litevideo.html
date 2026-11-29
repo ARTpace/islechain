@@ -7,7 +7,7 @@
     <link rel="icon" href="/static/logo.png" type="image/png">
     <title>视频生成 | IsleChain</title>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
     <script>
         (function(){
             try {
@@ -21,7 +21,7 @@
     </script>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
-    <link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -1146,7 +1146,7 @@ body.studio-theme-dark .lv-prompt-pop-btn.primary { color:var(--ui-text); }
 
                     <!-- 生成组合按钮：主按钮按当前模式(当前片段/整条)执行，小三角切换模式 -->
                     <div class="lv-gen-wrap" id="genWrap">
-                        <button class="lv-run-btn" id="runBtn" title="生成当前片段">
+                        <button type="button" class="lv-run-btn" id="runBtn" title="生成当前片段">
                             <i data-lucide="play"></i><span id="runBtnLabel">生成</span>
                         </button>
                         <button type="button" class="lv-gen-caret" id="genCaret" title="选择生成方式：当前片段 / 整条">
@@ -5291,7 +5291,7 @@ function renderLoraActiveBar() {
         var baseName = name.split(/[/\\]/).pop();
         htmls.push('<span class="lac-card" data-name="' + baseName.replace(/"/g,'&quot;') + '">');
         var actionsHtml = '<span class="lac-actions-top">'
-            + '<button class="lac-action-btn lac-action-remove" onclick="loraVideoRemove(' + idx + ')" title="移除">×</button>'
+            + '<button type="button" class="lac-action-btn lac-action-remove" onclick="loraVideoRemove(' + idx + ')" title="移除">×</button>'
             + '</span>';
         if (previewUrl) {
             htmls.push('<span class="lac-cover"><img src="' + previewUrl + '" alt="" loading="lazy" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'lac-cover-empty\')"><span class="lac-strength-badge" id="lvLoraBadge' + idx + '"></span>' + actionsHtml + '<span class="lac-slider-inner"><input type="range" min="0" max="2" step="0.05" value="' + strength + '" class="lac-slider" oninput="loraVideoSetStrength(' + idx + ',this.value)" onchange="loraVideoHideStrength(' + idx + ')"></span></span>');

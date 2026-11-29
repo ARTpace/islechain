@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from core import generation_data as gd
 from routers.generation_dashboard import router
@@ -112,9 +112,11 @@ class GenerationDataTests(unittest.TestCase):
         self.main.build_online_image_result = image
         self.main._run_comfy_generate_sync = lambda req, token='': {'error':'node failed'}
         app = FastAPI()
-        @app.post('/api/online-image')
+        included = APIRouter()
+        @included.post('/api/online-image')
         async def image_route(payload: Payload):
             return await self.main.build_online_image_result(payload)
+        app.include_router(included)
         @app.post('/api/online-video')
         async def video_route(payload: Payload):
             raise HTTPException(502,'upstream failed')

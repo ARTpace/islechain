@@ -103,6 +103,9 @@
         if (node.model) return models.find(m => m.provider === node.provider && m.model === node.model);
         return models.find(m => m.provider === node.provider) || models[0];
     }
+    function roleSource(node) {
+        return nodes.find(source => source.agentChat && connections.some(link => link.from === source.id && link.to === node.id));
+    }
     function controls(node) {
         const models = configuredChatModels(), selected = selectedChatModel(node);
         const placeholder = !models.length ? '请先在 API 配置中添加可用的聊天模型' : '原模型已不可用，请重新选择';
@@ -110,6 +113,7 @@
         const presetId = node.presetId || 'default', preset = presets.find(p => p.id === presetId);
         const modelControl = `<label>聊天模型<select data-chat-model ${!models.length ? 'disabled' : ''}>${!selected ? `<option value="" selected disabled>${placeholder}</option>` : ''}${models.map(m => `<option value="${esc(JSON.stringify([m.provider, m.model]))}" ${m.provider === selected?.provider && m.model === selected?.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>`;
         if (['document', 'gameTable'].includes(node.type)) return modelControl;
+        if (roleSource(node)) return modelControl + '<small>人设与技能来自上游 AI 对话</small>';
         return `<div class="gp-model-preset">${modelControl}<label>角色预设<select data-field="presetId" ${!presets.length ? 'disabled' : ''}>${!preset ? '<option value="" disabled selected>请选择可用预设</option>' : ''}${presets.map(p => `<option value="${esc(p.id)}" ${p.id === presetId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div><small data-preset-description>${esc(preset?.description || '')}</small>`;
     }
     async function adopt(ctx, node, kind) {
@@ -128,7 +132,7 @@
         delete node.candidateInput;
         scheduleSave();
     }
-    async function generate(ctx, node, kind) {
+    async function generate(ctx, node, kind, agentPrompt) {
         const inputs = incoming(node);
         if (kind === 'plan' && !inputs.some(n => ['gameIdea', 'document', 'gameTable'].includes(n.type))) throw new Error('请将灵感、文档或表格节点连接到策划节点');
         if (kind === 'assets' && !inputs.some(n => n.type === 'gamePlan')) throw new Error('请将策划节点连接到资产拆解节点');
@@ -139,12 +143,12 @@
         const mediaBrief = inputs.filter(n => n.type === 'gameIdea')
             .flatMap(n => mediaOf(n).filter(item => item.kind !== 'image'))
             .map(item => `${item.kind === 'video' ? '视频' : '音频'}素材：${item.name}`).join('\n');
-        const idea = [node.feedback, ...inputs.filter(n => n.type === 'gameIdea').map(n => n.idea),
+        const idea = [agentPrompt || roleSource(node)?.outputText || node.feedback, ...inputs.filter(n => n.type === 'gameIdea').map(n => n.idea),
             mediaBrief ? `[灵感节点附带的其它素材，供玩法与氛围参考]\n${mediaBrief}` : ''].filter(Boolean).join('\n');
         const signature = inputSignature(node);
         const model = selectedChatModel(node);
         if (!model) throw new Error('请选择已在 API 配置中启用并配置密钥的聊天模型');
-        const presetId = node.presetId || 'default';
+        const presetId = agentPrompt || roleSource(node) ? 'default' : node.presetId || 'default';
         if (!rolePresets.some(p => p.id === presetId && p.kinds.includes(kind))) throw new Error('请选择此节点可用的角色预设');
         Object.assign(node, {provider: model.provider, model: model.model});
         scheduleSave();
@@ -164,9 +168,9 @@
         delete node.fresh;
         scheduleSave();
     }
-    async function execute(node, action, id) {
+    async function execute(node, action, id, agentPrompt) {
         if (productionTypes.includes(node.type) || ['development-chain','media'].includes(action)) return window.GameDevelopment?.execute(node, action);
-        if (running.size) return;
+        if (running.size) { if (agentPrompt) throw new Error('游戏项目正在执行任务'); return; }
         if (action === 'edit-document') { const doc = project()?.documents.find(d => d.id === node.docId); if (doc) window.GameAuthoring.editDocument(node, doc); return; }
         if (action === 'edit-table') { const table = project()?.tables?.find(t => t.id === node.tableId); if (table) window.GameAuthoring.editTable(node, table); return; }
         if (action === 'history') { await window.GameAuthoring.history(node); return; }
@@ -217,14 +221,14 @@
                         isDoc ? {title: node.documentTitle || item.title, content: proposal.data} : {table: proposal.data});
                     delete node.contentCandidate; delete node.documentDraft; delete node.documentTitle; delete node.tableDraft; delete node.documentDraftRevision; delete node.tableDraftRevision; scheduleSave();
                 }
-                else if (action === 'plan') await generate(ctx, node, 'plan');
+                else if (action === 'plan') await generate(ctx, node, 'plan', agentPrompt);
                 else if (action === 'reconfirm-plan') {
                     if(!ctx.project.plan||candidate(node))throw new Error('请先采用或放弃新方案');
                     if(incoming(node).some(n=>n.documentDraft!==undefined||n.tableDraft))throw new Error('请先保存上游文档或表格草稿');
                     await ctx.write('/plan','PUT',{plan:ctx.project.plan,confirmed:true});
                     node.adoptedInput=inputSignature(node);scheduleSave();
                 }
-                else if (action === 'assets') await generate(ctx, node, 'assets');
+                else if (action === 'assets') await generate(ctx, node, 'assets', agentPrompt);
                 else if (action === 'adopt-plan') await adopt(ctx, node, 'plan');
                 else if (action === 'adopt-assets') {
                     if (!await ctx.ask('采用新资产清单？新增或修改的资产会更新，移除项保留已有文件。')) return;
@@ -282,7 +286,7 @@
                 }
             });
             notices.set(node.id, '已完成');
-        } catch (error) { notices.set(node.id, error.message); }
+        } catch (error) { notices.set(node.id, error.message); if (agentPrompt) throw error; }
         finally { running.delete(node.id); render(); }
     }
     function refreshMediaBlock(node, target) {
@@ -538,7 +542,7 @@
             providerRequest = null; configuredProviders = [];
             nodes.filter(n => types.includes(n.type)).forEach(n => notices.set(n.id, error.message));
         }
-        presetRequest ||= fetch('/api/game-projects/presets').then(async response => {
+        presetRequest ||= fetch('/api/packs/personas?source=game').then(async response => {
             if (!response.ok) throw new Error('角色预设读取失败，请确认后端已更新并刷新页面');
             return (await response.json()).presets || [];
         });

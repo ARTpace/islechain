@@ -9,6 +9,13 @@ from fastapi import APIRouter
 router = APIRouter()
 
 
+@router.get('/api/ready')
+async def backend_ready():
+    import main as _main
+    from fastapi.responses import JSONResponse
+    return JSONResponse({'ready': True, 'boot_id': _main.APP_BOOT_ID}, headers={'Cache-Control': 'no-store'})
+
+
 @router.post("/api/restart")
 async def restart_server():
     """重启后端服务(同窗口)"""
@@ -16,4 +23,5 @@ async def restart_server():
         await asyncio.sleep(1)
         os.execv(sys.executable, [sys.executable] + sys.argv)
     asyncio.create_task(_restart())
-    return {"message": "restarting", "status": "ok"}
+    import main as _main
+    return {"message": "restarting", "status": "ok", "boot_id": _main.APP_BOOT_ID}

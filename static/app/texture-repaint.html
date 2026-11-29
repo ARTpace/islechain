@@ -5,10 +5,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>贴图重绘</title>
-<link rel="stylesheet" href="/static/css/studio-ui.css?v=f4c06ab3913c94fe">
+<link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
 <link rel="stylesheet" href="/static/css/model-picker.css?v=6fbbb18c31c328d9">
 <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=2a226b3401fc7842"></script>
+<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
 
 <style>
   html,body{height:100%;margin:0}
@@ -100,12 +100,12 @@
     <button type="button" data-grid="6" class="on">拍 6 视角</button>
     <button type="button" data-grid="9">拍 9 视角</button>
   </div>
-  <button id="shot-current" class="ghost" disabled>拍当前角度</button>
+  <button type="button" id="shot-current" class="ghost" disabled>拍当前角度</button>
   <div class="group-title">生成</div>
-  <button id="current" disabled title="重绘当前选中的视角图层">重绘选中</button>
+  <button type="button" id="current" disabled title="重绘当前选中的视角图层">重绘选中</button>
   <div class="btn-row">
-    <button id="angle" class="ghost" disabled title="按 3D 预览当前相机角度重绘">当前角度</button>
-    <button id="panorama" class="ghost" disabled title="批量重绘全部视角图层">全部视角</button>
+    <button type="button" id="angle" class="ghost" disabled title="按 3D 预览当前相机角度重绘">当前角度</button>
+    <button type="button" id="panorama" class="ghost" disabled title="批量重绘全部视角图层">全部视角</button>
   </div>
   <div id="progress">
     <div class="track"><div class="fill" id="progress-fill"></div></div>
@@ -113,9 +113,9 @@
   </div>
   <div class="btn-row"><button type="button" id="stop" class="stop" hidden>停止</button></div>
   <div class="group-title">局部涂抹</div>
-  <button id="paint" class="ghost" disabled>在模型表面涂抹</button>
+  <button type="button" id="paint" class="ghost" disabled>在模型表面涂抹</button>
   <label>笔刷<input id="brush" type="range" min="8" max="80" value="28"></label>
-  <button id="paint-apply" disabled hidden>执行涂抹</button>
+  <button type="button" id="paint-apply" disabled hidden>执行涂抹</button>
   <img id="shot" alt="" hidden>
   <div class="group-title row">视角图层
     <div id="layer-tools">
@@ -165,7 +165,7 @@
   </div>
   <div class="group-title">烘焙</div>
   <p class="hint" id="metrics">尚未烘焙</p>
-  <button id="export" class="ghost" disabled>下载 Albedo</button>
+  <button type="button" id="export" class="ghost" disabled>下载 Albedo</button>
   <details id="bake-opts">
     <summary>烘焙设置 / 更多导出</summary>
     <label>贴图计算分辨率<select id="set-resolution"><option>1024</option><option>2048</option><option>4096</option></select></label>

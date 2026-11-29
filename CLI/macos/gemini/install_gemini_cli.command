@@ -3,7 +3,49 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-LOG_DIR="$ROOT_DIR/logs"
+
+get_data_home() {
+    local override="${ART_CANVAS_HOME-}"
+    local user_name suffix expanded
+    override="${override#"${override%%[![:space:]]*}"}"
+    override="${override%"${override##*[![:space:]]}"}"
+    if [ -n "$override" ]; then
+        case "$override" in
+            "~") override="$HOME" ;;
+            "~/"*) override="$HOME/${override#\~/}" ;;
+            "~"*)
+                user_name="${override#\~}"
+                suffix=""
+                case "$user_name" in
+                    */*) suffix="/${user_name#*/}"; user_name="${user_name%%/*}" ;;
+                esac
+                case "$user_name" in
+                    ""|*[!A-Za-z0-9_.-]*) ;;
+                    *)
+                        # 用户名已限制为安全字符，由 Bash 查询对应主目录。
+                        expanded="$(eval "printf '%s' ~$user_name")"
+                        if [ "$expanded" != "~$user_name" ]; then
+                            override="$expanded$suffix"
+                        fi
+                        ;;
+                esac
+                ;;
+        esac
+        case "$override" in
+            /*) ;;
+            *) override="$(pwd -P)/$override" ;;
+        esac
+        mkdir -p "$override"
+        (cd "$override" && pwd)
+    elif [ "$(uname -s)" = "Darwin" ]; then
+        printf '%s\n' "$HOME/Library/Application Support/art-canvas"
+    else
+        printf '%s/art-canvas\n' "${XDG_DATA_HOME:-$HOME/.local/share}"
+    fi
+}
+
+DATA_HOME="$(get_data_home)" || exit 1
+LOG_DIR="$DATA_HOME/logs/cli"
 mkdir -p "$LOG_DIR"
 LOG_PATH="$LOG_DIR/antigravity-cli-install-$(date +%Y%m%d-%H%M%S).log"
 
@@ -15,16 +57,34 @@ find_agy() {
     find /Applications "$HOME/Applications" -maxdepth 5 -type f -name agy 2>/dev/null | head -n 1
 }
 
-write_env_value() {
+update_env_value() {
     local key="$1"
     local value="$2"
-    local env_path="$ROOT_DIR/API/.env"
-    mkdir -p "$ROOT_DIR/API"
-    touch "$env_path"
-    if grep -q "^${key}=" "$env_path" 2>/dev/null; then
-        sed -i '' "/^${key}=/d" "$env_path"
+    local env_path="$DATA_HOME/api.env"
+    local temp_path
+    mkdir -p "$DATA_HOME"
+    temp_path="$(mktemp "$DATA_HOME/.api.env.XXXXXX")" || return 1
+    if [ -e "$env_path" ] && [ ! -f "$env_path" ]; then
+        rm -f "$temp_path"
+        return 1
     fi
-    printf '%s=%s\n' "$key" "$value" >> "$env_path"
+    if [ -f "$env_path" ]; then
+        ENV_KEY="$key" ENV_VALUE="$value" awk '
+            BEGIN { key=ENVIRON["ENV_KEY"]; value=ENVIRON["ENV_VALUE"]; updated=0 }
+            {
+                line=$0
+                sub(/^[[:space:]]*/, "", line)
+                if (line ~ ("^" key "[[:space:]]*=")) {
+                    if (!updated) print key "=" value
+                    updated=1
+                } else print
+            }
+            END { if (!updated) print key "=" value }
+        ' "$env_path" > "$temp_path" || { rm -f "$temp_path"; return 1; }
+    else
+        printf '%s=%s\n' "$key" "$value" > "$temp_path" || { rm -f "$temp_path"; return 1; }
+    fi
+    mv "$temp_path" "$env_path"
 }
 
 {
@@ -54,9 +114,9 @@ write_env_value() {
 
     echo "Antigravity CLI found: $AGY_BIN"
     "$AGY_BIN" --version || true
-    write_env_value "AGY_BIN" "$AGY_BIN"
-    write_env_value "ANTIGRAVITY_BIN" "$AGY_BIN"
-    echo "Updated API/.env with AGY_BIN and ANTIGRAVITY_BIN."
+    update_env_value "AGY_BIN" "$AGY_BIN" || exit 1
+    update_env_value "ANTIGRAVITY_BIN" "$AGY_BIN" || exit 1
+    echo "Updated $DATA_HOME/api.env with AGY_BIN and ANTIGRAVITY_BIN."
     echo ""
     echo "Run 'agy' in Terminal to choose color scheme and sign in."
     echo "Then test:"

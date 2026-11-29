@@ -25,7 +25,7 @@ from io import BytesIO
 import requests
 from typing import List, Dict, Any, Optional, Tuple, Annotated
 from threading import Lock
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 import httpx
 import ssl
 import certifi
@@ -169,6 +169,11 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(migrate_account_private_data)
     except Exception as exc:
         print(f"账号数据拆分失败: {exc}")
+    # 角色域数据收回统一布局：只复制、保留旧目录，标记防重复
+    try:
+        await asyncio.to_thread(_migrate_legacy_persona_data, USER_DATA_DIR)
+    except Exception as exc:
+        print(f"角色数据统一迁移失败: {exc}")
     # 启动时整理资产库
     try:
         await asyncio.to_thread(migrate_unified_asset_storage)
@@ -185,7 +190,15 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(lan_sharing.sync_listeners)
     except Exception as exc:
         print(f"局域网共享启动失败: {exc}")
-    yield
+    from core.agent_schedule import worker as run_agent_scheduler
+    from routers.ability_packs import execute_scheduled_role
+    scheduler = asyncio.create_task(run_agent_scheduler(USER_DATA_DIR, execute_scheduled_role, APP_BOOT_ID))
+    try:
+        yield
+    finally:
+        scheduler.cancel()
+        with suppress(asyncio.CancelledError):
+            await scheduler
     from routers.tripo_studio import stop as stop_tripo_studio
     await stop_tripo_studio()
     print("Application shutting down.")
@@ -1168,7 +1181,11 @@ CLIENT_ID = str(uuid.uuid4())
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 # 个人数据在系统用户目录；DATA_DIR 只放随工程发布的词库和风格包
-from core.user_paths import user_data_dir as _user_data_dir
+from core.user_paths import (
+    user_data_dir as _user_data_dir,
+    ability_path as _ability_path,
+    migrate_legacy_persona_data as _migrate_legacy_persona_data,
+)
 from core import media_paths
 USER_DATA_DIR = _user_data_dir()
 # 工作流：内置基线随包只读，运行时同步到用户目录；用户自建与 config 改动都留用户目录
@@ -1188,7 +1205,7 @@ DEFAULT_PROJECT_NAME = "默认项目"
 GLOBAL_CONFIG_FILE = os.path.join(USER_DATA_DIR, "global_config.json")
 THUMBNAIL_DIR = os.path.join(USER_DATA_DIR, "thumbnails")
 SMART_PRESETS_DIR = os.path.join(USER_DATA_DIR, "smart-prompt-presets")
-SMART_PROMPT_CONFIG_FILE = os.path.join(USER_DATA_DIR, "smart-prompt-config.json")
+SMART_PROMPT_CONFIG_FILE = _ability_path(USER_DATA_DIR, "smart_prompt_config")
 LOG_DIR = os.path.join(USER_DATA_DIR, "logs")
 CANVAS_TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 PROMPT_PRESETS_FILE = os.path.join(DATA_DIR, "prompt-presets.json")
@@ -1420,6 +1437,22 @@ NEXT_TASK_ID = 1
 # --- 账号认证配置 ---
 SUPER_ADMIN_USERNAME = "admin"
 USERS_FILE = os.path.join(USER_DATA_DIR, "users.json")
+_USERS_FILE_DEFAULT = USERS_FILE
+
+
+def users_file_path() -> str:
+    """用户表实际路径（调用时解析，不用导入期常量）。
+
+    导入期算死的路径会把「把 USER_DATA_DIR 指到临时目录做隔离」的测试骗过去：
+    它们改的是 USER_DATA_DIR，写盘却仍落到真实账号文件。2026-11-29 就因此发生过
+    一次真实事故——`tests/test_skill_drop_endpoint.py` 的 `main.save_users({'tester': ...})`
+    把真实 users.json 覆盖成测试夹具，全部账号登录报「用户不存在」。
+    规则：显式改过 USERS_FILE 的调用方（如 test_generate_smoke）优先，否则按当前
+    USER_DATA_DIR 走。
+    """
+    if USERS_FILE != _USERS_FILE_DEFAULT:
+        return USERS_FILE
+    return os.path.join(USER_DATA_DIR, "users.json")
 
 def hash_password(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
@@ -1432,33 +1465,35 @@ _USERS_CACHE_LOCK = threading.Lock()
 
 
 def load_users():
-    """读取用户表（进程内缓存，按 USERS_FILE 路径失效）。
+    """读取用户表（进程内缓存，按用户表路径失效）。
 
     返回浅拷贝：既避免调用方直接 mutate 污染缓存，也消除
     「register 插入顶层键」与「find_user_by_token 迭代」并发时的
     RuntimeError。内层 user dict 仍为共享引用（CPython GIL 下读写原子）。
     契约：调用方 mutate 后必须调 save_users 回写。
     """
+    path = users_file_path()
     with _USERS_CACHE_LOCK:
-        if _USERS_CACHE["path"] != USERS_FILE or _USERS_CACHE["data"] is None:
+        if _USERS_CACHE["path"] != path or _USERS_CACHE["data"] is None:
             users = {}
-            if os.path.exists(USERS_FILE):
+            if os.path.exists(path):
                 try:
-                    with open(USERS_FILE, "r", encoding="utf-8") as f:
+                    with open(path, "r", encoding="utf-8") as f:
                         users = json.load(f)
                     if not isinstance(users, dict):
                         users = {}
                 except Exception:
                     users = {}
-            _USERS_CACHE["path"] = USERS_FILE
+            _USERS_CACHE["path"] = path
             _USERS_CACHE["data"] = users
         return dict(_USERS_CACHE["data"])
 
 
 def save_users(users):
-    atomic_write_json(USERS_FILE, users)
+    path = users_file_path()
+    atomic_write_json(path, users)
     with _USERS_CACHE_LOCK:
-        _USERS_CACHE["path"] = USERS_FILE
+        _USERS_CACHE["path"] = path
         _USERS_CACHE["data"] = users
 
 def find_user_by_token(token):
@@ -1488,6 +1523,52 @@ def request_auth_token(request: Request = None, token: str = "") -> str:
         if auth.lower().startswith("bearer "):
             token = auth[7:].strip()
     return token or (REQUEST_TOKEN.get() or "").strip()
+
+
+def data_lifecycle_protected_paths():
+    import importlib
+    from core.user_paths import temp_dir, user_cache_dir
+
+    protected = [temp_dir(), user_cache_dir(), LOG_DIR, MEDIA_PREVIEW_DIR]
+    active_states = {"queued", "submitting", "running", "installing", "restarting", "pausing", "cancelling", "processing", "pending", "connecting"}
+
+    def has_active_record(records):
+        for record in (records or {}).values():
+            if not isinstance(record, dict):
+                continue
+            state = str(record.get("status") or record.get("state") or "").lower()
+            if state in active_states or record.get("complete") is False:
+                return True
+        return False
+
+    if _ACTIVE_COMFY_TASKS or has_active_record(CANVAS_TASKS) or has_active_record(AI_IMAGE_TASKS):
+        return protected
+
+    try:
+        if importlib.import_module("core.game_development_tasks").tasks.workers:
+            return protected
+    except Exception:
+        pass
+
+    registries = (
+        ("routers.cli_manager", "_TASKS", True),
+        ("core.comfy_installs", "_TASKS", False),
+        ("core.comfy_workflow_builds", "_TASKS", False),
+        ("core.game_model3d", "_ACTIVE", False),
+        ("routers.materials", "_active", False),
+        ("routers.materials", "_designer_active", False),
+        ("routers.materials", "_tasks", False),
+        ("core.blender_modeller", "_RUNNING", False),
+    )
+    for module_name, attribute, status_only in registries:
+        try:
+            records = getattr(importlib.import_module(module_name), attribute, None)
+        except Exception:
+            continue
+        if records and (not status_only or has_active_record(records)):
+            return protected
+    return []
+
 
 def require_valid_token(token):
     """要求有效的登录令牌,否则抛出 401。用于需要登录才能使用的接口(如图片生成)。
@@ -1528,7 +1609,21 @@ def account_dirname(username=None) -> str:
         raise HTTPException(status_code=401, detail="请先登录后再使用")
     return safe_user_id(username, None)
 
+def ability_library_dir() -> str:
+    """角色 / 能力域的唯一根：全局共用，不按账号分目录。"""
+    return _ability_path(USER_DATA_DIR, "library")
+
+
+def ability_path(key: str) -> str:
+    """按 ABILITY_LAYOUT 的逻辑键取绝对路径；业务模块只认键，不自己拼字符串。
+
+    运行时读 USER_DATA_DIR（不是导入期算死），测试把它指到临时目录即可完全隔离。
+    """
+    return _ability_path(USER_DATA_DIR, key)
+
+
 def account_data_dir(username=None) -> str:
+    """非角色域的个人创作数据仍按账号存放（会话、素材库、提示词字典等）。"""
     path = os.path.join(USER_DATA_DIR, "accounts", account_dirname(username))
     os.makedirs(path, exist_ok=True)
     return path
@@ -1540,10 +1635,10 @@ def asset_library_path() -> str:
     return os.path.join(account_data_dir(), "asset_library.json")
 
 def smart_prompt_config_path() -> str:
-    return os.path.join(account_data_dir(), "smart-prompt-config.json")
+    return ability_path("smart_prompt_config")
 
 def smart_presets_dir() -> str:
-    path = os.path.join(account_data_dir(), "smart-prompt-presets")
+    path = ability_path("smart_prompt_presets")
     os.makedirs(path, exist_ok=True)
     return path
 
@@ -1578,18 +1673,22 @@ def private_data_owner() -> str:
     return next(iter(users), "") if users else ""
 
 def migrate_account_private_data() -> None:
-    """把原先全站一份的个人创作数据交给管理员账号，其他账号从空目录开始。"""
+    """把原先全站一份的非角色域个人创作数据交给管理员账号，其他账号从空目录开始。
+
+    角色域（智能提示词配置 / 预设）不再往账号目录搬，改由
+    migrate_legacy_persona_data() 统一收回 ability-library。
+    """
     owner = private_data_owner()
     if not owner:
         return
     root = os.path.join(USER_DATA_DIR, "accounts", safe_user_id(owner, None))
     os.makedirs(root, exist_ok=True)
-    for filename in ("user-prompt-dict.json", "smart-prompt-config.json", "asset_library.json"):
+    for filename in ("user-prompt-dict.json", "asset_library.json"):
         src = os.path.join(USER_DATA_DIR, filename)
         dst = os.path.join(root, filename)
         if os.path.isfile(src) and not os.path.exists(dst):
             shutil.move(src, dst)
-    for dirname in ("smart-prompt-presets", "tts_voices"):
+    for dirname in ("tts_voices",):
         src = os.path.join(USER_DATA_DIR, dirname)
         dst = os.path.join(root, dirname)
         if os.path.isdir(src) and not os.path.exists(dst):
@@ -1838,18 +1937,12 @@ class NoCacheStaticFiles(StarletteStaticFiles):
         response = await super().get_response(path, scope)
         if hasattr(response, 'headers'):
             qs = scope.get('query_string', b'') or b''
-            versioned = any(part.startswith(b'v=') for part in qs.split(b'&'))
-            # 带 ?v= 版本戳的资源才给短缓存，且刻意不用 immutable：
-            # 万一改了文件忘换戳，最多 5 分钟后自动回到最新版。
-            # 无版本戳的资源继续每次校验 ETag，行为与原来一致。
-            if path.lower().endswith('.html') and not versioned:
-                # 主控制台 / 登录页这类页面骨架每次取新的，避免 iframe
-                # 与路由信息陈旧；带版本戳的 app 页可以放心复用。
-                response.headers['Cache-Control'] = 'no-store'
-            else:
-                response.headers['Cache-Control'] = (
-                    'public, max-age=300, must-revalidate' if versioned else 'no-cache'
-                )
+            from core.static_cache import static_cache_control
+            # Hashing runs off the event loop and is memoized by file metadata.
+            # A stale/arbitrary version never receives immutable caching.
+            response.headers['Cache-Control'] = await asyncio.to_thread(
+                static_cache_control, path, qs, getattr(response, 'path', '')
+            )
         return response
 
 app.mount("/static", NoCacheStaticFiles(directory=STATIC_DIR), name="static")
@@ -2065,6 +2158,11 @@ class ChatRequest(BaseModel):
     provider: str = "comfly"
     ms_model: str = ""
     system_prompt: str = Field(default="", max_length=20000)
+    # 出图协议单独走一路：角色会话的人设来自角色库，这条只管「什么时候输出 IMAGE」。
+    # 两者分开，角色换人设时不会把出图协议一起覆盖掉。
+    image_protocol: str = Field(default="", max_length=8000)
+    # 对话页直接选角色：只在新建会话时生效，之后由会话里的 persona_id 接管。
+    persona_id: str = Field(default="", max_length=200)
     # 对话生图复用画布 AI 的工具循环；关闭后退回纯流式代理。
     use_tools: bool = True
     mcp_server_ids: List[str] = []
@@ -2596,9 +2694,16 @@ def conversation_path(user_id, conversation_id):
 def now_ms():
     return int(time.time() * 1000)
 
-def save_conversation(user_id, conversation):
+def save_conversation(user_id, conversation, *, update_archive=False):
     with CONVERSATION_LOCK:
         path = conversation_path(user_id, conversation["id"])
+        if not update_archive and os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as source:
+                archived_at = json.load(source).get("archived_at")
+            if archived_at:
+                conversation["archived_at"] = archived_at
+            else:
+                conversation.pop("archived_at", None)
         atomic_write_json(path, conversation, ensure_ascii=False, indent=2)
 
 def finish_chat_generation(conversation_id, message_id, images=None, error="", user_id="", videos=None):
@@ -2657,7 +2762,10 @@ def load_conversation(user_id, conversation_id):
 _conversation_list_cache = {}
 
 
-def list_conversations(user_id):
+def list_conversations(user_id, persona_id="", *, archived=False):
+    def visible(records):
+        return [item for item in records if item.get("persona_id", "") == persona_id
+                and bool(item.get("archived_at")) == archived]
     directory = user_dir(user_id)
     signature = []
     with os.scandir(directory) as entries:
@@ -2673,7 +2781,7 @@ def list_conversations(user_id):
     signature = tuple(sorted(signature))
     cached = _conversation_list_cache.get(directory)
     if cached and cached[0] == signature:
-        return cached[1]
+        return visible(cached[1])
     previous = cached[2] if cached else {}
     summaries = {}
     records = []
@@ -2699,6 +2807,10 @@ def list_conversations(user_id):
             "updated_at": data.get("updated_at", 0),
             "last_message": (last_message or {}).get("content", ""),
         }
+        if data.get("persona_id"):
+            summary["persona_id"] = data["persona_id"]
+        if data.get("archived_at"):
+            summary["archived_at"] = data["archived_at"]
         summaries[filename] = (stamp, summary)
         records.append(summary)
     records.sort(key=lambda item: item["updated_at"], reverse=True)
@@ -2706,7 +2818,7 @@ def list_conversations(user_id):
     if len(_conversation_list_cache) >= 32:
         _conversation_list_cache.pop(next(iter(_conversation_list_cache)))
     _conversation_list_cache[directory] = (signature, records, summaries)
-    return records
+    return visible(records)
 
 def canvas_path(canvas_id):
     from routers.canvases import canvas_path as path
@@ -6692,9 +6804,6 @@ if USE_NEW_PROMPT_MODULE:
     from prompt import generate_script as generate_smart_script
     from prompt import load_config
     from prompt.core import call_llm as _sp_call_llm
-else:
-    from core.smart_prompt import generate_smart_prompt, load_config
-    from core.smart_prompt import call_llm as _sp_call_llm
 
 class SmartPromptRequest(BaseModel):
     prompt: str = ""
@@ -6708,6 +6817,8 @@ class SmartPromptRequest(BaseModel):
     provider_id: Optional[str] = None
     # === [2026-08-13] 指定预设（如视频页 H3 预设），None = 走当前选中预设 ===
     preset_id: Optional[str] = None
+    # === 角色：预留给角色技能解析，旧的「角色绑定提示词风格」已下线 ===
+    persona_id: Optional[str] = None
     # === [2026-08-13] 多模态看图生成：base64 data URL 列表（如 data:image/jpeg;base64,...）===
     images: Optional[List[str]] = None
 
@@ -6923,37 +7034,22 @@ def _split_negative(raw_text: str):
     return raw_text.strip(), ""
 
 # ══════════════════════════════════════════════════════════════════════
-#  prompt 模块新路由 (/api/prompt-module/*)
-#  与旧路由双轨并行，前端切 PromptModule.config({apiPrefix: '/api/prompt-module'}) 即可使用
+#  prompt 模块生成路由 (/api/prompt-module/generate*)
+#  提示词风格已迁移到角色技能库，账号级预设/分组/effective-style 路由全部下线
 # ══════════════════════════════════════════════════════════════════════
 if USE_NEW_PROMPT_MODULE:
-    from prompt import (
-        generate as pm_generate,
-        load_config as pm_load_config,
-        list_presets as pm_list_presets,
-        get_preset as pm_get_preset,
-        create_preset as pm_create_preset,
-        update_preset as pm_update_preset,
-        delete_preset as pm_delete_preset,
-        get_selected_preset_id as pm_get_selected_preset_id,
-        set_selected_preset_id as pm_set_selected_preset_id,
-        create_group as pm_create_group,
-        delete_group as pm_delete_group,
-        update_group as pm_update_group,
-        reorder_groups as pm_reorder_groups,
-    )
+    from prompt import generate as pm_generate
 
     @app.post("/api/prompt-module/generate")
     async def pm_generate_route(req: SmartPromptRequest):
         try:
-            result = pm_generate(
+            return pm_generate(
                 req.prompt,
                 preset_id=req.preset_id,
                 config_override=req.config,
                 provider_id_override=req.provider_id,
                 images=req.images,
             )
-            return result
         except Exception as e:
             return {"success": False, "prompt": "", "negative": "", "raw": "", "error": str(e)}
 
@@ -6979,14 +7075,13 @@ if USE_NEW_PROMPT_MODULE:
                         mime = "image/jpeg"
                     b64 = base64.b64encode(content).decode("ascii")
                     images.append(f"data:{mime};base64,{b64}")
-            result = pm_generate(
+            return pm_generate(
                 prompt,
                 preset_id=preset_id,
                 config_override=None,
                 provider_id_override=provider_id,
                 images=images or None,
             )
-            return result
         except Exception as e:
             return {"success": False, "prompt": "", "negative": "", "raw": "", "error": str(e)}
 
@@ -7029,55 +7124,6 @@ if USE_NEW_PROMPT_MODULE:
             )
         except Exception as e:
             return {"success": False, "subjects": [], "segments": [], "raw": "", "error": str(e)}
-
-    @app.get("/api/prompt-module/presets")
-    async def pm_list_presets_route():
-        from prompt.preset import _read_index
-        index = _read_index()
-        return {"presets": pm_list_presets(), "groups": index.get("groups", [])}
-
-    @app.post("/api/prompt-module/presets")
-    async def pm_create_preset_route(payload: dict):
-        saved = pm_create_preset(payload)
-        return {"success": True, "preset": saved}
-
-    @app.put("/api/prompt-module/presets/{preset_id}")
-    async def pm_update_preset_route(preset_id: str, payload: dict):
-        saved = pm_update_preset(preset_id, payload)
-        return {"success": True, "preset": saved}
-
-    @app.delete("/api/prompt-module/presets/{preset_id}")
-    async def pm_delete_preset_route(preset_id: str):
-        pm_delete_preset(preset_id)
-        return {"success": True}
-
-    @app.get("/api/prompt-module/selected-preset")
-    async def pm_get_selected_route():
-        return {"preset_id": pm_get_selected_preset_id()}
-
-    @app.post("/api/prompt-module/selected-preset")
-    async def pm_set_selected_route(payload: dict):
-        pm_set_selected_preset_id(payload.get("preset_id", "default"))
-
-    @app.post("/api/prompt-module/groups")
-    async def pm_create_group_route(payload: dict):
-        pm_create_group(payload.get("id", ""), payload.get("name", ""))
-        return {"success": True}
-
-    @app.delete("/api/prompt-module/groups/{group_id}")
-    async def pm_delete_group_route(group_id: str):
-        pm_delete_group(group_id)
-        return {"success": True}
-
-    @app.put("/api/prompt-module/groups/{group_id}")
-    async def pm_update_group_route(group_id: str, payload: dict):
-        pm_update_group(group_id, payload)
-        return {"success": True}
-
-    @app.post("/api/prompt-module/groups/reorder")
-    async def pm_reorder_groups_route(payload: dict):
-        pm_reorder_groups(payload.get("ids", []))
-        return {"success": True}
 
 # --- AI 生成提示词方案 ---
 class AIGenPlanRequest(BaseModel):
@@ -8001,8 +8047,8 @@ async def get_comfyui_health() -> bool:
 
 
 def _find_latest_comfyui_log() -> Optional[str]:
-    """查找 logs/ 下最新的 comfyui-*.log"""
-    log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+    """查找用户日志目录下最新的 comfyui-*.log。"""
+    log_dir = os.path.join(LOG_DIR, "comfyui")
     if not os.path.isdir(log_dir):
         return None
     logs = sorted(glob.glob(os.path.join(log_dir, "comfyui-*.log")), key=os.path.getmtime, reverse=True)
@@ -9529,10 +9575,15 @@ app.include_router(rodin3d)
 app.include_router(game_audio)
 app.include_router(model_availability.router)
 app.include_router(game_node_assets)
-app.include_router(mcp_tools)
+from routers.mcp_tools import router as mcp_router
+app.include_router(mcp_router)
 app.include_router(generation_dashboard)
 app.include_router(dcc_bridge)
 app.include_router(ability_packs)
+from routers import persona_system
+app.include_router(persona_system.router)
+from routers import persona_visual
+app.include_router(persona_visual.router)
 app.include_router(materials)
 app.include_router(game_projects)
 
@@ -9547,8 +9598,10 @@ install_generation_data(app)
 
 
 # Standalone Tripo Studio (local-only, lazily started).
-from routers import tripo_studio
+from routers import tripo_studio, user_data, data_lifecycle
 app.include_router(tripo_studio)
+app.include_router(user_data)
+app.include_router(data_lifecycle)
 
 if __name__ == "__main__":
     import uvicorn

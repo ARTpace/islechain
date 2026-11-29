@@ -1,0 +1,18 @@
+/* Compact image editing layout; existing model and upload handlers are preserved. */
+.image-edit-page .container-box{width:100%;max-width:1480px;padding:0 20px;margin:0 auto;min-height:0}
+.image-edit-page header{display:flex;align-items:center;margin:0 0 14px;gap:12px}
+.image-edit-page header>div{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.image-edit-page #modelSwitch{display:flex;flex-wrap:wrap;gap:6px;min-width:0!important;background:none;border:0;padding:0}
+.image-edit-page .engine-btn{height:34px;padding:0 10px;font-size:12px;white-space:nowrap;border:1px solid var(--ui-line);background:var(--ui-soft);color:var(--ui-muted);border-radius:var(--ui-r-xs)}
+.image-edit-page .engine-btn.active,.image-edit-page .tool-toggle.active{background:var(--ui-accent-soft);color:var(--ui-accent);border-color:var(--ui-accent)}
+.image-edit-page .tool-toggle:after{display:none}
+.image-edit-page .main-grid{max-width:none;width:100%;margin:0;gap:24px}
+.image-edit-page .main-grid>.nano-input{padding:0!important;border:0;background:none;min-width:0;box-shadow:none}
+.image-edit-page #uploadGrid{display:flex;gap:12px;min-width:0}
+.image-edit-page .upload-item{min-width:0;height:320px!important;min-height:0!important;position:relative;background:var(--ui-soft);border:1px dashed var(--ui-line-strong)}
+.image-edit-page #promptInput{height:130px;min-height:100px;flex:none;resize:vertical;padding:12px;background:var(--ui-soft);color:var(--ui-text);font-size:13px;border:1px solid var(--ui-line)}
+.image-edit-page #genBtn{margin-left:auto;min-width:96px;letter-spacing:0;box-shadow:none}
+.image-edit-page #localParams{flex-wrap:wrap;gap:8px}
+.image-edit-page #toolbarFixed{margin-top:20px;background:var(--ui-panel)!important}
+.image-edit-page .tool-execution-status{min-height:68px}
+@media(max-width:1000px){.image-edit-page .main-grid{grid-template-columns:minmax(0,1fr)}.image-edit-page .upload-item{height:260px!important}}
