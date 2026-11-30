@@ -36,53 +36,54 @@ async def poll_angle_cloud(req: _main.CloudPollRequest):
                         headers={**headers, "X-ModelScope-Task-Type": "image_generation"},
                     )
                     data = result.json()
-                    status = data.get("task_status")
-
-                    if status == "SUCCEED":
-                        img_url = data["output_images"][0]
-                        local_path = ""
-                        try:
-                            async with httpx.AsyncClient() as dl_client:
-                                img_res = await dl_client.get(img_url)
-                                if img_res.status_code == 200:
-                                    filename = f"cloud_angle_{int(time.time())}.png"
-                                    file_path = os.path.join(_main.OUTPUT_DIR, filename)
-                                    with open(file_path, "wb") as f:
-                                        f.write(img_res.content)
-                                    local_path = f"/output/{filename}"
-                                else:
-                                    local_path = img_url
-                        except Exception:
-                            local_path = img_url
-
-                        record = {"timestamp": time.time() * 1000, "prompt": f"Resumed {task_id}", "images": [local_path], "type": "angle", "user": _main.get_username_by_token("")}
-                        _main.save_to_history(record)
-                        if req.client_id:
-                            await _main.manager.send_personal_message({"type": "cloud_status", "status": "SUCCEED", "task_id": task_id}, req.client_id)
-                        return {"url": local_path}
-
-                    elif status == "FAILED":
-                        if req.client_id:
-                            await _main.manager.send_personal_message({"type": "cloud_status", "status": "FAILED", "task_id": task_id}, req.client_id)
-                        raise Exception(f"ModelScope task failed: {data}")
-
-                    if i % 5 == 0 and req.client_id:
-                        await _main.manager.send_personal_message({
-                            "type": "cloud_status", "status": f"{status} ({i}/300)",
-                            "task_id": task_id, "progress": i, "total": 300
-                        }, req.client_id)
-
-                except Exception as loop_e:
-                    print(f"Angle polling error: {loop_e}")
+                except (httpx.HTTPError, ValueError):
+                    print("Angle polling request failed")
                     continue
+                status = data.get("task_status") if isinstance(data, dict) else None
+
+                if status == "SUCCEED":
+                    img_url = data["output_images"][0]
+                    local_path = ""
+                    try:
+                        async with httpx.AsyncClient() as dl_client:
+                            img_res = await dl_client.get(img_url)
+                            if img_res.status_code == 200:
+                                filename = f"cloud_angle_{int(time.time())}.png"
+                                file_path = os.path.join(_main.OUTPUT_DIR, filename)
+                                with open(file_path, "wb") as f:
+                                    f.write(img_res.content)
+                                local_path = f"/output/{filename}"
+                            else:
+                                local_path = img_url
+                    except Exception:
+                        local_path = img_url
+
+                    record = {"timestamp": time.time() * 1000, "prompt": f"Resumed {task_id}", "images": [local_path], "type": "angle", "user": _main.get_username_by_token("")}
+                    _main.save_to_history(record)
+                    if req.client_id:
+                        await _main.manager.send_personal_message({"type": "cloud_status", "status": "SUCCEED", "task_id": task_id}, req.client_id)
+                    return {"url": local_path}
+
+                elif status == "FAILED":
+                    if req.client_id:
+                        await _main.manager.send_personal_message({"type": "cloud_status", "status": "FAILED", "task_id": task_id}, req.client_id)
+                    raise HTTPException(status_code=502, detail="Angle 生成任务失败，请检查模型服务状态")
+
+                if i % 5 == 0 and req.client_id:
+                    await _main.manager.send_personal_message({
+                        "type": "cloud_status", "status": f"{status} ({i}/300)",
+                        "task_id": task_id, "progress": i, "total": 300
+                    }, req.client_id)
 
             if req.client_id:
                 await _main.manager.send_personal_message({"type": "cloud_status", "status": "TIMEOUT", "task_id": task_id}, req.client_id)
             return {"status": "timeout", "task_id": task_id, "message": "Task still pending"}
 
-    except Exception as e:
-        print(f"Angle polling error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as error:
+        print(f"Angle polling error: {type(error).__name__}")
+        raise HTTPException(status_code=502, detail="Angle 任务状态读取失败，请检查网络与模型服务状态") from None
 
 @router.post("/api/angle/generate")
 async def generate_angle_cloud(req: _main.CloudGenRequest, token: str = ""):
@@ -109,13 +110,11 @@ async def generate_angle_cloud(req: _main.CloudGenRequest, token: str = ""):
         async with httpx.AsyncClient(timeout=30) as client:
             submit_res = await client.post(f"{base_url}v1/images/generations", headers=headers, json=payload)
             if submit_res.status_code != 200:
-                try:
-                    detail = submit_res.json()
-                except:
-                    detail = submit_res.text
-                raise HTTPException(status_code=submit_res.status_code, detail=detail)
+                raise HTTPException(status_code=submit_res.status_code, detail="Angle 任务提交失败，请检查模型服务状态与凭据")
 
             task_id = submit_res.json().get("task_id")
+            if not task_id:
+                raise HTTPException(status_code=502, detail="Angle 任务提交响应无效，请稍后重试")
             print(f"Angle Task submitted, ID: {task_id}")
 
             for i in range(300):
@@ -126,52 +125,51 @@ async def generate_angle_cloud(req: _main.CloudGenRequest, token: str = ""):
                         headers={**headers, "X-ModelScope-Task-Type": "image_generation"},
                     )
                     data = result.json()
-                    status = data.get("task_status")
-
-                    if status == "SUCCEED":
-                        img_url = data["output_images"][0]
-                        local_path = ""
-                        try:
-                            async with httpx.AsyncClient() as dl_client:
-                                img_res = await dl_client.get(img_url)
-                                if img_res.status_code == 200:
-                                    filename = f"cloud_angle_{int(time.time())}.png"
-                                    if username:
-                                        user_dir, _ = _main.get_user_output_dir(username)
-                                        file_path = os.path.join(user_dir, filename)
-                                        local_path = _main.build_output_url(None, filename, username)
-                                    else:
-                                        file_path = os.path.join(_main.OUTPUT_DIR, filename)
-                                        local_path = f"/output/{filename}"
-                                    with open(file_path, "wb") as f:
-                                        f.write(img_res.content)
-                                else:
-                                    local_path = img_url
-                        except Exception:
-                            local_path = img_url
-
-                        record = {"timestamp": time.time() * 1000, "prompt": req.prompt, "images": [local_path], "type": "angle", "user": username}
-                        _main.save_to_history(record)
-                        if req.client_id:
-                            await _main.manager.send_personal_message({"type": "cloud_status", "status": "SUCCEED", "task_id": task_id}, req.client_id)
-                        if _main.GLOBAL_LOOP:
-                            asyncio.run_coroutine_threadsafe(_main.manager.broadcast_new_image(record), _main.GLOBAL_LOOP)
-                        return {"url": local_path, "task_id": task_id}
-
-                    elif status == "FAILED":
-                        if req.client_id:
-                            await _main.manager.send_personal_message({"type": "cloud_status", "status": "FAILED", "task_id": task_id}, req.client_id)
-                        raise Exception(f"ModelScope task failed: {data}")
-
-                    if i % 5 == 0 and req.client_id:
-                        await _main.manager.send_personal_message({
-                            "type": "cloud_status", "status": f"{status} ({i}/300)",
-                            "task_id": task_id, "progress": i, "total": 300
-                        }, req.client_id)
-
-                except Exception as loop_e:
-                    print(f"Angle polling error: {loop_e}")
+                except (httpx.HTTPError, ValueError):
+                    print("Angle polling request failed")
                     continue
+                status = data.get("task_status") if isinstance(data, dict) else None
+
+                if status == "SUCCEED":
+                    img_url = data["output_images"][0]
+                    local_path = ""
+                    try:
+                        async with httpx.AsyncClient() as dl_client:
+                            img_res = await dl_client.get(img_url)
+                            if img_res.status_code == 200:
+                                filename = f"cloud_angle_{int(time.time())}.png"
+                                if username:
+                                    user_dir, _ = _main.get_user_output_dir(username)
+                                    file_path = os.path.join(user_dir, filename)
+                                    local_path = _main.build_output_url(None, filename, username)
+                                else:
+                                    file_path = os.path.join(_main.OUTPUT_DIR, filename)
+                                    local_path = f"/output/{filename}"
+                                with open(file_path, "wb") as f:
+                                    f.write(img_res.content)
+                            else:
+                                local_path = img_url
+                    except Exception:
+                        local_path = img_url
+
+                    record = {"timestamp": time.time() * 1000, "prompt": req.prompt, "images": [local_path], "type": "angle", "user": username}
+                    _main.save_to_history(record)
+                    if req.client_id:
+                        await _main.manager.send_personal_message({"type": "cloud_status", "status": "SUCCEED", "task_id": task_id}, req.client_id)
+                    if _main.GLOBAL_LOOP:
+                        asyncio.run_coroutine_threadsafe(_main.manager.broadcast_new_image(record), _main.GLOBAL_LOOP)
+                    return {"url": local_path, "task_id": task_id}
+
+                elif status == "FAILED":
+                    if req.client_id:
+                        await _main.manager.send_personal_message({"type": "cloud_status", "status": "FAILED", "task_id": task_id}, req.client_id)
+                    raise HTTPException(status_code=502, detail="Angle 生成任务失败，请检查模型服务状态")
+
+                if i % 5 == 0 and req.client_id:
+                    await _main.manager.send_personal_message({
+                        "type": "cloud_status", "status": f"{status} ({i}/300)",
+                        "task_id": task_id, "progress": i, "total": 300
+                    }, req.client_id)
 
             if req.client_id:
                 await _main.manager.send_personal_message({"type": "cloud_status", "status": "TIMEOUT", "task_id": task_id}, req.client_id)
@@ -179,6 +177,6 @@ async def generate_angle_cloud(req: _main.CloudGenRequest, token: str = ""):
 
     except HTTPException:
         raise
-    except Exception as e:
-        print(f"Angle generation error: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as error:
+        print(f"Angle generation error: {type(error).__name__}")
+        raise HTTPException(status_code=502, detail="Angle 生成服务请求失败，请检查网络、凭据与模型服务状态") from None

@@ -23,7 +23,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
 
-    <script src="/static/i18n.js?v=3ac3bd7bf666f9ad"></script>
+    <script src="/static/i18n.js?v=c535b5800181c871"></script>
     <script src="/static/image-preview.js?v=d82e0d5b3c948a68"></script>
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
     <script type="importmap">
@@ -230,6 +230,8 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <style id="ui-responsive">
         /* === 统一响应式（与 studio-ui.css 断点对齐） === */
         .container-box { width:100%; max-width:100%; box-sizing:border-box; padding-inline:clamp(16px, 4vw, 40px); }
@@ -261,7 +263,7 @@
     </style>
 </head>
 
-<body class="selection:bg-black selection:text-white">
+<body class="selection:bg-black selection:text-white" data-ui-kit="1">
 
     <div class="container-box">
         <header class="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
@@ -937,32 +939,6 @@
         async function runCloudTask() {
             if (!uploadedFile) throw new Error("Please upload an image first");
 
-            // Get token from centralized management (Personal -> Global)
-            let token = localStorage.getItem('modelscope_api_token');
-
-            if (!token) {
-                try {
-                    const res = await fetch('/api/config/token');
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (data.token) token = data.token;
-                    }
-                } catch (e) {
-                    console.warn("Failed to fetch global token", e);
-                }
-            }
-
-            if (!token) {
-                if (window.parent && typeof window.parent.openTokenModal === 'function') {
-                    window.parent.openTokenModal();
-                    // Allow the error to propagate so user sees the message
-                    // const err = new Error("请先点击右上角设置 ModelScope Token");
-                    // err.silent = true;
-                    // throw err;
-                }
-                throw new Error("请先点击右上角设置 ModelScope Token");
-            }
-
             // Convert image to Base64
             const toBase64 = file => new Promise((resolve, reject) => {
                 const reader = new FileReader();
@@ -985,7 +961,6 @@
 
             const payload = {
                 "prompt": promptInput.value,
-                "api_key": token,
                 "type": "angle",
                 "model": "Qwen/Qwen-Image-Edit-2511",
                 "image_urls": [dataUri],
@@ -1026,7 +1001,6 @@
                          // Call poll endpoint
                          const pollPayload = {
                              "task_id": taskId,
-                             "api_key": token,
                              "client_id": clientId
                          };
 
@@ -1083,7 +1057,7 @@
             }
 
             if (!uploadedFile && currentEngine === 'cloud') {
-                 alert("Please upload an image first");
+                 UIKit.toast("Please upload an image first", { type: 'info' });
                  return;
             }
 
@@ -1172,7 +1146,7 @@
                 document.getElementById('emptyState').classList.remove('hidden');
                 btn.disabled = false;
                 if (!err.silent) {
-                    alert(err.message);
+                    UIKit.toast(err.message, { type: 'error' });
                 }
             }
         }

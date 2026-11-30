@@ -75,7 +75,7 @@ async def fetch_models_from_upstream(base_url: str, api_key: str, refresh: bool 
                 "Accept": "application/json"
             })
             if resp.status_code >= 400:
-                raise HTTPException(status_code=resp.status_code, detail=f"上游 /v1/models 失败:{resp.text[:300]}")
+                raise HTTPException(status_code=resp.status_code, detail="上游模型列表请求被拒绝，请检查请求地址与凭据") from None
             raw = resp.json()
             if is_cloudflare(api_root(base_url)):
                 collected = model_items(raw, cloudflare=True)
@@ -86,8 +86,8 @@ async def fetch_models_from_upstream(base_url: str, api_key: str, refresh: bool 
                     next_resp.raise_for_status()
                     collected.extend(model_items(next_resp.json(), cloudflare=True))
                 raw = {"data": collected}
-    except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=f"请求上游模型列表失败:{e}") from e
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="请求上游模型列表失败，请检查网络与请求地址") from None
 
     items = model_items(raw)
 

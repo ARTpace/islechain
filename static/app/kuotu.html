@@ -85,6 +85,10 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+
+
 
     <!-- 公共缩略图 / 历史模块（统一一处改全处同步） -->
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -127,91 +131,14 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
     <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
+<link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
+<link rel="stylesheet" href="/static/css/outpaint-editor.css?v=7d863aaf12bae99d">
+<script src="/static/modules/outpaint-editor.js?v=36be835b75a1d27e"></script>
+<script defer src="/static/modules/tool-ui.js?v=30ad7964fbac3762"></script>
 </head>
 <body class="antialiased">
-    <header class="pt-20 pb-12">
-        <div class="layout-container">
-            <div class="console-card rounded-3xl p-1.5">
-                <div class="bg-gray-50/50 rounded-[22px] p-8">
-                    <div class="flex justify-between items-center mb-6">
-                        <span class="text-sm font-bold text-gray-500 tracking-wider">扩图</span>
-                        <div id="statusDot" class="flex items-center gap-2">
-                            <span id="statusText" class="text-xs font-bold text-gray-500">System Ready</span>
-                            <div id="dotColor" class="w-2 h-2 bg-black rounded-full"></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="p-4 px-6 space-y-6">
-                    <div class="flex flex-col md:flex-row items-start justify-between gap-6">
-                        <div class="flex flex-col w-full md:w-auto">
-                            <span class="text-xs font-bold text-gray-500 uppercase mb-2">扩展画布参数</span>
-                            <div class="pad-grid">
-                                <div class="pad-input">
-                                    <label>左</label>
-                                    <input id="padLeft" type="number" value="0" min="0" max="2048" step="64">
-                                </div>
-                                <div class="pad-input">
-                                    <label>右</label>
-                                    <input id="padRight" type="number" value="0" min="0" max="2048" step="64">
-                                </div>
-                                <div class="pad-input">
-                                    <label>上</label>
-                                    <input id="padTop" type="number" value="0" min="0" max="2048" step="64">
-                                </div>
-                                <div class="pad-input">
-                                    <label>下</label>
-                                    <input id="padBottom" type="number" value="0" min="0" max="2048" step="64">
-                                </div>
-                            </div>
-                        </div>
-                        <div class="flex flex-col gap-4">
-                            <div class="flex flex-col">
-                                <span class="text-xs font-bold text-gray-500 uppercase mb-1">缩放最长边</span>
-                                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
-                                    <input id="scaleEnabledToggle" type="checkbox" style="cursor:pointer">
-                                    <span style="font-size:11px;color:var(--ui-muted)">开启后缩放到指定尺寸</span>
-                                </div>
-                                <div id="scaleSizeRow" style="display:none">
-                                    <input id="sizeInput" type="number" value="1024" min="512" max="4096" step="64" class="w-24 bg-transparent outline-none border-b-2 border-gray-200 focus:border-blue-500 text-sm font-bold">
-                                </div>
-                            </div>
-                            <div class="flex flex-col">
-                                <span class="text-xs font-bold text-gray-500 uppercase mb-1">随机种子</span>
-                                <div class="flex items-center gap-2">
-                                    <input id="seedInput" type="number" value="45157923637773" min="0" max="999999999999999" class="w-28 bg-transparent outline-none border-b-2 border-gray-200 focus:border-blue-500 text-sm font-bold">
-                                    <button type="button" onclick="randomizeSeed()" class="text-sm text-gray-400 hover:text-blue-500">🎲</button>
-                                </div>
-                            </div>
-                        </div>
-                        <button type="button" id="mainGenBtn" onclick="handleRender()" class="w-full md:w-auto md:self-end h-12 btn-glow rounded-xl font-bold text-sm uppercase flex items-center justify-center gap-3 px-8" disabled>
-                            <svg class="btn-icon w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-                            <span id="btnText">扩图</span>
-                        </button>
-                    </div>
-                    <div id="progressInline" class="progress-inline">
-                        <div class="progress-bar-wrap">
-                            <div class="progress-bar-track">
-                                <div id="progressFill" class="progress-bar-fill"></div>
-                            </div>
-                            <span id="progressPercent" class="progress-bar-percent">0%</span>
-                        </div>
-                        <div id="progressStatus" class="progress-bar-status">准备中...</div>
-                    </div>
-                    <div class="flex items-start gap-6">
-                        <div class="flex flex-col">
-                            <span class="text-xs font-bold text-gray-500 uppercase mb-2">上传图像</span>
-                            <div class="upload-zone" id="uploadZone">
-                                <div class="text-4xl mb-2">📷</div>
-                                <div class="text-sm font-bold text-gray-500 uppercase">点击、拖拽或 Ctrl+V 上传</div>
-                                <input type="file" id="fileInput" accept="image/*" style="display: none;">
-                                <img class="preview-image" id="preview" alt="图像预览">
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </header>
+<header class="tool-page"><div class="layout-container"><section class="tool-workspace"><div class="tool-status"><span id="statusText">准备就绪</span><span id="dotColor"></span></div><div class="tool-columns"><div class="tool-input"><div class="tool-upload-wrap"><div id="stage"><div id="uploadZone" class="outpaint-upload"><i data-lucide="image-plus"></i><span>点击、拖拽或 Ctrl+V 上传</span><input type="file" id="fileInput" accept="image/*" hidden></div><div id="bounds"><img id="preview" class="preview-image" alt="原图"><button class="handle n" data-direction="n" aria-label="拖动扩展边界 n" title="拖动扩展范围"></button><button class="handle s" data-direction="s" aria-label="拖动扩展边界 s" title="拖动扩展范围"></button><button class="handle e" data-direction="e" aria-label="拖动扩展边界 e" title="拖动扩展范围"></button><button class="handle w" data-direction="w" aria-label="拖动扩展边界 w" title="拖动扩展范围"></button><button class="handle nw" data-direction="nw" aria-label="拖动扩展边界 nw" title="拖动扩展范围"></button><button class="handle ne" data-direction="ne" aria-label="拖动扩展边界 ne" title="拖动扩展范围"></button><button class="handle sw" data-direction="sw" aria-label="拖动扩展边界 sw" title="拖动扩展范围"></button><button class="handle se" data-direction="se" aria-label="拖动扩展边界 se" title="拖动扩展范围"></button></div></div><div class="overlay-actions"><button class="upload-clear-button" id="reset" title="重置范围" aria-label="重置范围"><i data-lucide="rotate-ccw"></i></button></div></div><div class="dimensions"><output id="dimensions"></output><span title="拖动边线或四角扩展；点击下方数值可精确调整" tabindex="0"><i data-lucide="circle-help"></i></span></div></div><div class="tool-parameters"><div class="offsets"><label>左<input class="ui-input" id="padLeft" aria-label="左侧扩展像素" type="number" min="0" max="2048" step="1" value="256"></label><label>右<input class="ui-input" id="padRight" aria-label="右侧扩展像素" type="number" min="0" max="2048" step="1" value="256"></label><label>上<input class="ui-input" id="padTop" aria-label="上侧扩展像素" type="number" min="0" max="2048" step="1" value="0"></label><label>下<input class="ui-input" id="padBottom" aria-label="下侧扩展像素" type="number" min="0" max="2048" step="1" value="0"></label></div><div class="tool-scale"><button class="ui-btn tool-toggle" id="scale" data-checkbox="scaleEnabledToggle" aria-pressed="false">缩放</button><label class="tool-range tool-scale-value"><input id="sizeInput" aria-label="最长边尺寸" type="range" min="512" max="4096" step="64" value="1024" disabled data-live-value><span>px</span></label><span title="开启后将扩展结果缩放到指定最长边尺寸" aria-label="缩放说明" tabindex="0"><i data-lucide="circle-help"></i></span><input id="scaleEnabledToggle" type="checkbox" hidden><input id="seedInput" type="hidden" value="45157923637773"><button onclick="randomizeSeed()" id="randomSeed" class="ui-btn tool-icon" title="种子：45157923637773；点击随机更换" aria-label="随机更换种子"><i data-lucide="shuffle"></i></button><button class="ui-btn tool-generate" onclick="handleRender()" disabled id="mainGenBtn"><i data-lucide="expand"></i><span id="btnText">扩图</span></button></div>
+<div class="tool-execution-status"><div id="progressInline" class="progress-inline"><div class="progress-bar-wrap"><div class="progress-bar-track"><div id="progressFill" class="progress-bar-fill"></div></div><span id="progressPercent" class="progress-bar-percent">0%</span></div><div id="progressStatus" class="progress-bar-status">准备中...</div></div></div></div></div></section></div></header>
     <main class="pb-24">
         <div class="layout-container">
             <div id="masonry" class="masonry-grid"></div>
@@ -370,6 +297,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         });
 
         let uploadedImageName = null;
+        let isGenerating = false;
 
         const socket = new WebSocket(`${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/stats`);
         socket.onmessage = (e) => {
@@ -387,16 +315,28 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         const sizeInput = document.getElementById('sizeInput');
         const seedInput = document.getElementById('seedInput');
         const scaleEnabledToggle = document.getElementById('scaleEnabledToggle');
-        const scaleSizeRow = document.getElementById('scaleSizeRow');
         scaleEnabledToggle.addEventListener('change', () => {
-            scaleSizeRow.style.display = scaleEnabledToggle.checked ? '' : 'none';
+            sizeInput.disabled = !scaleEnabledToggle.checked;
         });
+        const editor = OutpaintEditor.bind(document);
         const mainGenBtn = document.getElementById('mainGenBtn');
 
-        UploadZone.bind(uploadZone, fileInput, handleFileUpload);
+        UploadZone.bind(uploadZone, fileInput, handleFileUpload, {
+            clearHost: document.querySelector('.tool-upload-wrap'),
+            preview,
+            isBusy: () => isGenerating,
+            onClear: () => {
+                uploadedImageName = null;
+                preview.classList.remove('active'); preview.removeAttribute('src');
+
+                editor.clear(); updateGenButtonState(); setStatus('已清除图片');
+            }
+        });
 
         async function handleFileUpload(file) {
-            if (!file.type.startsWith('image/')) return alert('请上传图片文件');
+            if (!file.type.startsWith('image/')) { UIKit.toast('请上传图片文件', { type: 'info' }); return; };
+            uploadedImageName = null;
+            updateGenButtonState();
             const reader = new FileReader();
             reader.onload = (e) => { preview.src = e.target.result; preview.classList.add('active'); };
             reader.readAsDataURL(file);
@@ -404,17 +344,19 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             formData.append('files', file);
             try {
                 const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                if (!res.ok) throw new Error('上传服务返回 ' + res.status);
                 const data = await res.json();
+                if (!data.files?.length) throw new Error('上传未返回图片，请检查后端连接');
                 if (data.files?.length > 0) {
                     uploadedImageName = data.files[0].comfy_name;
                     updateGenButtonState();
                     setStatus('Image uploaded');
                 }
-            } catch (e) { alert('上传失败'); }
+            } catch (e) { setStatus('上传失败：' + e.message); UIKit.toast('上传失败：' + e.message, { type: 'error' }); }
         }
 
         function updateGenButtonState() { mainGenBtn.disabled = !uploadedImageName; }
-        function randomizeSeed() { seedInput.value = Math.floor(Math.random() * 1000000000000000); }
+        function randomizeSeed() { seedInput.value = Math.floor(Math.random() * 1000000000000000); document.getElementById('randomSeed').title = '种子：' + seedInput.value + '；点击随机更换'; }
         function setStatus(text) { tool.setStatus(text, 'idle'); }
 
         function setLoading(loading) {
@@ -429,7 +371,6 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             }
         }
 
-        let isGenerating = false;
         let currentPromptId = null;
 
         // 进度条绘制统一由共享运行时负责（多页同一套 DOM 契约）
@@ -440,7 +381,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         function hideProgress() { tool.hideProgress(); currentPromptId = null; }
 
         async function handleRender() {
-            if (!uploadedImageName) return alert("请先上传图像");
+            if (!uploadedImageName) { UIKit.toast("请先上传图像", { type: 'info' }); return; };
             isGenerating = true;
             startProgress();
             setLoading(true);
@@ -493,7 +434,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 ok = true;
             } catch (e) {
                 placeholder.remove();
-                alert(e.message || '扩图失败');
+                UIKit.toast(e.message || '扩图失败', { type: 'error' });
             } finally {
                 isGenerating = false;
                 // 失败时不再显示「生成完成」，直接收起进度条

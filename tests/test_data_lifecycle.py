@@ -16,16 +16,8 @@ class DataLifecycleTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.home = self.root / "home"
         self.home.mkdir()
-        self.temp = self.root / "temp"
-        self.cache = self.root / "cache"
-        self.temp_patch = patch.object(data_lifecycle, "temp_dir", return_value=str(self.temp))
-        self.cache_patch = patch.object(data_lifecycle, "user_cache_dir", return_value=str(self.cache))
-        self.temp_patch.start()
-        self.cache_patch.start()
 
     def tearDown(self):
-        self.cache_patch.stop()
-        self.temp_patch.stop()
         self.temporary.cleanup()
 
     def put(self, relative, content="old", age_days=30, root=None):
@@ -37,24 +29,26 @@ class DataLifecycleTests(unittest.TestCase):
         return path
 
     def test_dry_run_confirmation_and_never_delete_boundaries(self):
-        old_temp = self.put("old.tmp", age_days=2, root=self.temp)
-        fresh_temp = self.put("fresh.tmp", age_days=0, root=self.temp)
-        status = self.put("logs/cli/cli_status_cache.json", "{}", age_days=2)
+        startup = self.put("logs/startup_env.log", "old")
+        cli_log = self.put("logs/cli/cli-old.log", "old")
+        comfy_log = self.put("logs/comfyui/comfyui-old.log", "old")
+        old_preview = self.put("media_previews/old.png", "preview")
+        kept_preview = self.put("media_previews/keep.webp", "preview")
+        history = self.put("history.json", json.dumps({"url": "/media_previews/keep.webp?v=1"}))
+        output = self.put("output/old.png", "generated")
+        temp = self.put("temp/old.tmp", "temporary", root=self.root)
+        cache = self.put("cache/old.bin", "cache", root=self.root)
+        status = self.put("logs/cli/cli_status_cache.json", "{}")
         state = self.put("logs/cli/cli_state.json", "{}")
         migration = self.put("logs/migrations/old.json", "{}")
-        startup = self.put("logs/startup_env.log", "old")
-        cli_log = self.put("logs/cli/old.log", "old")
-        comfy_log = self.put("logs/comfyui/old.log", "old")
-        old_preview = self.put("media_previews/old.png", "preview")
-        kept_preview = self.put("media_previews/keep.png", "preview")
-        history = self.put("history.json", json.dumps({"url": "/media_previews/keep.png?v=1"}))
-        output = self.put("output/old.png", "generated")
-        old_cache = self.put("old.bin", "cache", root=self.cache)
+        unknown_log = self.put("logs/cli/unknown.log", "unknown")
+        preview_temp = self.put("media_previews/old.png.tmp", "partial")
 
         plan = data_lifecycle.plan_cleanup(home=self.home)
+        self.assertIn("agent-runs", plan["neverDelete"])
         planned = {item["path"] for item in plan["candidates"]}
         self.assertEqual(planned, {str(path) for path in (
-            old_temp, status, startup, cli_log, comfy_log, old_preview, old_cache,
+            startup, cli_log, comfy_log, old_preview,
         )})
         self.assertFalse((self.home / "logs" / "lifecycle").exists())
         preview = data_lifecycle.plan_cleanup(["previews"], home=self.home)
@@ -62,22 +56,23 @@ class DataLifecycleTests(unittest.TestCase):
 
         dry_run = data_lifecycle.cleanup(home=self.home)
         self.assertFalse(dry_run["executed"])
-        self.assertTrue(old_temp.exists())
+        self.assertTrue(cli_log.exists())
         with self.assertRaises(data_lifecycle.LifecycleError):
             data_lifecycle.cleanup(confirm="yes", plan_id=plan["planId"], home=self.home)
-        self.assertTrue(old_temp.exists())
+        self.assertTrue(cli_log.exists())
 
         result = data_lifecycle.cleanup(confirm="CLEAN", plan_id=plan["planId"], home=self.home)
         self.assertTrue(result["executed"])
         self.assertEqual(result["counts"]["failed"], 0)
-        for path in (old_temp, status, startup, cli_log, comfy_log, old_preview, old_cache):
+        for path in (startup, cli_log, comfy_log, old_preview):
             self.assertFalse(path.exists(), path)
-        for path in (fresh_temp, state, migration, kept_preview, history, output):
+        for path in (kept_preview, history, output, temp, cache, status, state,
+                     migration, unknown_log, preview_temp):
             self.assertTrue(path.exists(), path)
         self.assertTrue((self.home / result["auditFile"]).is_file())
 
     def test_log_capacity_selects_oldest_inactive_files(self):
-        paths = [self.put(f"logs/cli/{index:02}.log", "x", age_days=0) for index in range(25)]
+        paths = [self.put(f"logs/cli/cli-{index:02}.log", "x", age_days=0) for index in range(25)]
         now = time.time()
         for index, path in enumerate(paths):
             timestamp = now - index
@@ -99,15 +94,15 @@ class DataLifecycleTests(unittest.TestCase):
         self.assertTrue(plan["warnings"])
 
     def test_active_paths_are_protected(self):
-        active = self.put("active.tmp", root=self.temp)
-        self.put("inactive.tmp", root=self.temp)
-        plan = data_lifecycle.plan_cleanup(["temp"], protected_paths=[active], home=self.home)
-        self.assertEqual([item["path"] for item in plan["candidates"]], [str(self.temp / "inactive.tmp")])
+        active = self.put("logs/active.log")
+        self.put("logs/inactive.log")
+        plan = data_lifecycle.plan_cleanup(["logs"], protected_paths=[active], home=self.home)
+        self.assertEqual([item["path"] for item in plan["candidates"]], [str(self.home / "logs" / "inactive.log")])
         self.assertTrue(active.exists())
 
     def test_changed_file_is_skipped_after_plan(self):
-        candidate = self.put("changing.tmp", root=self.temp)
-        plan = data_lifecycle.plan_cleanup(["temp"], home=self.home)
+        candidate = self.put("logs/changing.log")
+        plan = data_lifecycle.plan_cleanup(["logs"], home=self.home)
         real_write = data_lifecycle._write_audit
 
         def change_after_start(path, data, replace=False):
@@ -117,46 +112,74 @@ class DataLifecycleTests(unittest.TestCase):
             return written
 
         with patch.object(data_lifecycle, "_write_audit", side_effect=change_after_start):
-            result = data_lifecycle.cleanup(confirm="CLEAN", plan_id=plan["planId"], home=self.home)
+            result = data_lifecycle.cleanup(confirm="CLEAN", plan_id=plan["planId"], categories=["logs"], home=self.home)
         self.assertEqual(result["counts"]["files"], 0)
         self.assertEqual(result["counts"]["skipped"], 1)
         self.assertEqual(candidate.read_text(encoding="utf-8"), "concurrent")
 
     def test_plan_change_requires_new_confirmation(self):
-        self.put("old.tmp", root=self.temp)
-        plan = data_lifecycle.plan_cleanup(["temp"], home=self.home)
-        self.put("new.tmp", root=self.temp)
+        self.put("logs/old.log")
+        plan = data_lifecycle.plan_cleanup(["logs"], home=self.home)
+        self.put("logs/new.log")
         with self.assertRaises(data_lifecycle.LifecycleError):
-            data_lifecycle.cleanup(confirm="CLEAN", plan_id=plan["planId"], home=self.home)
-        self.assertTrue((self.temp / "old.tmp").exists())
-        self.assertTrue((self.temp / "new.tmp").exists())
+            data_lifecycle.cleanup(confirm="CLEAN", plan_id=plan["planId"], categories=["logs"], home=self.home)
+        self.assertTrue((self.home / "logs" / "old.log").exists())
+        self.assertTrue((self.home / "logs" / "new.log").exists())
+
+    def test_activity_started_after_plan_requires_new_confirmation(self):
+        log = self.put("logs/old.log")
+        activity = {"active": False}
+
+        def protected_paths():
+            return [self.home / "logs"] if activity["active"] else []
+
+        plan = data_lifecycle.plan_cleanup(["logs"], protected_paths=protected_paths, home=self.home)
+        activity["active"] = True
+        with self.assertRaisesRegex(data_lifecycle.LifecycleError, "清理计划已变化"):
+            data_lifecycle.cleanup(confirm="CLEAN", plan_id=plan["planId"], categories=["logs"],
+                                   protected_paths=protected_paths, home=self.home)
+        self.assertTrue(log.exists())
 
     def test_unknown_category_is_rejected(self):
-        with self.assertRaises(data_lifecycle.LifecycleError):
-            data_lifecycle.plan_cleanup(["output"], home=self.home)
+        for category in ("output", "temp", "cache", "cli-status-cache"):
+            with self.subTest(category=category), self.assertRaises(data_lifecycle.LifecycleError):
+                data_lifecycle.plan_cleanup([category], home=self.home)
 
-    def test_temp_root_symlink_is_rejected(self):
+    def test_activity_probe_failure_blocks_plan_and_deletion(self):
+        log = self.put("logs/old.log")
+
+        def unavailable():
+            raise RuntimeError("registry unavailable")
+
+        with self.assertRaisesRegex(data_lifecycle.LifecycleError, "无法确认活动任务状态"):
+            data_lifecycle.plan_cleanup(["logs"], protected_paths=unavailable, home=self.home)
+        with self.assertRaisesRegex(data_lifecycle.LifecycleError, "无法确认活动任务状态"):
+            data_lifecycle.cleanup(confirm="CLEAN", plan_id="unused", protected_paths=unavailable, home=self.home)
+        self.assertTrue(log.exists())
+        self.assertFalse((self.home / "logs" / "lifecycle").exists())
+
+    def test_logs_root_symlink_is_rejected(self):
         outside = self.root / "outside"
         outside.mkdir()
         try:
-            self.temp.symlink_to(outside, target_is_directory=True)
+            (self.home / "logs").symlink_to(outside, target_is_directory=True)
         except OSError:
             self.skipTest("当前账户不能创建符号链接")
         with self.assertRaises(data_lifecycle.LifecycleError):
-            data_lifecycle.plan_cleanup(["temp"], home=self.home)
+            data_lifecycle.plan_cleanup(["logs"], home=self.home)
 
     @unittest.skipUnless(os.name == "nt", "Windows junction regression")
-    def test_temp_root_junction_is_rejected(self):
+    def test_logs_root_junction_is_rejected(self):
         outside = self.root / "outside"
         outside.mkdir()
-        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(self.temp), str(outside)], capture_output=True, text=True)
+        result = subprocess.run(["cmd", "/c", "mklink", "/J", str(self.home / "logs"), str(outside)], capture_output=True, text=True)
         if result.returncode:
             self.skipTest("当前账户不能创建目录联接")
         try:
             with self.assertRaises(data_lifecycle.LifecycleError):
-                data_lifecycle.plan_cleanup(["temp"], home=self.home)
+                data_lifecycle.plan_cleanup(["logs"], home=self.home)
         finally:
-            os.rmdir(self.temp)
+            os.rmdir(self.home / "logs")
 
 
 if __name__ == "__main__":

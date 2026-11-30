@@ -151,6 +151,31 @@
   ],
   [
     "GET",
+    "/api/agent/runs",
+    1
+  ],
+  [
+    "GET",
+    "/api/agent/runs/{run_id}",
+    1
+  ],
+  [
+    "GET",
+    "/api/agent/runs/{run_id}/events",
+    1
+  ],
+  [
+    "GET",
+    "/api/agent/runs/{run_id}/recovery",
+    1
+  ],
+  [
+    "GET",
+    "/api/agent/runs/{run_id}/report",
+    1
+  ],
+  [
+    "GET",
     "/api/all-presets",
     1
   ],
@@ -1232,6 +1257,11 @@
   [
     "PATCH",
     "/api/style-presets/items/{preset_id}",
+    1
+  ],
+  [
+    "POST",
+    "/api/agent/runs/{run_id}/cancel",
     1
   ],
   [

@@ -17,6 +17,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
+def isolated_env(tmp):
+    sensitive = ('KEY', 'TOKEN', 'SECRET', 'PASSWORD', 'CREDENTIAL', 'AUTH', '_AK', '_SK')
+    env = {key: value for key, value in os.environ.items()
+           if not any(marker in key.upper() for marker in sensitive)}
+    env.update(ART_CANVAS_HOME=tmp, ISLECHAIN_HOME=tmp)
+    return env
+
+
 SCRIPT = r'''
 import json
 import os
@@ -61,6 +70,36 @@ from core import user_paths
 written = Path(user_paths.ability_path(tmp, 'smart_prompt_config'))
 assert written.is_file(), '配置没有落盘到 ability-library/smart-prompt/config.json'
 assert json.loads(written.read_text(encoding='utf-8'))['provider_id'] == 'probe', '落盘内容不对'
+assert json.loads(written.read_text(encoding='utf-8'))['version'] == 1, '新配置必须带版本号'
+
+# 旧的无版本字典仍可读；更新时保留未知扩展并升级为 v1
+legacy = json.loads(written.read_text(encoding='utf-8'))
+legacy.pop('version')
+legacy['provider_id'] = 'legacy-provider'
+legacy['future_extension'] = {'keep': True}
+written.write_text(json.dumps(legacy), encoding='utf-8')
+res = client.get('/api/smart-prompt/config', headers=headers)
+assert res.status_code == 200 and res.json()['provider_id'] == 'legacy-provider', res.text
+saved = client.post('/api/smart-prompt/config', json={'channel': 'api', 'provider_id': 'probe'}, headers=headers)
+assert saved.status_code == 200, saved.text
+upgraded = json.loads(written.read_text(encoding='utf-8'))
+assert upgraded['version'] == 1 and upgraded['future_extension'] == {'keep': True}, upgraded
+
+# 损坏/未来版本必须显式失败且保留原文件
+valid = written.read_bytes()
+for bad in ('{broken', '{"version": null}', '{"version": true}', '{"version": 2}', '[]'):
+    written.write_text(bad, encoding='utf-8')
+    res = client.get('/api/smart-prompt/config', headers=headers)
+    assert res.status_code == 503, (bad, res.status_code, res.text)
+    assert written.read_text(encoding='utf-8') == bad, '读取失败不能覆盖原文件'
+written.write_bytes(valid)
+
+# 原子替换失败必须返回 503，旧配置保持完整
+from unittest.mock import patch
+with patch('prompt.config.atomic_write_json', side_effect=OSError('locked')):
+    res = client.post('/api/smart-prompt/config', json={'channel': 'api', 'provider_id': 'should-not-save'}, headers=headers)
+assert res.status_code == 503, res.text
+assert written.read_bytes() == valid, '保存失败不能破坏旧配置'
 
 # 设置页引用的 vendor 脚本必须真实存在，且本地化版本不再输出 CDN 生产警告
 import re
@@ -81,7 +120,7 @@ print('SMART_PROMPT_CONFIG_OK')
 class SmartPromptConfigTest(unittest.TestCase):
     def test_config_roundtrip_and_vendor_paths(self):
         with tempfile.TemporaryDirectory(prefix='smart-prompt-config-test-') as tmp:
-            env = dict(os.environ, ART_CANVAS_HOME=tmp)
+            env = isolated_env(tmp)
             result = subprocess.run(
                 [sys.executable, '-c', SCRIPT], cwd=str(ROOT), env=env,
                 capture_output=True, text=True, timeout=120,

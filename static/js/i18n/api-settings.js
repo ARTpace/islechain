@@ -2,7 +2,7 @@
     if(!window.StudioI18n) return;
     window.StudioI18n.register({
         "api.title": { zh: "API 设置", en: "API Settings" },
-        "api.subtitle": { zh: "管理平台地址、模型列表和 Key。Key 写入后端 env，页面不会回显完整内容。", en: "Manage provider URLs, model lists, and keys. Keys are saved to the backend env and are never fully shown here." },
+        "api.subtitle": { zh: "管理平台地址、模型列表和 Key。Key 写入系统凭据保护，页面不会回显完整内容。", en: "Manage provider URLs, model lists, and keys. Keys are protected by the system credential store and are never fully shown here." },
         "api.addProvider": { zh: "新增平台", en: "Add Provider" },
         "api.getApi": { zh: "获取API", en: "Get API" },
         "api.recommendApi": { zh: "推荐API", en: "Recommended APIs" },

@@ -22,7 +22,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
 
-    <script src="/static/i18n.js?v=3ac3bd7bf666f9ad"></script>
+    <script src="/static/i18n.js?v=c535b5800181c871"></script>
     <script src="/static/image-preview.js?v=d82e0d5b3c948a68"></script>
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
     <script src="/static/modules/image-editor.js?v=d4bf17a8902e88f3"></script>
@@ -67,6 +67,8 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <style>
         html:not(.studio-theme-dark) body:not(.studio-theme-dark) #lightbox.gallery-lightbox {
             background: rgba(255, 255, 255, .99) !important;
@@ -111,7 +113,7 @@
         html.studio-theme-dark .gallery-lightbox { background:var(--ui-bg) !important; }
     </style>
 </head>
-<body>
+<body data-ui-kit="1">
     <div class="container-box min-h-screen flex flex-col">
         <header class="flex justify-between items-end mb-16">
             <div class="space-y-1">
@@ -142,17 +144,17 @@
                         <div id="drop-zone-1" onclick="document.getElementById('file1').click()" class="upload-item group aspect-square rounded-2xl flex flex-col items-center justify-center cursor-pointer">
                             <input type="file" id="file1" accept="image/*" class="hidden" onchange="handleFile(this.files[0],1)">
                             <i data-lucide="plus" class="w-5 h-5 text-gray-300 group-hover:text-black"></i><span class="text-[9px] mt-2 font-bold text-gray-400 uppercase">Main</span>
-                            <img id="prev1" class="preview-img hidden"><button type="button" id="del1" onclick="clearSlot(1,event)" class="hidden absolute top-2 right-2 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10">×</button><button type="button" id="edit1" onclick="handleEdit(1,event)" class="hidden absolute top-2 right-10 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10 text-[10px] font-bold">✎</button>
+                            <img id="prev1" class="preview-img hidden"><button type="button" id="del1" onclick="clearSlot(1,event)" class="hidden absolute top-2 right-2 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10">×</button><button type="button" id="edit1" onclick="handleEdit(1,event)" class="hidden absolute top-2 right-10 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10 text-[10px] font-bold"><svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></button>
                         </div>
                         <div id="drop-zone-2" onclick="document.getElementById('file2').click()" class="upload-item group aspect-square rounded-2xl flex flex-col items-center justify-center cursor-pointer">
                             <input type="file" id="file2" accept="image/*" class="hidden" onchange="handleFile(this.files[0],2)">
                             <i data-lucide="plus" class="w-5 h-5 text-gray-300 group-hover:text-black"></i><span class="text-[9px] mt-2 font-bold text-gray-400 uppercase">Aux A</span>
-                            <img id="prev2" class="preview-img hidden"><button type="button" id="del2" onclick="clearSlot(2,event)" class="hidden absolute top-2 right-2 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10">×</button><button type="button" id="edit2" onclick="handleEdit(2,event)" class="hidden absolute top-2 right-10 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10 text-[10px] font-bold">✎</button>
+                            <img id="prev2" class="preview-img hidden"><button type="button" id="del2" onclick="clearSlot(2,event)" class="hidden absolute top-2 right-2 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10">×</button><button type="button" id="edit2" onclick="handleEdit(2,event)" class="hidden absolute top-2 right-10 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10 text-[10px] font-bold"><svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></button>
                         </div>
                         <div id="drop-zone-3" onclick="document.getElementById('file3').click()" class="upload-item group aspect-square rounded-2xl flex flex-col items-center justify-center cursor-pointer">
                             <input type="file" id="file3" accept="image/*" class="hidden" onchange="handleFile(this.files[0],3)">
                             <i data-lucide="plus" class="w-5 h-5 text-gray-300 group-hover:text-black"></i><span class="text-[9px] mt-2 font-bold text-gray-400 uppercase">Aux B</span>
-                            <img id="prev3" class="preview-img hidden"><button type="button" id="del3" onclick="clearSlot(3,event)" class="hidden absolute top-2 right-2 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10">×</button><button type="button" id="edit3" onclick="handleEdit(3,event)" class="hidden absolute top-2 right-10 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10 text-[10px] font-bold">✎</button>
+                            <img id="prev3" class="preview-img hidden"><button type="button" id="del3" onclick="clearSlot(3,event)" class="hidden absolute top-2 right-2 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10">×</button><button type="button" id="edit3" onclick="handleEdit(3,event)" class="hidden absolute top-2 right-10 w-6 h-6 bg-white/90 rounded-full shadow-sm z-10 text-[10px] font-bold"><svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></button>
                         </div>
                     </div>
                 </section>
@@ -533,7 +535,7 @@
             if (ev) { ev.preventDefault(); ev.stopPropagation(); }
             const ref = refs[index];
             if (!ref || !ref.url) return;
-            if (typeof ImageEditor === 'undefined') { alert('图像编辑器未加载'); return; }
+            if (typeof ImageEditor === 'undefined') { UIKit.toast('图像编辑器未加载', { type: 'error' }); return; }
             ImageEditor.open(ref.url, {
                 onSave: function(result) {
                     if (result.url) {
@@ -548,7 +550,7 @@
 
         async function submitImage(){
             const prompt = document.getElementById('promptInput').value.trim();
-            if(!prompt){ alert(tr('online.promptRequired')); return; }
+            if(!prompt){ UIKit.toast(tr('online.promptRequired'), { type: 'info' }); return; }
             const btn = document.getElementById('genBtn'), loader = document.getElementById('loader'), placeholder = document.getElementById('placeholder'), out = document.getElementById('outputImg'), dl = document.getElementById('downloadBtn');
             btn.disabled = true; placeholder.classList.add('hidden'); out.classList.add('hidden'); dl.classList.add('hidden'); loader.classList.remove('hidden');
             try {
@@ -558,7 +560,7 @@
                 }).then(async r => { if(!r.ok) throw new Error((await r.json()).detail || '生成失败'); return r.json(); });
                 currentResult = result; out.src = result.images[0]; out.classList.remove('hidden'); dl.href = result.images[0]; dl.classList.remove('hidden'); renderImageCard(result, true);
             } catch(err) {
-                alert(err.message || 'Generation failed'); placeholder.classList.remove('hidden');
+                UIKit.toast(err.message || 'Generation failed', { type: 'error' }); placeholder.classList.remove('hidden');
             } finally {
                 loader.classList.add('hidden'); btn.disabled = false;
             }
@@ -617,7 +619,7 @@
             const url = currentLightboxData?.images?.[0];
             if(!url) return;
             const res = await fetch(url);
-            if(!res.ok) return alert('下载失败');
+            if(!res.ok) { UIKit.toast('下载失败', { type: 'error' }); return; }
             const blob = await res.blob();
             const clean = url.split('?')[0];
             const ext = clean.includes('.') ? clean.split('.').pop() : 'png';

@@ -158,6 +158,103 @@ class AuthManager {
     }
 }
 
+// 单字段输入弹层（与全站 askText 配方同语义；模块作用域内 const 声明，不污染 window）
+// 确定/Enter → resolve(input.value)（空串返回空串，不当取消）；取消/Esc/点遮罩 → resolve(null)；
+// 打开时焦点落输入框并全选，关闭后焦点归还触发元素。
+// 皮肤自包含：一次性注入 su-ask-* 样式，不依赖 ui-kit.css；按钮沿用页面既有 .ui-btn-* 样式。
+const SU_ASK_STYLE_ID = 'su-ask-text-style';
+const SU_ASK_CSS = [
+    '.su-ask-dialog { width: min(92vw, 420px); padding: 0; border: 0; background: transparent; color: var(--ui-text, #1a1a19); z-index: 2200; }',
+    '.su-ask-dialog::backdrop { background: rgba(12, 12, 10, .52); }',
+    '.su-ask-card { display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 16px; border-radius: 14px; border: 1px solid var(--ui-line, #dcd4c6); background: var(--ui-panel, #fffdf7); color: var(--ui-text, #1a1a19); box-shadow: var(--ui-shadow-strong, 0 16px 40px rgba(24, 24, 23, .18)); }',
+    '.su-ask-head { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--ui-text, #1a1a19); }',
+    '.su-ask-body { display: flex; flex-direction: column; }',
+    '.su-ask-input { width: 100%; box-sizing: border-box; min-height: 38px; padding: 8px 12px; border: 1px solid var(--ui-line, #dcd4c6); border-radius: 10px; background: var(--ui-soft, #e9e4da); color: var(--ui-text, #1a1a19); font-size: 13px; outline: none; }',
+    '.su-ask-input::placeholder { color: var(--ui-faint, #9e9c93); }',
+    '.su-ask-input:focus { border-color: var(--ui-accent, #795b3c); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent, #795b3c) 18%, transparent); }',
+    '.su-ask-foot { display: flex; justify-content: flex-end; gap: 8px; }',
+    'html.studio-theme-dark .su-ask-card, body.studio-theme-dark .su-ask-card, html.studio-theme-dark body .su-ask-card, body.theme-dark .su-ask-card { background: #1c202a; border-color: #343b4c; color: #e8e6df; }',
+    'html.studio-theme-dark .su-ask-head, body.studio-theme-dark .su-ask-head, body.theme-dark .su-ask-head { color: #e8e6df; }',
+    'html.studio-theme-dark .su-ask-input, body.studio-theme-dark .su-ask-input, body.theme-dark .su-ask-input { background: #252b38; border-color: #343b4c; color: #e8e6df; }',
+    'html.studio-theme-dark .su-ask-input::placeholder, body.studio-theme-dark .su-ask-input::placeholder, body.theme-dark .su-ask-input::placeholder { color: #9aa1b1; }',
+].join('\r\n');
+const ensureSuAskStyle = function () {
+    if (document.getElementById(SU_ASK_STYLE_ID)) return;
+    var st = document.createElement('style');
+    st.id = SU_ASK_STYLE_ID;
+    st.textContent = SU_ASK_CSS;
+    document.head.appendChild(st);
+};
+const askText = function (o) {
+    o = o || {};
+    ensureSuAskStyle();
+    return new Promise(function (resolve) {
+        var opener = document.activeElement;
+        var dlg = document.createElement('dialog');
+        dlg.className = 'su-ask-dialog';
+
+        var card = document.createElement('div');
+        card.className = 'su-ask-card';
+
+        var head = document.createElement('div');
+        head.className = 'su-ask-head';
+        head.textContent = o.title || '请输入';
+
+        var body = document.createElement('div');
+        body.className = 'su-ask-body';
+        var input = document.createElement('input');
+        input.className = 'su-ask-input';
+        input.type = 'text';
+        input.style.width = '100%';
+        input.value = (o.value == null) ? '' : String(o.value);
+        if (o.placeholder) input.placeholder = o.placeholder;
+        if (o.maxlength != null) input.maxLength = o.maxlength;
+        body.appendChild(input);
+
+        var foot = document.createElement('div');
+        foot.className = 'su-ask-foot';
+        var cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'ui-btn ui-btn-ghost';
+        cancel.textContent = o.cancelText || '取消';
+        var ok = document.createElement('button');
+        ok.type = 'button';
+        ok.className = 'ui-btn ui-btn-primary';
+        ok.textContent = o.okText || '确定';
+        foot.appendChild(cancel);
+        foot.appendChild(ok);
+
+        card.appendChild(head);
+        card.appendChild(body);
+        card.appendChild(foot);
+        dlg.appendChild(card);
+        document.body.appendChild(dlg);
+
+        var settled = false;
+        function close(v) {
+            if (settled) return;
+            settled = true;
+            try { dlg.close(); } catch (e) {}
+            if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+            if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
+            resolve(v);
+        }
+
+        cancel.addEventListener('click', function () { close(null); });
+        ok.addEventListener('click', function () { close(input.value); });
+        dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
+            else if (e.key === 'Escape') { e.preventDefault(); close(null); }
+        });
+
+        dlg.showModal();
+        input.focus();
+        try { input.select(); } catch (e) {}
+    });
+};
+
 class SettingsUI {
     constructor() {
         this.panelVisible = false;
@@ -2068,7 +2165,11 @@ class SettingsUI {
                 const payload = { ip };
                 if (button.hasAttribute('data-device-note')) {
                     const item = clients.find(item => item.ip === ip);
-                    const note = window.prompt('设备备注（最多60字）', item?.note || '');
+                    const note = await askText({
+                        title: '设备备注（最多60字）',
+                        value: item?.note || '',
+                        maxlength: 60
+                    });
                     if (note === null) return;
                     payload.note = note;
                 } else payload.blocked = button.dataset.blocked !== 'true';

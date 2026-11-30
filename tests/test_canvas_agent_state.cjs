@@ -11,7 +11,7 @@ const session={draft:'继续调整森林角色',model:'["provider","model"]',ser
     {id:'user1',role:'user',text:'修改选中的描述',references:[{id:'node42',label:'角色提示词'}]},
     {id:'assistant1',role:'assistant',text:'已准备修改。',summary:'把角色描述改为像素风',status:'applied',proposal:{secret:'must-not-persist'},trace:[{name:'canvas_read',status:'completed'}]},
     {id:'assistant2',role:'assistant',text:'',summary:'新方案',status:'proposed'},
-    {id:'assistant3',role:'assistant',text:'',status:'working'},
+    {id:'assistant3',role:'assistant',text:'',status:'working',runId:'run-persisted-1'},
 ]};
 state.save('canvas1',session);
 assert.ok(![...entries.values()][0].includes('must-not-persist'));
@@ -19,7 +19,8 @@ const restored=state.load('canvas1');
 assert.equal(restored.draft,session.draft);
 assert.equal(restored.messages[1].status,'applied');
 assert.equal(restored.messages[2].status,'expired');
-assert.equal(restored.messages[3].status,'interrupted');
+assert.equal(restored.messages[3].status,'disconnected');
+assert.equal(restored.messages[3].runId,'run-persisted-1');
 assert.equal(restored.messages[0].references[0].id,'node42');
 assert.equal(state.load('canvas2').messages.length,0);
 const history=plain(state.history(restored.messages));
@@ -43,7 +44,7 @@ const canvasSource=fs.readFileSync('static/js/canvas.js','utf8');
 const fitSource=canvasSource.slice(canvasSource.indexOf('function fitAllNodesViewport('),canvasSource.indexOf('function enterZoomPreview('));
 const added=[{x:0,y:800,w:310,h:240},{x:440,y:800,w:380,h:390},{x:880,y:800,w:460,h:200}];
 const view={scale:1,x:0,y:0};let saves=0;
-const fitContext={board:{getBoundingClientRect:()=>({width:900,height:650})},nodes:[{x:20000,y:0,w:440,h:500}],
+const fitContext={cancelViewportTween(){},board:{getBoundingClientRect:()=>({width:900,height:650})},nodes:[{x:20000,y:0,w:440,h:500}],
     viewport:view,estimatedNodeRect:node=>node,applyViewport:()=>{},renderLinks:()=>{},renderSelectionHub:()=>{},scheduleViewportSave:()=>saves++};
 vm.createContext(fitContext);vm.runInContext(fitSource,fitContext);fitContext.fitAllNodesViewport(added);
 for(const node of added){

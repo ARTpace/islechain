@@ -102,6 +102,8 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
 <style id="ui-responsive">
 /* 海报 3 栏布局响应式 */
 body { overflow-x: hidden; }
@@ -125,7 +127,7 @@ img, .preview-image, .result-img, .masonry-item img { max-width: 100%; height: a
 </style>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
 </head>
-<body class="antialiased">
+<body class="antialiased" data-ui-kit="1">
     <div class="container-box">
         <header class="flex justify-between items-center mb-4">
             <div class="flex items-center gap-3">
@@ -354,7 +356,7 @@ img, .preview-image, .result-img, .masonry-item img { max-width: 100%; height: a
             const data = await res.json();
             LAYOUTS.length = 0;
             LAYOUTS.push(...data.layouts);
-            document.getElementById('layoutCount').textContent = LAYOUTS.length;
+            const layoutCountEl = document.getElementById('layoutCount'); if (layoutCountEl) layoutCountEl.textContent = LAYOUTS.length;
             renderLayouts();
         } catch(e) { console.error('加载布局失败:', e); }
     }
@@ -365,7 +367,7 @@ img, .preview-image, .result-img, .masonry-item img { max-width: 100%; height: a
             const data = await res.json();
             STYLES.length = 0;
             STYLES.push(...data.styles);
-            document.getElementById('styleCount').textContent = STYLES.length;
+            const styleCountEl = document.getElementById('styleCount'); if (styleCountEl) styleCountEl.textContent = STYLES.length;
             renderStyles();
         } catch(e) { console.error('加载风格失败:', e); }
     }
@@ -513,7 +515,7 @@ img, .preview-image, .result-img, .masonry-item img { max-width: 100%; height: a
     async function aiExpandPrompt() {
         const title = document.getElementById('inputTitle').value.trim();
         const subtitle = document.getElementById('inputSubtitle').value.trim();
-        if (!title && !subtitle) { alert('请至少输入标题或副标题'); return; }
+        if (!title && !subtitle) { UIKit.toast('请至少输入标题或副标题', { type: 'info' }); return; }
 
         const btn = document.getElementById('aiExpandBtn');
         btn.innerHTML = '<span class="loading-box inline-block"></span> 生成中...';
@@ -553,10 +555,10 @@ img, .preview-image, .result-img, .masonry-item img { max-width: 100%; height: a
             if (data.prompt) {
                 document.getElementById('inputPrompt').value = data.prompt;
             } else {
-                alert('生成失败: ' + (data.error || '未返回结果'));
+                UIKit.toast('生成失败: ' + (data.error || '未返回结果'), { type: 'error' });
             }
         } catch(e) {
-            alert('请求失败: ' + e.message);
+            UIKit.toast('请求失败: ' + e.message, { type: 'error' });
         } finally {
             btn.innerHTML = '<i data-lucide="sparkles" class="w-3 h-3"></i> AI 生成';
             lucide.createIcons();
@@ -567,7 +569,7 @@ img, .preview-image, .result-img, .masonry-item img { max-width: 100%; height: a
     async function generate() {
         if (isGenerating) return;
         const prompt = document.getElementById('inputPrompt').value.trim();
-        if (!prompt) { alert('请输入或生成提示词'); return; }
+        if (!prompt) { UIKit.toast('请输入或生成提示词', { type: 'info' }); return; }
 
         isGenerating = true;
         const btn = document.getElementById('genBtn');

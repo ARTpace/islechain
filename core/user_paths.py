@@ -1,7 +1,12 @@
 """个人数据、缓存与临时目录的统一布局。
 
 内置源码和工作流保持只读；生成图、历史、账号、会话、密钥与用户配置
-放到当前系统用户目录，可用环境变量 ART_CANVAS_HOME 改位置。
+放到当前系统用户目录，可用环境变量 ISLECHAIN_HOME 改位置（旧名
+ART_CANVAS_HOME 仍兼容）。
+
+应用目录名由 APP_ID 决定；历史名字写在 LEGACY_IDS 里，启动时自动把旧目录
+改名到新名字（同盘 rename，不复制、不删数据；失败则继续用旧目录）。
+
 可重建缓存进入系统缓存目录，临时文件进入系统临时目录。
 
 2026-11-29：角色是全局共用的，角色域数据不再按账号分目录，
@@ -18,7 +23,54 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-APP_NAME = "art-canvas"
+APP_ID = "islechain"
+
+# 历史应用名：从旧到新排。以后再改名，只往这里加一个字符串，
+# 下面的路径逻辑一行都不用动。
+LEGACY_IDS = ("art-canvas",)
+
+# 改名失败过的旧目录（被进程占用 / 权限不足）：本进程内不再重试，避免刷日志。
+_ADOPT_FAILED: set[str] = set()
+
+
+def _platform_data_base() -> str:
+    """各平台「应用数据根」的父目录。"""
+    if os.name == "nt":
+        return os.environ.get("APPDATA") or os.path.expanduser("~")
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~"), "Library", "Application Support")
+    return os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+
+
+def _data_home(base: str) -> str:
+    """定位数据目录，必要时把旧名字迁到新名字。
+
+    1. 新目录已存在 → 直接用
+    2. 否则从旧到新找第一个存在的旧目录，rename 成新名字（同盘瞬间完成，不复制）
+    3. rename 失败（被占用 / 权限 / 旧目录是链接）→ 继续用旧目录，不崩、不丢数据
+    """
+    current = os.path.join(base, APP_ID)
+    if os.path.exists(current):
+        return current
+    for legacy in LEGACY_IDS:
+        old = os.path.join(base, legacy)
+        if not os.path.isdir(old):
+            continue
+        if os.path.islink(old) or bool(getattr(Path(old), "is_junction", lambda: False)()):
+            return old  # 是链接就不动它，继续用旧路径
+        if old in _ADOPT_FAILED:
+            return old
+        try:
+            os.rename(old, current)
+        except OSError as error:
+            if os.path.exists(current):
+                return current  # 另一个进程刚改完
+            _ADOPT_FAILED.add(old)
+            print(f"[{APP_ID}] 数据目录改名失败，继续使用旧目录 {old}：{error}", flush=True)
+            return old
+        print(f"[{APP_ID}] 数据目录已改名：{old} -> {current}", flush=True)
+        return current
+    return current
 
 # (工程内相对路径, 用户目录内相对路径, 是否目录)
 _MOVES = (
@@ -46,29 +98,30 @@ _MOVES = (
 
 
 def user_data_dir() -> str:
-    override = (os.environ.get("ART_CANVAS_HOME") or "").strip()
+    override = (os.environ.get("ISLECHAIN_HOME") or os.environ.get("ART_CANVAS_HOME") or "").strip()
     if override:
         return os.path.abspath(os.path.expanduser(override))
-    if os.name == "nt":
-        base = os.environ.get("APPDATA") or os.path.expanduser("~")
-        return os.path.join(base, APP_NAME)
-    if sys.platform == "darwin":
-        return os.path.join(os.path.expanduser("~"), "Library", "Application Support", APP_NAME)
-    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    return os.path.join(base, APP_NAME)
+    return _data_home(_platform_data_base())
+
+
+def agent_runs_dir() -> str:
+    return os.path.join(user_data_dir(), "agent-runs")
 
 
 def user_cache_dir() -> str:
-    """显式数据根同时隔离缓存；默认跟随系统缓存目录。"""
-    if (os.environ.get("ART_CANVAS_HOME") or "").strip():
+    """显式数据根同时隔离缓存；默认跟随系统缓存目录。
+
+    缓存是可重建的，不参与旧目录迁移，直接使用当前应用名。
+    """
+    if (os.environ.get("ISLECHAIN_HOME") or os.environ.get("ART_CANVAS_HOME") or "").strip():
         return os.path.join(user_data_dir(), "cache")
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        return os.path.join(base, APP_NAME, "cache")
+        return os.path.join(base, APP_ID, "cache")
     if sys.platform == "darwin":
-        return os.path.join(os.path.expanduser("~"), "Library", "Caches", APP_NAME)
+        return os.path.join(os.path.expanduser("~"), "Library", "Caches", APP_ID)
     base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
-    return os.path.join(base, APP_NAME)
+    return os.path.join(base, APP_ID)
 
 
 def temp_dir(subdir: str | None = None) -> str:
@@ -302,7 +355,7 @@ def migrate_legacy_paths(module: str, pairs, project_dir=None, home=None) -> lis
             except ValueError:
                 label = str(dst)
             copied.append(label)
-            print(f"[art-canvas] 已复制旧数据 {src} -> {dst}", flush=True)
+            print(f"[{APP_ID}] 已复制旧数据 {src} -> {dst}", flush=True)
     manifest = {
         "module": module,
         "migrated_at": datetime.now(timezone.utc).isoformat(),
@@ -494,6 +547,7 @@ ABILITY_LAYOUT = {
     "template_packs": "agent-template-packs",
     "parties": "parties.json",
     "auto_memory": "auto-memory.json",
+    "provider_credentials": "credentials/api-provider-keys.json",
     "smart_prompt_config": "smart-prompt/config.json",
     "smart_prompt_presets": "smart-prompt/presets",
     "knowledge": "knowledge",

@@ -52,8 +52,12 @@
         #loadMoreTrigger { padding: 48px 0; text-align: center; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ui-muted, #c9c9c1); cursor: pointer; }
     </style>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
+<link rel="stylesheet" href="/static/css/image-tools-batch.css?v=c89d28bf1d1df18c">
 </head>
-<body class="antialiased gen-page gen-flat-toolbar">
+<body class="batch-tool threeview-page antialiased gen-page gen-flat-toolbar">
     <header class="pt-10 pb-8">
         <div class="layout-container">
             <div class="gen-card p-1.5">
@@ -87,7 +91,7 @@
                                 <div id="engineMenu" class="gen-menu" role="menu" hidden></div>
                             </div>
                             <!-- 生成：与文生图 #mainGenBtn 同款（.gen-run），紧跟模型选择右侧 -->
-                            <button type="button" id="mainGenBtn" class="gen-run" disabled title="先上传参考图">
+                            <button id="mainGenBtn" class="gen-run" disabled title="先上传参考图">
                                 <i data-lucide="zap" class="gen-run-icon"></i>
                                 <span class="btn-text">生成</span>
                             </button>
@@ -106,7 +110,7 @@
                         <section id="paramsPanel" class="generation-options-panel is-inline" aria-label="三视图参数">
                             <div class="generation-options-section">
                                 <h3>视角预设</h3>
-                                <div class="generation-options-segments" id="presetSeg"></div>
+                                <div class="generation-options-segments" id="presetSeg" role="group" aria-label="视角预设"></div>
                             </div>
 
                             <div class="generation-options-section" data-cap="consistency">
@@ -115,13 +119,14 @@
                                     <span class="gen-slider-value" id="loraVal">0.85</span>
                                 </h3>
                                 <div class="gen-slider">
-                                    <input id="loraRange" type="range" min="0.4" max="1.4" step="0.05" value="0.85">
+                                    <input id="loraRange" type="range" min="0.4" max="1.4" step="0.05" value="0.85"
+                                           aria-label="一致性强度" aria-valuetext="0.85">
                                 </div>
                             </div>
 
                             <div class="generation-options-section" data-cap="steps">
                                 <h3>每张步数</h3>
-                                <div class="generation-options-segments" id="stepsSeg"></div>
+                                <div class="generation-options-segments" id="stepsSeg" role="group" aria-label="每张步数"></div>
                             </div>
 
                             <div class="generation-options-section">
@@ -165,7 +170,7 @@
 
     <!-- 配置（预设 / 引擎注册表）→ 控制条与参数 → 上传与生成 -->
     <script src="/static/app/threeview.config.js?v=5756b389f5e64625"></script>
-    <script src="/static/app/threeview.ui.js?v=c685ae16fefa5cb5"></script>
+    <script src="/static/app/threeview.ui.js?v=7fde4d1c8d1fe099"></script>
     <script src="/static/app/threeview.js?v=c7254c5c6a114f43"></script>
     <script>if (window.lucide) lucide.createIcons();</script>
 </body>

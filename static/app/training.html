@@ -5,6 +5,8 @@
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>模型训练 · IsleChain</title>
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <link rel="stylesheet" href="/static/css/training.css?v=7889d2d4a6ca6f9e">
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
 <script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
@@ -13,7 +15,7 @@
     <script src="/static/modules/training.js?v=512e11bc67f7b2ab" defer></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
 </head>
-<body>
+<body data-ui-kit="1">
 <main class="training-shell">
     <header class="training-header"><div><span class="eyebrow">LORA WORKSPACE</span><h1>模型训练</h1><p>素材、参数与进度在这里管理，训练由独立的 Kohya-LoRA Tool 执行。</p></div><div class="header-actions"><span id="connectionStatus" class="status-chip">未连接</span><button type="button" id="connectBtn">检测连接</button><button type="button" id="launchBtn">启动训练器</button></div></header>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>

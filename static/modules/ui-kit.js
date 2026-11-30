@@ -76,14 +76,36 @@
     el.textContent = String(msg == null ? '' : msg);
     host.appendChild(el);
 
-    var ms = Number(o.timeout) > 0 ? Number(o.timeout) : 2400;
-    setTimeout(function () {
+    var timer = null;
+    function dismiss() {
+      if (el.__kitOut) return;
+      el.__kitOut = true;
+      if (timer) clearTimeout(timer);
       el.classList.add('ui-toast--out');
       setTimeout(function () {
         if (el.parentNode) el.parentNode.removeChild(el);
         if (host && !host.children.length && host.parentNode) host.parentNode.removeChild(host);
       }, 200);
-    }, ms);
+    }
+
+    /* 带动作的提示：撤销 / 重试 / 查看。文案左、按钮右，点完自动收起 */
+    var act = o.action;
+    if (act && act.label) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ui-toast-action';
+      btn.textContent = String(act.label);
+      btn.addEventListener('click', function () {
+        dismiss();
+        if (typeof act.onClick === 'function') act.onClick();
+      });
+      el.appendChild(btn);
+    }
+
+    var dflt = act && act.label ? 4800 : 2400;
+    var ms = Number(o.timeout) > 0 ? Number(o.timeout) : dflt;
+    timer = setTimeout(dismiss, ms);
+    el.close = dismiss;
     return el;
   };
 

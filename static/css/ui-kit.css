@@ -135,6 +135,9 @@
   color: var(--ui-muted);
 }
 .ui-dropzone-icon svg { width: 18px; height: 18px; }
+/* 老上传区（保留自有布局、只借图标）：28px 线性图标，替代 emoji */
+.ui-upload-ico { display: block; margin-bottom: 8px; color: var(--ui-faint); line-height: 0; }
+.ui-upload-ico > svg { width: 28px; height: 28px; display: block; }
 .ui-dropzone-hint {
   font-size: 12px;
   line-height: 1.5;
@@ -244,6 +247,22 @@
 }
 .ui-toast--ok::before { background: var(--ui-success, #3f9f6a); }
 .ui-toast--error::before { background: var(--ui-error, #d0483d); }
+/* 带动作的提示（撤销 / 重试 / 查看）：按钮右贴边，点完自动收起 */
+.ui-toast-action {
+  flex: 0 0 auto;
+  margin: -3px -10px -3px 2px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--ui-r-pill);
+  background: transparent;
+  color: var(--ui-accent);
+  font-size: 12px;
+  font-weight: var(--ui-fw-bold, 700);
+  cursor: pointer;
+  transition: background var(--ui-t-fast) var(--ui-ease);
+}
+.ui-toast-action:hover { background: color-mix(in srgb, var(--ui-accent) 14%, transparent); }
+.ui-toast-action:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
 .ui-toast--out { animation: ui-toast-out .18s ease both; }
 @keyframes ui-toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes ui-toast-out { from { opacity: 1; } to { opacity: 0; transform: translateY(6px); } }
@@ -903,12 +922,12 @@
 .ui-select:focus-visible, .ui-stepper-btn:focus-visible,
 .ui-check:has(input:focus-visible), .ui-radio:has(input:focus-visible),
 .ui-switch:has(input:focus-visible) {
-  outline: 2px solid var(--ui-accent);
-  outline-offset: 2px;
+  outline: var(--ui-ring-w) solid var(--ui-accent);
+  outline-offset: var(--ui-ring-off);
 }
 
 /* 按下：统一「先压后弹」，不同控件压的幅度不同 */
-.ui-btn:active:not(:disabled), .ui-btn.is-pressed { transform: translateY(1px) scale(.99); }
+.ui-btn:active:not(:disabled), .ui-btn.is-pressed { transform: translateY(var(--ui-press-y)) scale(.99); }
 .ui-icon-btn:active:not(:disabled), .ui-icon-btn.is-pressed { transform: scale(.9); }
 .ui-seg button:active, .ui-tab:active,
 .ui-menu-item:active, .ui-menu-item.is-pressed { transform: scale(.985); }
@@ -987,6 +1006,14 @@
   --ui-ctl-h: 42px;      /* 主控件：按钮 / 输入 / 下拉 / 图标按钮，同一行必须齐 */
   --ui-ctl-h-sm: 34px;   /* 小号：工具面板、行内操作 */
   --ui-ctl-hit: 32px;    /* 最小点击区（手指） */
+
+  /* 聚焦环（键盘可见）：线宽与外扩距离全站统一 */
+  --ui-ring-w: 2px;
+  --ui-ring-off: 2px;
+  /* 反馈动效幅度：悬停上浮 / 按下下沉 / 按下回弹缩放 */
+  --ui-lift: -1px;
+  --ui-press-y: 1px;
+  --ui-press-scale: .98;
 }
 
 /* 尺寸对齐 */
@@ -1511,11 +1538,11 @@ html body .ui-card .ui-card[class]:hover { box-shadow: none !important; }
 /* 24.1 按钮的悬停与按下（桌面指针才做，触摸端已有 scale(.985)） ------ */
 @media (hover: hover) and (pointer: fine) {
   html body .ui-btn:not(:disabled):not([aria-disabled="true"]):hover {
-    transform: translateY(-1px);
+    transform: translateY(var(--ui-lift));
     box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .55);
   }
   html body .ui-btn:not(:disabled):not([aria-disabled="true"]):active {
-    transform: translateY(0) scale(.98);
+    transform: translateY(0) scale(var(--ui-press-scale));
     box-shadow: none;
     transition-duration: 80ms;
   }

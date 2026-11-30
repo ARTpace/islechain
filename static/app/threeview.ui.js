@@ -66,15 +66,25 @@
         $('engineBtn').setAttribute('aria-expanded', 'false');
     }
 
-    /* ---------- 预设 / 步数 段控 ---------- */
+    /* ---------- 预设 / 步数 段控 ----------
+     * 只在「选项集合变了」（切引擎导致预设表变化）时重建 DOM；
+     * 选中态就地改 aria-pressed，避免每次点击都把按钮换掉、把焦点丢到 body。 */
     function renderPresetSeg() {
         const map = presetMap();
         const seg = $('presetSeg');
-        seg.innerHTML = Object.entries(map).map(([key, p]) =>
-            `<button type="button" data-preset="${key}" aria-pressed="${key === state.preset}">${p.badge}</button>`
-        ).join('');
+        const keys = Object.keys(map);
+        const sig = keys.map(k => k + ':' + (map[k] && map[k].badge)).join('|');
+        if (seg.dataset.sig !== sig) {
+            seg.innerHTML = keys.map(key =>
+                `<button type="button" data-preset="${key}" aria-pressed="false">${map[key].badge}</button>`
+            ).join('');
+            seg.dataset.sig = sig;
+            seg.querySelectorAll('[data-preset]').forEach(btn => {
+                btn.onclick = () => { state.preset = btn.dataset.preset; syncAll(); };
+            });
+        }
         seg.querySelectorAll('[data-preset]').forEach(btn => {
-            btn.onclick = () => { state.preset = btn.dataset.preset; syncAll(); };
+            btn.setAttribute('aria-pressed', String(btn.dataset.preset === state.preset));
         });
     }
 
@@ -83,11 +93,18 @@
         const list = Array.from(new Set([2, 4, 6, 8, 12, Number(d.steps) || 4]))
             .filter(n => n >= 2).sort((a, b) => a - b);
         const seg = $('stepsSeg');
-        seg.innerHTML = list.map(n =>
-            `<button type="button" data-steps="${n}" aria-pressed="${n === state.steps}">${n}</button>`
-        ).join('');
+        const sig = list.join('|');
+        if (seg.dataset.sig !== sig) {
+            seg.innerHTML = list.map(n =>
+                `<button type="button" data-steps="${n}" aria-pressed="false">${n}</button>`
+            ).join('');
+            seg.dataset.sig = sig;
+            seg.querySelectorAll('[data-steps]').forEach(btn => {
+                btn.onclick = () => { state.steps = Number(btn.dataset.steps); syncAll(); };
+            });
+        }
         seg.querySelectorAll('[data-steps]').forEach(btn => {
-            btn.onclick = () => { state.steps = Number(btn.dataset.steps); syncAll(); };
+            btn.setAttribute('aria-pressed', String(Number(btn.dataset.steps) === state.steps));
         });
     }
 
@@ -104,7 +121,9 @@
             el.style.display = (e.supports && e.supports[el.dataset.cap] === false) ? 'none' : '';
         });
 
-        $('loraVal').textContent = Number(parseFloat($('loraRange').value) || d.consistency).toFixed(2);
+        const lora = Number(parseFloat($('loraRange').value) || d.consistency).toFixed(2);
+        $('loraVal').textContent = lora;
+        $('loraRange').setAttribute('aria-valuetext', lora);
         renderPresetSeg();
         renderStepsSeg();
         syncSummary();
@@ -179,7 +198,9 @@
         window.addEventListener('resize', closeMenu);
 
         $('loraRange').addEventListener('input', () => {
-            $('loraVal').textContent = Number($('loraRange').value).toFixed(2);
+            const v = Number($('loraRange').value).toFixed(2);
+            $('loraVal').textContent = v;
+            $('loraRange').setAttribute('aria-valuetext', v);
         });
         ['widthInput', 'heightInput'].forEach(id =>
             $(id).addEventListener('input', syncSummary));

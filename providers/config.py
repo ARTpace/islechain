@@ -1,17 +1,19 @@
 """Provider config rules; no dependency on FastAPI's entry module."""
 import json
-import logging
 import os
-from contextlib import suppress
+import re
 from pathlib import Path
 
 from core.json_store import atomic_write_json
-from core.user_paths import migrate_legacy_paths, user_data_dir
+from core.user_paths import user_data_dir
 from providers.catalog import MODELSCOPE_DEFAULT_LORAS
 
-_log = logging.getLogger(__name__)
-
 IMAGE_REQUEST_MODES = {"openai", "openai-json", "openai-video-proxy", "openai-responses", "openai-async-image"}
+PROVIDER_CONFIG_VERSION = 1
+
+
+class ProviderConfigError(ValueError):
+    pass
 
 
 def provider_protocol(provider):
@@ -26,6 +28,19 @@ def normalize_image_request_mode(mode):
 def provider_key_env(provider_id):
     """生成提供商 API Key 的环境变量名"""
     return f"{provider_id.upper()}_API_KEY"
+
+
+def validate_provider_ids(providers):
+    names = {}
+    for provider in providers:
+        provider_id = str(provider.get("id") or "")
+        if not re.fullmatch(r"[\w-]+", provider_id):
+            raise ProviderConfigError("API 平台 ID 无效")
+        name = provider_key_env(provider_id)
+        folded = name.casefold()
+        if folded in names:
+            raise ProviderConfigError("API 平台 ID 或凭据名称冲突")
+        names[folded] = provider_id
 
 def clean_model_labels(raw, models):
     if not isinstance(raw, dict):
@@ -56,6 +71,12 @@ def normalize_provider(data):
         "video_models": video_models,
         "model_labels": clean_model_labels(data.get("model_labels"), list(image_models) + list(chat_models) + list(video_models)),
         "ms_loras": data.get("ms_loras") or [],
+        "rh_apps": data.get("rh_apps") or [],
+        "rh_workflows": data.get("rh_workflows") or [],
+        "image_generation_endpoint": data.get("image_generation_endpoint") or "",
+        "image_edit_endpoint": data.get("image_edit_endpoint") or "",
+        "volc_project_name": str(data.get("volc_project_name") or "").strip(),
+        "volc_region": str(data.get("volc_region") or "").strip(),
         "primary": bool(data.get("primary", False)),
         "enabled": bool(data.get("enabled", True)),
     }
@@ -63,11 +84,8 @@ def normalize_provider(data):
 def public_provider(provider, *, read_key, visitor=False):
     """返回公开的提供商信息(隐藏 API Key)"""
     env_key = provider_key_env(provider["id"])
-    has_key = bool(os.getenv(env_key, "") or read_key(env_key))
-    key_preview = ''
-    if has_key and not visitor:
-        raw = os.getenv(env_key, "") or read_key(env_key)
-        key_preview = raw[:4] + '••••' + raw[-4:] if len(raw) > 8 else '••••••••'
+    has_key = bool(read_key(env_key))
+    provider_id = provider["id"]
     return {
         "id": provider["id"],
         "name": provider["name"],
@@ -80,10 +98,15 @@ def public_provider(provider, *, read_key, visitor=False):
         "video_models": provider.get("video_models") or [],
         "model_labels": provider.get("model_labels") or {},
         "ms_loras": provider.get("ms_loras") or [],
+        "volc_project_name": provider.get("volc_project_name") or "",
+        "volc_region": provider.get("volc_region") or "",
+        "has_rh_free_key": has_key if provider_id == "runninghub" else False,
+        "has_rh_wallet_key": bool(read_key("RUNNINGHUB_WALLET_API_KEY")) if provider_id == "runninghub" else False,
+        "has_volc_ak": bool(read_key("VOLCENGINE_AK")) if provider_id == "volcengine" else False,
+        "has_volc_sk": bool(read_key("VOLCENGINE_SK")) if provider_id == "volcengine" else False,
         "primary": provider["primary"],
         "enabled": provider["enabled"],
         "has_key": has_key,
-        "key_preview": key_preview,
         "key_env": env_key,
     }
 
@@ -99,40 +122,70 @@ class ProviderStore:
             return
         try:
             data = json.loads(legacy.read_text(encoding='utf-8'))
-            if isinstance(data, list) and data:
-                migrate_legacy_paths(
-                    'api-providers', [(legacy, Path(self.path))],
-                    home=Path(self.path).parent,
-                )
-        except Exception as error:
-            _log.warning("API provider migration failed: %s", error)
+            if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+                raise ProviderConfigError('旧 API 平台配置结构损坏，请保留原文件后检查')
+            if data:
+                try:
+                    normalized = [normalize_provider(item) for item in data]
+                    validate_provider_ids(normalized)
+                except ProviderConfigError:
+                    raise
+                except (AttributeError, TypeError, ValueError):
+                    raise ProviderConfigError('旧 API 平台配置结构损坏，请保留原文件后检查') from None
+                atomic_write_json(self.path, self._envelope(normalized), ensure_ascii=False, indent=2)
+        except ProviderConfigError:
+            raise
+        except Exception:
+            raise ProviderConfigError('旧 API 平台配置迁移失败，请检查文件权限') from None
 
-    def load(self):
-        self.migrate()
+    def _load_existing(self):
         if not os.path.exists(self.path):
-            if not (self.app_dir / 'api_providers.json').exists():
-                with suppress(Exception):
-                    atomic_write_json(self.path, [], ensure_ascii=False, indent=2)
             return []
         try:
             with open(self.path, encoding='utf-8') as handle:
-                data = json.load(handle)
-            if not isinstance(data, list):
-                data = []
-        except Exception:
-            data = []
-        data, changed = ensure_builtin_providers(data)
-        if changed:
-            with suppress(Exception):
-                atomic_write_json(self.path, data, ensure_ascii=False, indent=2)
-        return data
+                stored = json.load(handle)
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            raise ProviderConfigError('API 平台配置损坏，请保留原文件后恢复') from None
+        if isinstance(stored, list):
+            data = stored
+        elif (isinstance(stored, dict) and type(stored.get('version')) is int
+              and stored['version'] == PROVIDER_CONFIG_VERSION and isinstance(stored.get('providers'), list)):
+            data = stored['providers']
+        else:
+            raise ProviderConfigError('API 平台配置版本或结构不受支持，请保留原文件后升级')
+        if any(not isinstance(provider, dict) for provider in data):
+            raise ProviderConfigError('API 平台配置结构损坏，请保留原文件后恢复')
+        try:
+            normalized = [normalize_provider(provider) for provider in data]
+            validate_provider_ids(normalized)
+        except ProviderConfigError:
+            raise
+        except (AttributeError, TypeError, ValueError):
+            raise ProviderConfigError('API 平台配置结构损坏，请保留原文件后恢复') from None
+        normalized, changed = ensure_builtin_providers(normalized)
+        if changed or normalized != data:
+            atomic_write_json(self.path, self._envelope(normalized), ensure_ascii=False, indent=2)
+        return normalized
+
+    def load(self):
+        self.migrate()
+        return self._load_existing()
+
+    @staticmethod
+    def _envelope(providers):
+        return {'version': PROVIDER_CONFIG_VERSION, 'providers': providers}
 
     def save(self, providers):
-        # Preserve the existing API contract; failure reporting is a separate behavior change.
+        if not isinstance(providers, list) or any(not isinstance(provider, dict) for provider in providers):
+            raise ProviderConfigError('API 平台配置格式无效')
         try:
-            atomic_write_json(self.path, providers, ensure_ascii=False, indent=2)
-        except Exception as error:
-            _log.warning("Failed to save API providers: %s", error)
+            normalized = [normalize_provider(provider) for provider in providers]
+            validate_provider_ids(normalized)
+        except ProviderConfigError:
+            raise
+        except (AttributeError, TypeError, ValueError):
+            raise ProviderConfigError('API 平台配置格式无效') from None
+        atomic_write_json(self.path, self._envelope(normalized), ensure_ascii=False, indent=2)
 
 
 def ensure_builtin_providers(providers):

@@ -81,7 +81,7 @@ assert.ok(!/输入希望角色记住的内容|写点它该一直记着的事/.te
 assert.match(PAGE_SOURCE, /organize\.textContent = '合并'/, '合并按钮短文案');
 assert.match(PAGE_SOURCE, /summarize\.textContent = '总结'/, '总结按钮短文案');
 assert.match(PAGE_SOURCE, /autoText\.textContent = '自动记'/, '自动记短文案');
-assert.match(PAGE_SOURCE, /autoBox\.className = 'skill-toggle'/, '自动记复用技能区开关样式');
+assert.match(PAGE_SOURCE, /autoBox\.className = 'ui-switch'/, '自动记复用技能区开关样式');
 assert.match(PAGE_SOURCE, /autoBox\.setAttribute\('role', 'switch'\)/, '开关语义完整');
 assert.ok(!/autoBox\.type = 'checkbox'/.test(PAGE_SOURCE), '旧 checkbox 已移除');
 assert.match(PAGE_SOURCE, /\.mini-form > \.btn \{ justify-self:end/, '保存按钮不再撑满整行');

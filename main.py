@@ -68,11 +68,11 @@ try:
     _user_home = user_data_dir()
     try:
         _moved = migrate_project_user_data(_project_dir, _user_home)
-        print(f"[art-canvas] 个人数据目录: {_user_home}")
+        print(f"[islechain] 个人数据目录: {_user_home}")
         if _moved:
-            print(f"[art-canvas] 已从工程目录迁出 {len(_moved)} 项个人数据")
+            print(f"[islechain] 已从工程目录迁出 {len(_moved)} 项个人数据")
     except Exception as _migrate_exc:
-        print(f"[art-canvas] 个人数据迁移失败: {_migrate_exc}")
+        print(f"[islechain] 个人数据迁移失败: {_migrate_exc}")
     _log_dir = os.path.join(_user_home, "logs")
     os.makedirs(_log_dir, exist_ok=True)
     with open(os.path.join(_log_dir, "startup_env.log"), "w", encoding="utf-8") as _f:
@@ -82,6 +82,12 @@ except Exception:
 # ──────────────────────────────────────────────────────
 
 from PIL import Image, ImageOps
+from core.provider_credentials import (
+    is_sensitive_key as _is_sensitive_key,
+    provider_credentials_path as _provider_credentials_path,
+    resolve as _resolve_credential,
+    save_many as _save_credentials,
+)
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, UploadFile, File, Request, Form
 from fastapi.responses import FileResponse, Response, StreamingResponse, RedirectResponse
 from pydantic import BaseModel, Field, StringConstraints
@@ -184,6 +190,10 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(migrate_double_extension_uploads)
     except Exception as exc:
         print(f"修复双重扩展名素材失败: {exc}")
+    try:
+        await asyncio.to_thread(AGENT_RUN_STORE.recover_interrupted)
+    except Exception as exc:
+        print(f"Agent 运行恢复检查失败: {exc}")
     print("Application startup complete.")
     try:
         from core import lan_sharing
@@ -199,6 +209,7 @@ async def lifespan(app: FastAPI):
         scheduler.cancel()
         with suppress(asyncio.CancelledError):
             await scheduler
+        await AGENT_RUN_MANAGER.shutdown()
     from routers.tripo_studio import stop as stop_tripo_studio
     await stop_tripo_studio()
     print("Application shutting down.")
@@ -391,21 +402,37 @@ def provider_protocol(provider):
 def is_jimeng_provider(provider):
     return provider_protocol(provider) == "jimeng" or str((provider or {}).get("id") or "").strip().lower() == "jimeng"
 
+def provider_credentials_path():
+    return _provider_credentials_path(USER_DATA_DIR)
+
+
 def read_api_env_value(key: str) -> str:
-    key = str(key or "").strip()
-    if not key or not os.path.exists(API_ENV_FILE):
-        return ""
-    try:
-        with open(API_ENV_FILE, "r", encoding="utf-8-sig") as f:
-            for raw_line in f.read().splitlines():
-                line = raw_line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                env_key, value = line.split("=", 1)
-                if env_key.strip() == key:
-                    return value.strip().strip('"').strip("'")
-    except Exception:
-        return ""
+    return _resolve_credential(
+        key,
+        vault_path=provider_credentials_path(),
+        env_file=API_ENV_FILE,
+    )
+
+
+def save_api_credential(key: str, value: str):
+    save_api_credentials({key: value})
+
+
+def save_api_credentials(updates):
+    normalized = {}
+    for key, value in updates.items():
+        key = str(key or "").strip()
+        normalized[key] = str(value or "").strip()
+    _save_credentials(
+        normalized,
+        vault_path=provider_credentials_path(),
+        env_file=API_ENV_FILE,
+    )
+    for key, value in normalized.items():
+        if value:
+            os.environ[key] = value
+        else:
+            os.environ.pop(key, None)
 
 def parse_size_pair(size):
     match = re.fullmatch(r"\s*(\d+)\s*[xX*]\s*(\d+)\s*", str(size or ""))
@@ -445,7 +472,7 @@ async def save_remote_video_to_output(url, prefix="video_", owner="", feature="v
 # --- 即梦 CLI 辅助函数 ---
 
 def jimeng_env_value(key):
-    return os.getenv(key, "") or read_api_env_value(key)
+    return read_api_env_value(key)
 
 def jimeng_use_wsl():
     value = str(jimeng_env_value("JIMENG_USE_WSL") or "").strip().lower()
@@ -1183,11 +1210,16 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 # 个人数据在系统用户目录；DATA_DIR 只放随工程发布的词库和风格包
 from core.user_paths import (
     user_data_dir as _user_data_dir,
+    agent_runs_dir as _agent_runs_dir,
     ability_path as _ability_path,
     migrate_legacy_persona_data as _migrate_legacy_persona_data,
 )
 from core import media_paths
+from core.agent_store import AgentStore
+from core.agent_runs import RunManager
 USER_DATA_DIR = _user_data_dir()
+AGENT_RUN_STORE = AgentStore(_agent_runs_dir())
+AGENT_RUN_MANAGER = RunManager(AGENT_RUN_STORE)
 # 工作流：内置基线随包只读，运行时同步到用户目录；用户自建与 config 改动都留用户目录
 BUILTIN_WORKFLOW_DIR = os.path.join(BASE_DIR, "workflows")
 WORKFLOW_DIR = os.path.join(USER_DATA_DIR, "workflows")
@@ -1457,7 +1489,7 @@ def users_file_path() -> str:
 def hash_password(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
-from core.json_store import atomic_write_json
+from core.json_store import atomic_write_json, atomic_write_text
 
 
 _USERS_CACHE = {"path": None, "data": None}
@@ -1526,46 +1558,98 @@ def request_auth_token(request: Request = None, token: str = "") -> str:
 
 
 def data_lifecycle_protected_paths():
-    import importlib
-    from core.user_paths import temp_dir, user_cache_dir
+    import sys
 
-    protected = [temp_dir(), user_cache_dir(), LOG_DIR, MEDIA_PREVIEW_DIR]
-    active_states = {"queued", "submitting", "running", "installing", "restarting", "pausing", "cancelling", "processing", "pending", "connecting"}
+    protected = [str(LOG_DIR), str(MEDIA_PREVIEW_DIR)]
+    terminal_states = {
+        "succeeded", "success", "done", "completed", "complete", "failed", "error",
+        "cancelled", "canceled", "timeout", "timed_out", "interrupted", "skipped",
+        "stale", "unchanged", "ready", "applied", "produced", "paused", "disabled",
+        "not_running", "idle", "stopped",
+    }
 
     def has_active_record(records):
         for record in (records or {}).values():
             if not isinstance(record, dict):
-                continue
+                raise RuntimeError("活动任务记录格式无效")
             state = str(record.get("status") or record.get("state") or "").lower()
-            if state in active_states or record.get("complete") is False:
+            if record.get("complete") is False or (state and state not in terminal_states):
+                return True
+            if not state and record.get("complete") is not True:
                 return True
         return False
 
-    if _ACTIVE_COMFY_TASKS or has_active_record(CANVAS_TASKS) or has_active_record(AI_IMAGE_TASKS):
+    def module_attribute(module_name, attributes):
+        module = sys.modules.get(module_name)
+        if module is None:
+            return None
+        value = module
+        for attribute in attributes:
+            value = getattr(value, attribute)
+        return value
+
+    def process_active(process):
+        if process is None:
+            return False
+        poll = getattr(process, "poll", None)
+        if not callable(poll):
+            raise RuntimeError("活动进程状态无效")
+        return poll() is None
+
+    def tasks_active(tasks):
+        for task in (tasks or {}).values():
+            done = getattr(task, "done", None)
+            if not callable(done):
+                raise RuntimeError("后台任务状态无效")
+            if not done():
+                return True
+        return False
+
+    if (_ACTIVE_COMFY_TASKS or has_active_record(CANVAS_TASKS)
+            or has_active_record(AI_IMAGE_TASKS)):
         return protected
 
-    try:
-        if importlib.import_module("core.game_development_tasks").tasks.workers:
-            return protected
-    except Exception:
-        pass
+    cli_tasks = module_attribute("routers.cli_manager", ("_TASKS",))
+    if cli_tasks:
+        for task in cli_tasks.values():
+            if not isinstance(task, dict):
+                raise RuntimeError("CLI 活动任务记录格式无效")
+            if task.get("finalized") is not True:
+                return protected
+            state = str(task.get("status") or "").lower()
+            if (state and state not in terminal_states) or process_active(task.get("proc")):
+                return protected
+
+    codex_login = module_attribute("routers.cli_manager", ("_CODEX_LOGIN",))
+    if process_active(codex_login):
+        return protected
+
+    comfy_process = module_attribute("routers.comfyui", ("_comfyui_process",))
+    comfy_launch = module_attribute("routers.comfyui", ("_comfyui_launch",))
+    if comfy_launch is not None:
+        if not isinstance(comfy_launch, dict) or comfy_launch.get("process") is not comfy_process:
+            raise RuntimeError("受管 ComfyUI 进程状态不一致")
+    if process_active(comfy_process):
+        return protected
 
     registries = (
-        ("routers.cli_manager", "_TASKS", True),
-        ("core.comfy_installs", "_TASKS", False),
-        ("core.comfy_workflow_builds", "_TASKS", False),
-        ("core.game_model3d", "_ACTIVE", False),
-        ("routers.materials", "_active", False),
-        ("routers.materials", "_designer_active", False),
-        ("routers.materials", "_tasks", False),
-        ("core.blender_modeller", "_RUNNING", False),
+        ("core.game_development_tasks", ("tasks", "workers"), False),
+        ("core.game_native_runtime", ("native_runtime", "workers"), False),
+        ("core.game_browser_sessions", ("sessions", "sessions"), False),
+        ("core.node_worker", ("_RUNS",), False),
+        ("core.game_model3d", ("_ACTIVE",), False),
+        ("routers.materials", ("_active",), False),
+        ("routers.materials", ("_designer_active",), False),
+        ("routers.materials", ("_tasks",), False),
+        ("routers.rodin3d", ("_PROCEDURAL_JOBS",), False),
+        ("core.blender_modeller", ("_RUNNING",), False),
+        ("core.mcp_tools", ("_POOL",), False),
+        ("core.comfy_installs", ("_TASKS",), True),
+        ("core.comfy_workflow_builds", ("_TASKS",), True),
     )
-    for module_name, attribute, status_only in registries:
-        try:
-            records = getattr(importlib.import_module(module_name), attribute, None)
-        except Exception:
-            continue
-        if records and (not status_only or has_active_record(records)):
+    for module_name, attributes, status_only in registries:
+        records = module_attribute(module_name, attributes)
+        if records and (tasks_active(records) if status_only else True):
             return protected
     return []
 
@@ -1766,9 +1850,8 @@ def public_provider(provider):
 
 
 def get_provider_api_key(provider_id: str) -> str:
-    """从 API/.env 读取指定 provider 的 API Key（优先读实时文件，避免沿用进程启动时的旧值）"""
-    env_key = provider_key_env(provider_id)
-    return read_api_env_value(env_key) or os.getenv(env_key, "")
+    """读取系统凭据库，并兼容进程环境与旧 api.env。"""
+    return read_api_env_value(provider_key_env(provider_id))
 
 def get_api_provider(provider_id):
     """根据 ID 获取提供商"""
@@ -1797,8 +1880,8 @@ def reload_env_globals():
     COMFYUI_BASE_PATH = os.getenv("COMFYUI_BASE_PATH", "").rstrip("\\")
 
     AI_BASE_URL = os.getenv("COMFLY_BASE_URL", "https://ukiyoapi.apifox.cn").rstrip("/")
-    AI_API_KEY = os.getenv("COMFLY_API_KEY", "")
-    MODELSCOPE_API_KEY = os.getenv("MODELSCOPE_API_KEY", "")
+    AI_API_KEY = read_api_env_value("COMFLY_API_KEY")
+    MODELSCOPE_API_KEY = read_api_env_value("MODELSCOPE_API_KEY")
 
     CHAT_MODEL = os.getenv("CHAT_MODEL", "gpt-4o-mini")
     IMAGE_MODEL = os.getenv("IMAGE_MODEL", "gpt-image-1")
@@ -1832,37 +1915,6 @@ def load_env_file():
     except Exception as e:
         print(f"加载 API/.env 失败: {e}")
 
-def save_env_file(updates):
-    """更新 .env 文件中的指定键值对"""
-    if not os.path.exists(API_ENV_FILE):
-        return False
-    try:
-        with open(API_ENV_FILE, 'r', encoding='utf-8-sig') as f:
-            lines = f.readlines()
-
-        updated_keys = set()
-        new_lines = []
-        for line in lines:
-            stripped = line.strip()
-            if "=" in stripped and not stripped.startswith("#"):
-                key = stripped.split("=", 1)[0].strip()
-                if key in updates:
-                    new_lines.append(f"{key}={updates[key]}\n")
-                    updated_keys.add(key)
-                    continue
-            new_lines.append(line)
-
-        for key, value in updates.items():
-            if key not in updated_keys:
-                new_lines.append(f"{key}={value}\n")
-
-        with open(API_ENV_FILE, 'w', encoding='utf-8-sig') as f:
-            f.writelines(new_lines)
-        return True
-    except Exception as e:
-        print(f"保存 API/.env 失败: {e}")
-        return False
-
 load_env_file()
 
 COMFYUI_INSTANCES = [s.strip() for s in os.getenv("COMFYUI_INSTANCES", "127.0.0.1:8188").split(",") if s.strip()]
@@ -1870,8 +1922,8 @@ COMFYUI_ADDRESS = COMFYUI_INSTANCES[0]
 COMFYUI_BASE_PATH = os.getenv("COMFYUI_BASE_PATH", "").rstrip("\\")
 
 AI_BASE_URL = os.getenv("COMFLY_BASE_URL", "https://ai.comfly.chat").rstrip("/")
-AI_API_KEY = os.getenv("COMFLY_API_KEY", "")
-MODELSCOPE_API_KEY = os.getenv("MODELSCOPE_API_KEY", "")
+AI_API_KEY = read_api_env_value("COMFLY_API_KEY")
+MODELSCOPE_API_KEY = read_api_env_value("MODELSCOPE_API_KEY")
 MODELSCOPE_CHAT_BASE_URL = "https://api-inference.modelscope.cn/v1"
 MODELSCOPE_CHAT_MODELS = [m.strip() for m in os.getenv("MODELSCOPE_CHAT_MODELS", "Qwen/Qwen3-235B-A22B,MiniMax/MiniMax-M2.7:MiniMax").split(",") if m.strip()]
 CHAT_MODEL = os.getenv("CHAT_MODEL", "gpt-4o-mini")
@@ -3227,10 +3279,7 @@ def _resolve_image_provider(provider_id, protocol_hint=None):
         raise HTTPException(status_code=400, detail=f"未找到提供商: {provider_id}")
     proto = provider_protocol(prov)
     key_env = provider_key_env(prov["id"])
-    api_key = read_api_env_value(key_env) or os.getenv(key_env, "")
-    # 对 modelscope 回退到全局变量（兼容 API 设置页更新）
-    if not api_key and prov["id"] == "modelscope":
-        api_key = MODELSCOPE_API_KEY or ""
+    api_key = read_api_env_value(key_env)
     base_url = (prov.get("base_url") or "").rstrip("/")
     # ModelScope already includes /v1; other OpenAI providers may not
     base_has_v1 = base_url.endswith("/v1")
@@ -3745,12 +3794,12 @@ async def _gen_apimart(client, base_url, api_key, model, prompt, size, quality, 
 async def _gen_volcengine(client, ak, sk, model, prompt, size, quality, refs):
     """VolcEngine Ark image/vision: uses /api/v3/text-to-image."""
     base_root = os.getenv("VOLCENGINE_BASE_ROOT", "https://ark.cn-beijing.volces.com").rstrip("/")
-    ak = ak or jimeng_env_value("VOLCENGINE_AK") or os.getenv("VOLCENGINE_ACCESS_KEY", "")
-    sk = sk or jimeng_env_value("VOLCENGINE_SK") or os.getenv("VOLCENGINE_SECRET_KEY", "")
+    ak = ak or jimeng_env_value("VOLCENGINE_AK")
+    sk = sk or jimeng_env_value("VOLCENGINE_SK")
     if not ak or not sk:
         raise HTTPException(status_code=400, detail="火山引擎 AK/SK 未配置")
     # VolcEngine requires signature auth; simplest approach: use ark.cn-beijing.volces.com with token
-    token = jimeng_env_value("VOLCENGINE_TOKEN") or os.getenv("VOLCENGINE_TOKEN", ak)
+    token = jimeng_env_value("VOLCENGINE_TOKEN") or ak
     hdrs = {"Content-Type":"application/json","Authorization":f"Bearer {token}"}
     body = {"model":model,"prompt":prompt,"size":size,"quality":quality,"n":1}
     resp = await client.post(f"{base_root}/api/v3/images/generations", headers=hdrs, json=body)
@@ -4652,8 +4701,7 @@ def runninghub_wallet_key_env():
     return "RUNNINGHUB_WALLET_API_KEY"
 
 def runninghub_wallet_key_value() -> str:
-    env_key = runninghub_wallet_key_env()
-    return os.getenv(env_key, "") or read_api_env_value(env_key)
+    return read_api_env_value(runninghub_wallet_key_env())
 
 def strip_auth_scheme(value, scheme="Bearer"):
     text = str(value or "").strip()
@@ -4668,7 +4716,7 @@ def bearer_auth_value(value):
     return f"Bearer {token}" if token else ""
 
 def runninghub_api_headers(provider):
-    api_key = str((provider or {}).get("api_key") or "").strip() or runninghub_api_key(provider)
+    api_key = runninghub_api_key(provider)
     if not api_key:
         raise HTTPException(status_code=400, detail="未配置 RunningHub API Key,请在 API 设置中填写。")
     return {"Authorization": bearer_auth_value(api_key), "Accept": "application/json", "Content-Type": "application/json"}
@@ -4678,8 +4726,9 @@ def runninghub_provider():
 
 def runninghub_api_key(provider=None, use_wallet=False, prefer_wallet=False):
     provider = provider or runninghub_provider()
-    free_key = str((provider or {}).get("api_key") or "").strip() or os.getenv(provider_key_env(provider["id"]), "")
-    wallet_key = str((provider or {}).get("wallet_api_key") or "").strip() or os.getenv(runninghub_wallet_key_env(), "")
+    provider_id = (provider or {}).get("id") or "runninghub"
+    free_key = read_api_env_value(provider_key_env(provider_id))
+    wallet_key = read_api_env_value(runninghub_wallet_key_env())
     api_key = wallet_key if (use_wallet or prefer_wallet) and wallet_key else free_key
     if not api_key:
         raise HTTPException(status_code=400, detail="未配置 RunningHub API Key,请在 RH 设置中填写。")
@@ -4689,8 +4738,8 @@ def runninghub_app_headers(json_body=True, use_wallet=False):
     headers = {"Host": "www.runninghub.cn"}
     provider = runninghub_provider()
     if provider:
-        free_key = os.getenv(provider_key_env(provider["id"]), "")
-        wallet_key = os.getenv(runninghub_wallet_key_env(), "")
+        free_key = read_api_env_value(provider_key_env(provider["id"]))
+        wallet_key = read_api_env_value(runninghub_wallet_key_env())
         api_key = wallet_key if use_wallet and wallet_key else free_key
         if api_key:
             headers["Authorization"] = bearer_auth_value(api_key)
@@ -6320,22 +6369,34 @@ async def update_config(payload: ConfigUpdateRequest):
     global AI_API_KEY, MODELSCOPE_API_KEY, AI_BASE_URL
 
     env_updates = {}
+    credential_updates = {}
 
     if payload.comfly_api_key:
-        AI_API_KEY = payload.comfly_api_key
-        env_updates["COMFLY_API_KEY"] = payload.comfly_api_key
+        credential_updates["COMFLY_API_KEY"] = payload.comfly_api_key
 
     if payload.modelscope_api_key:
-        MODELSCOPE_API_KEY = payload.modelscope_api_key
-        env_updates["MODELSCOPE_API_KEY"] = payload.modelscope_api_key
+        credential_updates["MODELSCOPE_API_KEY"] = payload.modelscope_api_key
 
     if payload.comfly_base_url:
-        AI_BASE_URL = payload.comfly_base_url.rstrip("/")
         env_updates["COMFLY_BASE_URL"] = payload.comfly_base_url.rstrip("/")
 
+    if credential_updates:
+        try:
+            save_api_credentials(credential_updates)
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503, detail="API 凭据保存失败，请检查系统凭据保护是否可用") from None
+    if "COMFLY_API_KEY" in credential_updates:
+        AI_API_KEY = credential_updates["COMFLY_API_KEY"]
+    if "MODELSCOPE_API_KEY" in credential_updates:
+        MODELSCOPE_API_KEY = credential_updates["MODELSCOPE_API_KEY"]
+    if payload.comfly_base_url:
+        AI_BASE_URL = payload.comfly_base_url.rstrip("/")
     if env_updates:
-        save_env_file(env_updates)
-        print(f"已更新 .env 配置: {', '.join(env_updates.keys())}")
+        try:
+            update_env_values(env_updates)
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503, detail="非凭据配置保存失败，请检查用户目录权限") from None
+        print(f"已更新非凭据配置: {', '.join(env_updates.keys())}")
 
     return {"status": "ok"}
 
@@ -7938,29 +7999,34 @@ for _wd in BUILTIN_WORKFLOW_DIRS:
             BUILTIN_WORKFLOWS.add(rel)
 
 def update_env_values(updates):
-    """更新 .env 文件中的配置值"""
+    """原子更新非凭据配置；凭据必须走系统凭据库。"""
     env_path = API_ENV_FILE
+    normalized = {}
+    for key, value in updates.items():
+        key = str(key or "").strip()
+        value = str(value if value is not None else "")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) or "\n" in value or "\r" in value:
+            raise ValueError("环境配置键或值无效")
+        if _is_sensitive_key(key):
+            raise ValueError("凭据必须保存到系统凭据库")
+        normalized[key] = value
     try:
         env_lines = []
         if os.path.exists(env_path):
-            with open(env_path, 'r', encoding='utf-8') as f:
+            with open(env_path, 'r', encoding='utf-8-sig') as f:
                 env_lines = f.readlines()
 
-        # 更新或添加配置
-        for key, value in updates.items():
+        for key, value in normalized.items():
             found = False
             for i, line in enumerate(env_lines):
                 if line.startswith(f"{key}="):
                     env_lines[i] = f"{key}={value}\n"
                     found = True
                     break
-
             if not found:
                 env_lines.append(f"{key}={value}\n")
 
-        os.makedirs(os.path.dirname(env_path), exist_ok=True)
-        with open(env_path, 'w', encoding='utf-8') as f:
-            f.writelines(env_lines)
+        atomic_write_text(env_path, "".join(env_lines), encoding="utf-8")
     except Exception as e:
         print(f"Failed to update env file: {e}")
         raise
@@ -9342,6 +9408,22 @@ async def _interrogate_via_vision(abs_path, mode, target_style, emit=None, provi
 # 必须先于下面这行 import 执行。
 # --- 翻译缓存 / 用户提示词词典（被 routers/translate.py、routers/prompt_dict.py 通过 _main 引用，需留在 main） ---
 TRANSLATE_CONFIG_FILE = os.path.join(USER_DATA_DIR, "translate-config.json")
+TRANSLATE_CONFIG_VERSION = 1
+TRANSLATE_CONFIG_DEFAULTS = {
+    "provider_type": "ai",
+    "baidu_app_id": "",
+    "ai_provider_id": "",
+    "ai_model": "",
+    "ai_prompt_template": "将以下提示词翻译成目标语言,保持提示词风格和意图,只输出翻译结果,不要任何解释:\n\n{text}",
+    "source_lang": "zh",
+    "target_lang": "en",
+}
+TRANSLATE_CONFIG_FIELDS = tuple(TRANSLATE_CONFIG_DEFAULTS)
+
+
+class TranslateConfigError(ValueError):
+    pass
+
 
 # 翻译结果缓存: key="text||direction" → {result, ts}
 _TRANSLATE_CACHE = {}
@@ -9367,28 +9449,31 @@ def _translate_cache_set(text: str, direction: str, result: str):
     _TRANSLATE_CACHE[key] = {"result": result, "ts": time.time()}
 
 def load_translate_config():
-    default = {
-        "provider_type": "ai",
-        "baidu_app_id": "",
-        "baidu_secret_key": "",
-        "ai_provider_id": "",
-        "ai_model": "",
-        "ai_prompt_template": "将以下提示词翻译成目标语言,保持提示词风格和意图,只输出翻译结果,不要任何解释:\n\n{text}",
-        "source_lang": "zh",
-        "target_lang": "en",
-    }
+    default = dict(TRANSLATE_CONFIG_DEFAULTS)
+    default["version"] = TRANSLATE_CONFIG_VERSION
+    default["baidu_secret_key"] = ""
+    saved = {}
     if os.path.exists(TRANSLATE_CONFIG_FILE):
         try:
             with open(TRANSLATE_CONFIG_FILE, 'r', encoding='utf-8') as f:
                 saved = json.load(f)
-                default.update(saved)
-        except Exception:
-            pass
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            raise TranslateConfigError("翻译配置损坏，请保留原文件后恢复") from None
+        if (not isinstance(saved, dict)
+                or ("version" in saved and type(saved["version"]) is not int)
+                or saved.get("version", TRANSLATE_CONFIG_VERSION) != TRANSLATE_CONFIG_VERSION):
+            raise TranslateConfigError("翻译配置版本或结构不受支持，请保留原文件后升级")
+    default.update({key: saved[key] for key in TRANSLATE_CONFIG_FIELDS if key in saved})
+    default["baidu_secret_key"] = read_api_env_value("BAIDU_TRANSLATE_SECRET_KEY") or str(saved.get("baidu_secret_key") or "")
     return default
 
+
 def save_translate_config(cfg):
-    os.makedirs(os.path.dirname(TRANSLATE_CONFIG_FILE), exist_ok=True)
-    atomic_write_json(TRANSLATE_CONFIG_FILE, cfg, ensure_ascii=False, indent=2)
+    secret = str(cfg.get("baidu_secret_key", "") or "").strip()
+    data = {key: cfg.get(key, default) for key, default in TRANSLATE_CONFIG_DEFAULTS.items()}
+    save_api_credential("BAIDU_TRANSLATE_SECRET_KEY", secret)
+    data["version"] = TRANSLATE_CONFIG_VERSION
+    atomic_write_json(TRANSLATE_CONFIG_FILE, data, ensure_ascii=False, indent=2)
 
 
 # --- 用户提示词字典 ---
@@ -9445,21 +9530,19 @@ async def build_online_image_result(payload: OnlineImageRequest, username: str =
             friendly = "请求过于频繁,已被上游限流,请稍后再试。"
         elif "Authentication failed" in text or "valid ModelScope token" in text or "Unauthorized" in text or "invalid api key" in text.lower():
             friendly = "这把 API Key 被平台拒绝了。模型列表不校验 Key，请到「API 设置」重新复制 Access Token 并保存。"
-        else:
-            message = re.search(r'"message"\s*:\s*"([^"]+)"', text)
-            if message:
-                friendly = message.group(1)
-        # ModelScope 任务查询 404 → 更友好的提示
         if exc.response.status_code == 404 and payload.provider_id in ("modelscope", "ms"):
             friendly = friendly or "ModelScope 模型接口未返回预期结果。请确认 API Key 有效，或尝试更换模型（部分模型可能不通过在线生图接口提供）。"
-        raise HTTPException(status_code=502 if exc.response.status_code in (404, 502) else exc.response.status_code, detail=friendly or text) from exc
+        raise HTTPException(status_code=502 if exc.response.status_code in (404, 502) else exc.response.status_code,
+                            detail=friendly or "生图失败，请检查平台配置或稍后重试。") from exc
     except (httpx.RemoteProtocolError, httpx.ReadTimeout) as exc:
         raise HTTPException(status_code=502, detail="上游服务器连接异常或响应超时：模型生成耗时过长，请稍后重试或更换模型。") from exc
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"请求上游生图接口失败:{exc}") from exc
+        raise HTTPException(status_code=502, detail="请求上游生图接口失败，请检查网络与平台状态。") from exc
     except Exception as exc:
-        detail = getattr(exc, "detail", None) or str(exc)
-        raise HTTPException(status_code=getattr(exc, "status_code", 500), detail=str(detail)) from exc
+        status_code = getattr(exc, "status_code", 500)
+        if type(status_code) is not int or not 400 <= status_code <= 599:
+            status_code = 500
+        raise HTTPException(status_code=status_code, detail="生图失败，请检查平台配置或稍后重试。") from exc
     return {
         "prompt": payload.prompt,
         "images": local_images,
@@ -9506,7 +9589,7 @@ from routers import training
 from routers import game_projects
 from routers import game_workspace, game_testing, game_code_candidates
 from routers import game_development_tasks, game_native_runtime, game_model3d, model3d_viewer, game_audio, rodin3d
-from routers import game_node_assets, mcp_tools, generation_dashboard
+from routers import game_node_assets, mcp_tools, agent_runs, generation_dashboard
 from routers import dcc_bridge
 from routers import ability_packs
 from routers import materials
@@ -9577,6 +9660,7 @@ app.include_router(model_availability.router)
 app.include_router(game_node_assets)
 from routers.mcp_tools import router as mcp_router
 app.include_router(mcp_router)
+app.include_router(agent_runs)
 app.include_router(generation_dashboard)
 app.include_router(dcc_bridge)
 app.include_router(ability_packs)

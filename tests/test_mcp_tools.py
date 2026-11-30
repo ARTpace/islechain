@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -7,7 +8,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 import httpx
 
 from core import mcp_tools
@@ -45,58 +46,229 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             result = await state['delegate']({'persona_id': 'member', 'question': 'review'}, readonly=True)
             return {'text': result['text']}
 
-        with (patch.object(canvases, '_owned_canvas', return_value={}),
-              patch.object(main, 'validate_canvas_owner'),
-              patch.object(main, 'account_dirname', return_value='owner'),
-              patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
-              patch.object(packs, 'resolve_persona', side_effect=roles.get),
-              patch.object(packs, '_skill_catalog_for_ratio', return_value={
-                  'layout-alias': {'name': 'layout', 'description': 'Review'},
-                  'disabled': {'name': 'disabled', 'description': 'Disabled'},
-              }),
-              patch.object(packs, 'resolve_skill', side_effect=Path),
-              patch.object(packs, 'recall_persona_memory', return_value=''),
-              patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
-              patch.object(route, 'run_agent', side_effect=run)):
-            payload = route.AgentRequest(canvasId='canvas', prompt='delegate', snapshot={}, includeMedia=False, personaId='lead')
-            response = await route.agent(payload)
-            events = [json.loads(line) async for line in response.body_iterator]
-            self.assertEqual(events, [{'type': 'result', 'text': 'Member reply'}])
+        from core.agent_runs import RunManager
+        from core.agent_store import AgentStore
+        manager = RunManager(AgentStore(Path(self.directory.name) / 'runs'))
+        try:
+            with (patch.object(canvases, '_owned_canvas', return_value={}),
+                  patch.object(main, 'validate_canvas_owner'),
+                  patch.object(main, 'account_dirname', return_value='owner'),
+                  patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
+                  patch.object(main, 'AGENT_RUN_MANAGER', manager),
+                  patch.object(mcp_tools, 'servers', return_value=[types.SimpleNamespace(id=name, enabled=True)
+                      for name in ('lead-tool', 'member-tool', 'shared-tool')]),
+                  patch.object(packs, 'resolve_persona', side_effect=roles.get),
+                  patch.object(packs, '_skill_catalog_for_ratio', return_value={
+                      'layout-alias': {'name': 'layout', 'description': 'Review'},
+                      'disabled': {'name': 'disabled', 'description': 'Disabled'},
+                  }),
+                  patch.object(packs, 'resolve_skill', side_effect=Path),
+                  patch.object(packs, 'recall_persona_memory', return_value=''),
+                  patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
+                  patch.object(route, 'run_agent', side_effect=run)):
+                payload = route.AgentRequest(canvasId='canvas', prompt='delegate', snapshot={}, includeMedia=False, personaId='lead')
+                response = await route.agent(payload)
+                events = [json.loads(line) async for line in response.body_iterator]
+            self.assertEqual(events[0]['type'], 'meta')
+            self.assertEqual(events[-1], {'type': 'result', 'text': 'Member reply'})
+            self.assertEqual(len(events), 2)
+            self.assertEqual(manager.get('owner', events[0]['run_id']).status.value, 'succeeded')
+        finally:
+            await manager.shutdown()
 
-    async def test_closing_canvas_stream_preserves_other_runs_approval(self):
+    async def test_agent_idempotency_persists_one_sanitized_run(self):
         import main
         from importlib import import_module
+        from core.agent_runs import RunManager
+        from core.agent_store import AgentStore
         route = import_module('routers.mcp_tools')
         canvases = import_module('routers.canvases')
+        manager = RunManager(AgentStore(Path(self.directory.name) / 'runs'))
+        calls = []
+
+        async def run(*args, emit, **kwargs):
+            calls.append(args[3])
+            await emit({'type': 'progress', 'message': 'private-test-token', 'headers': {'Authorization': 'Bearer secret'}})
+            return {'text': 'done', 'token': 'private-test-token'}
+
+        try:
+            with (patch.object(canvases, '_owned_canvas', return_value={}),
+                  patch.object(main, 'validate_canvas_owner'),
+                  patch.object(main, 'account_dirname', return_value='owner'),
+                  patch.object(main, 'resolve_chat_provider', return_value=('http://model', {'Authorization': 'Bearer secret'}, 'model')),
+                  patch.object(main, 'AGENT_RUN_MANAGER', manager),
+                  patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
+                  patch.object(route, 'run_agent', side_effect=run)):
+                payload = route.AgentRequest(canvasId='canvas', prompt='private prompt', snapshot={},
+                    includeMedia=False, idempotencyKey='same-request', runId='client-run-id')
+                first = [json.loads(line) async for line in (await route.agent(payload)).body_iterator]
+                second = [json.loads(line) async for line in (await route.agent(payload)).body_iterator]
+                from fastapi import HTTPException
+                changed = route.AgentRequest(canvasId='canvas', prompt='different request', snapshot={},
+                    includeMedia=False, idempotencyKey='same-request', runId='another-run-id')
+                with self.assertRaises(HTTPException) as conflict:
+                    await route.agent(changed)
+                self.assertEqual(conflict.exception.status_code, 409)
+            self.assertEqual(calls, ['private prompt'])
+            self.assertEqual(first[0]['run_id'], 'client-run-id')
+            self.assertEqual(first[0]['run_id'], second[0]['run_id'])
+            record = manager.get('owner', first[0]['run_id'])
+            self.assertEqual(record.status.value, 'succeeded')
+            self.assertNotIn('private prompt', json.dumps(record.config_snapshot))
+            self.assertNotIn('Authorization', json.dumps(record.config_snapshot))
+            self.assertNotIn('private-test-token', json.dumps(manager.report('owner', record.run_id)))
+            self.assertNotIn('private-test-token', json.dumps(manager.events('owner', record.run_id)))
+        finally:
+            await manager.shutdown()
+
+    async def test_canvas_fingerprint_is_validated_and_only_hash_is_persisted(self):
+        import main
+        from importlib import import_module
+        from core.agent_runs import RunManager
+        from core.agent_store import AgentStore
+
+        route = import_module('routers.mcp_tools')
+        canvases = import_module('routers.canvases')
+        manager = RunManager(AgentStore(Path(self.directory.name) / 'runs'))
+        marker = 'fingerprint-only-private-marker'
+        snapshot = {
+            'projectId': None,
+            'selectedNodeIds': ['node-1'],
+            'nodes': [{'id': 'node-1', 'type': 'prompt', 'x': 0, 'y': 0, 'text': 'hello'}],
+            'connections': [],
+            'connectionRules': [],
+            'fingerprintOnly': marker,
+        }
+        raw = json.dumps({key: value for key, value in snapshot.items() if key != 'selectedNodeIds'},
+            ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+        expected = hashlib.sha256(raw.encode('utf-8')).hexdigest()
+        calls = []
+
+        async def run(*args, **kwargs):
+            calls.append(args[3])
+            return {'text': 'done'}
+
+        async def submit(payload):
+            return [json.loads(line) async for line in (await route.agent(payload)).body_iterator]
+
+        try:
+            with (patch.object(canvases, '_owned_canvas', return_value={}),
+                  patch.object(main, 'validate_canvas_owner'),
+                  patch.object(main, 'account_dirname', return_value='owner'),
+                  patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
+                  patch.object(main, 'AGENT_RUN_MANAGER', manager),
+                  patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
+                  patch.object(route, 'run_agent', side_effect=run)):
+                valid = route.AgentRequest(canvasId='canvas', prompt='test', snapshot=snapshot,
+                    includeMedia=False, canvasFingerprint=raw, runId='fingerprint-run')
+                events = await submit(valid)
+                record = manager.get('owner', 'fingerprint-run')
+                self.assertEqual(record.target, {
+                    'canvas_id': 'canvas', 'project_id': '', 'canvas_fingerprint': expected,
+                })
+                self.assertEqual(events[-1], {'type': 'result', 'text': 'done'})
+
+                selection_only = copy.deepcopy(snapshot)
+                selection_only['selectedNodeIds'] = []
+                await submit(route.AgentRequest(canvasId='canvas', prompt='selection', snapshot=selection_only,
+                    includeMedia=False, canvasFingerprint=raw, runId='selection-run'))
+                self.assertEqual(manager.get('owner', 'selection-run').target['canvas_fingerprint'], expected)
+
+                legacy = route.AgentRequest(canvasId='canvas', prompt='legacy', snapshot=snapshot,
+                    includeMedia=False, runId='legacy-run')
+                await submit(legacy)
+                self.assertEqual(manager.get('owner', 'legacy-run').target['canvas_fingerprint'], '')
+
+                changed = copy.deepcopy(snapshot)
+                changed['fingerprintOnly'] = 'different'
+                mismatch = route.AgentRequest(canvasId='canvas', prompt='mismatch', snapshot=changed,
+                    includeMedia=False, canvasFingerprint=raw, runId='mismatch-run')
+                with self.assertRaises(HTTPException) as rejected:
+                    await route.agent(mismatch)
+                self.assertEqual(rejected.exception.status_code, 400)
+                for invalid in ('not-json', '[]'):
+                    payload = route.AgentRequest(canvasId='canvas', prompt='invalid', snapshot=snapshot,
+                        includeMedia=False, canvasFingerprint=invalid, runId='invalid-run')
+                    with self.assertRaises(HTTPException) as rejected:
+                        await route.agent(payload)
+                    self.assertEqual(rejected.exception.status_code, 400)
+
+            self.assertEqual(len(calls), 3)
+            persisted = '\n'.join(path.read_text(encoding='utf-8')
+                for path in manager.store.root.rglob('*') if path.is_file())
+            self.assertNotIn(marker, persisted)
+            self.assertNotIn(raw, persisted)
+        finally:
+            await manager.shutdown()
+
+    async def test_closing_canvas_stream_preserves_run_and_other_approval(self):
+        import main
+        from importlib import import_module
+        from core.agent_runs import RunManager
+        from core.agent_store import AgentStore
+        route = import_module('routers.mcp_tools')
+        canvases = import_module('routers.canvases')
+        manager = RunManager(AgentStore(Path(self.directory.name) / 'runs'))
+        long_parameter = 'x' * 2400 + '-approval-tail'
+
         async def run(*args, approve, **kwargs):
-            decision = await approve({'name': 'Tool', 'tool': 'fixture/tool', 'risk': 'mutating', 'arguments': {}})
+            decision = await approve({'name': 'Tool', 'tool': 'fixture/tool', 'risk': 'mutating',
+                'arguments': {'path': 'fixture/output.txt', 'prompt': '保留的提示词',
+                    'details': long_parameter, 'token': 'approval-parameter-secret'}})
             return {'decision': decision}
 
-        with (patch.object(canvases, '_owned_canvas', return_value={}),
-              patch.object(main, 'validate_canvas_owner'),
-              patch.object(main, 'account_dirname', return_value='owner'),
-              patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
-              patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
-              patch.object(route, 'run_agent', side_effect=run)):
-            payload = route.AgentRequest(canvasId='canvas', prompt='test', snapshot={}, includeMedia=False)
-            first = (await route.agent(payload)).body_iterator
-            second = (await route.agent(payload)).body_iterator
-            try:
-                first_id = json.loads(await anext(first))['id']
-                second_id = json.loads(await anext(second))['id']
+        async def next_of_type(stream, expected):
+            async for line in stream:
+                event = json.loads(line)
+                if event.get('type') == expected:
+                    return event
+            raise AssertionError(f'missing {expected} event')
+
+        try:
+            with (patch.object(canvases, '_owned_canvas', return_value={}),
+                  patch.object(main, 'validate_canvas_owner'),
+                  patch.object(main, 'account_dirname', return_value='owner'),
+                  patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
+                  patch.object(main, 'AGENT_RUN_MANAGER', manager),
+                  patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
+                  patch.object(route, 'run_agent', side_effect=run)):
+                payload = route.AgentRequest(canvasId='canvas', prompt='test', snapshot={}, includeMedia=False)
+                first = (await route.agent(payload)).body_iterator
+                second = (await route.agent(payload)).body_iterator
+                first_meta = await next_of_type(first, 'meta')
+                second_meta = await next_of_type(second, 'meta')
+                first_approval = await next_of_type(first, 'approval')
+                second_approval = await next_of_type(second, 'approval')
+                first_id = first_approval['id']
+                second_id = second_approval['id']
+                self.assertEqual(first_approval['parameters'], {
+                    'path': 'fixture/output.txt', 'prompt': '保留的提示词', 'details': long_parameter,
+                })
+                self.assertNotIn('arguments', first_approval)
+                self.assertNotIn('approval-parameter-secret', json.dumps(first_approval))
+                persisted_approval = next(item for item in manager.events('owner', first_meta['run_id'])
+                    if item.get('type') == 'approval')
+                self.assertEqual(persisted_approval['parameters'], first_approval['parameters'])
+                self.assertNotIn('approval-parameter-secret', json.dumps(persisted_approval))
                 await first.aclose()
-                self.assertNotIn(first_id, route._APPROVALS)
+                self.assertIn(first_id, route._APPROVALS)
+                self.assertEqual(manager.get('owner', first_meta['run_id']).status.value, 'running')
                 with patch.object(main, 'account_dirname', return_value='other'):
                     from fastapi import HTTPException
                     with self.assertRaises(HTTPException) as denied:
                         await route.resolve_approval(route.ApprovalDecision(id=second_id, granted=True))
                     self.assertEqual(denied.exception.status_code, 404)
                 await route.resolve_approval(route.ApprovalDecision(id=second_id, granted=True))
-                self.assertTrue(json.loads(await anext(second))['decision']['granted'])
+                result = await next_of_type(second, 'result')
+                self.assertTrue(result['decision']['granted'])
                 self.assertNotIn(second_id, route._APPROVALS)
-            finally:
+                manager.cancel('owner', first_meta['run_id'], 'test cleanup')
+                await manager.wait('owner', first_meta['run_id'], timeout=2)
+                self.assertNotIn(first_id, route._APPROVALS)
                 await first.aclose()
                 await second.aclose()
+        finally:
+            await manager.shutdown()
 
     async def test_repeated_invalid_json_stops_with_actionable_error(self):
         count = 0
@@ -362,9 +534,12 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
     async def test_game_adapter_uses_authorized_tools_and_honors_revocation(self):
         import importlib
         routes = importlib.import_module('routers.game_code_candidates')
+        from core.agent_contracts import PolicyContext
         self.server()
-        mcp_tools.save_server({'id': 'fixture', 'gameEnabled': True})
+        mcp_tools.save_server({'id': 'fixture', 'gameEnabled': True, 'trustTools': True})
         candidate = {'provider': 'test', 'model': 'test', 'kind': 'engineering', 'mcpServers': ['fixture']}
+        policy_context = PolicyContext(owner='owner', entry='test', workspace_id='project',
+            server_ids=frozenset({'fixture'}), requested_server_ids=frozenset({'fixture'}))
         main = types.SimpleNamespace(resolve_chat_provider=lambda *args: ('https://model.test/v1', {}, 'test'))
         original = httpx.AsyncClient
         calls = []
@@ -379,13 +554,16 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json={'choices': [{'message': message}], 'usage': {'total_tokens': 12}})
         with patch.object(routes.projects, 'main', return_value=main), patch('core.canvas_agent.httpx.AsyncClient',
                 side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
-            output, usage = await routes.engineering_model(candidate, '生成工程 JSON', {'instruction': 'test'})
+            with self.assertRaisesRegex(ValueError, '授权上下文缺失'):
+                await routes.engineering_model(candidate, '生成工程 JSON', {'instruction': 'test'})
+            output, usage = await routes.engineering_model(candidate, '生成工程 JSON', {'instruction': 'test'},
+                policy_context=policy_context)
             self.assertEqual(output['summary'], '工程方案')
             self.assertEqual(usage['total_tokens'], 24)
             self.assertEqual(candidate['mcpTrace'][0]['status'], 'completed')
             mcp_tools.save_server({'id': 'fixture', 'gameEnabled': False})
             with self.assertRaisesRegex(ValueError, '授权已变化'):
-                await routes.engineering_model(candidate, '生成工程 JSON', {})
+                await routes.engineering_model(candidate, '生成工程 JSON', {}, policy_context=policy_context)
 
     def test_media_results_are_bounded_and_binary_is_omitted(self):
         result = types.SimpleNamespace(model_dump=lambda **kw: {'content': [{'type': 'image', 'data': 'secret-binary'}]})

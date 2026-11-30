@@ -76,6 +76,7 @@ _SUBROUTERS = (
     "game_audio",
     "game_node_assets",
     "mcp_tools",
+    "agent_runs",
     "generation_dashboard",
     "dcc_bridge",
     "ability_packs",

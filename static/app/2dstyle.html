@@ -83,6 +83,8 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
 
     <!-- 公共缩略图 / 历史模块（统一一处改全处同步） -->
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -126,7 +128,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
 </head>
-<body class="antialiased">
+<body class="antialiased" data-ui-kit="1">
     <header class="pt-20 pb-12">
         <div class="layout-container">
             <div class="console-card rounded-3xl p-1.5">
@@ -291,7 +293,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         UploadZone.bind(uploadZone, fileInput, handleFileUpload);
 
         async function handleFileUpload(file) {
-            if (!file.type.startsWith('image/')) return alert('请上传图片文件');
+            if (!file.type.startsWith('image/')) { UIKit.toast('请上传图片文件', { type: 'info' }); return; }
             const reader = new FileReader();
             reader.onload = (e) => { preview.src = e.target.result; preview.classList.add('active'); };
             reader.readAsDataURL(file);
@@ -305,7 +307,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                     updateGenButtonState();
                     setStatus('Image uploaded');
                 }
-            } catch (e) { alert('上传失败'); }
+            } catch (e) { UIKit.toast('上传失败', { type: 'error' }); }
         }
 
         function updateGenButtonState() {
@@ -320,7 +322,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         async function checkServerConnection() { await tool.checkConnection(); }
 
         async function handleRender() {
-            if (!uploadedImageName) return alert("请先上传图像");
+            if (!uploadedImageName) { UIKit.toast("请先上传图像", { type: 'info' }); return; }
             isGenerating = true;
             startProgress();
             setLoading(true);
@@ -355,7 +357,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 ok = true;
             } catch (e) {
                 placeholder.remove();
-                alert(e.message || "生成失败");
+                UIKit.toast(e.message || "生成失败", { type: 'error' });
             } finally {
                 isGenerating = false;
                 // 失败时不再显示「生成完成」，直接收起进度条

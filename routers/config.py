@@ -27,7 +27,8 @@ from providers.catalog import (
 from providers.catalog import (
     RUNNINGHUB_DEFAULT_IMAGE_MODELS as RUNNINGHUB_DEFAULT_IMAGE_MODELS,
 )
-from providers.config import ProviderStore, normalize_provider, provider_key_env, public_provider
+from providers.config import ProviderConfigError, ProviderStore, normalize_provider, provider_key_env, public_provider, validate_provider_ids
+from core.provider_credentials import CredentialStoreError
 from providers.schemas import ApiProviderPayload, TestConnectionPayload
 from providers.upstream import fetch_models_from_upstream, group_models
 from tools.api_compat import api_root, is_cloudflare, models_endpoint, sanitize_api_key
@@ -49,9 +50,9 @@ async def webai2api_status(request: Request, provider_id: str = "webai2api", ref
             result = await fetch_models_from_upstream(base, _main.get_provider_api_key(provider_id), refresh=True, model=model)
         else:
             result = await fetch_models_from_upstream(base, _main.get_provider_api_key(provider_id))
-    except Exception as exc:
+    except Exception:
         return {"online": False, "management_url": management_url,
-                "message": str(getattr(exc, 'detail', exc))[:250]}
+                "message": "网关连接失败，请检查请求地址与凭据"}
     if request.method == 'POST':
         providers = provider_store().load()
         for item in providers:
@@ -75,18 +76,21 @@ async def ai_config():
     preferred_chat_model = next((m for m in _main.CHAT_MODELS if m == "gpt-5.5"), _main.CHAT_MODELS[0] if _main.CHAT_MODELS else _main.CHAT_MODEL)
     all_chat_providers = []
     all_api_providers = []
-    providers = provider_store().load()
-    for p in providers:
-        if p.get("chat_models"):
-            all_chat_providers.append({
-                "id": p["id"],
-                "name": p.get("name", p["id"]),
-                "base_url": p.get("base_url", ""),
-                "chat_models": p["chat_models"],
-            })
-        if not _main.LAN_VISITOR.get() and _main.provider_protocol(p) == "codex":
-            p = {**p, "chat_models": p.get("chat_models") or ["auto"]}
-        all_api_providers.append(p)
+    try:
+        providers = provider_store().load()
+        for p in providers:
+            if p.get("chat_models"):
+                all_chat_providers.append({
+                    "id": p["id"],
+                    "name": p.get("name", p["id"]),
+                    "base_url": p.get("base_url", ""),
+                    "chat_models": p["chat_models"],
+                })
+            if not _main.LAN_VISITOR.get() and _main.provider_protocol(p) == "codex":
+                p = {**p, "chat_models": p.get("chat_models") or ["auto"]}
+            all_api_providers.append(visible_provider(normalize_provider(p)))
+    except (OSError, ProviderConfigError, CredentialStoreError):
+        raise HTTPException(status_code=503, detail="API 平台配置或凭据无法读取，请保留原文件后恢复") from None
     return {
         "base_url": _main.AI_BASE_URL,
         "chat_model": preferred_chat_model,
@@ -117,6 +121,29 @@ def visible_provider(provider):
     return public_provider(provider, read_key=_main.read_api_env_value, visitor=_main.LAN_VISITOR.get())
 
 
+def payload_api_key(payload):
+    api_key = (payload.api_key or "").strip()
+    if not any(char in api_key for char in ("•", "…", "****")):
+        if api_key:
+            return api_key
+    if not payload.provider_id:
+        return ""
+    try:
+        provider = _main.get_api_provider_exact(payload.provider_id)
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            return ""
+        raise
+    except (OSError, ProviderConfigError, CredentialStoreError):
+        raise HTTPException(status_code=503, detail="API 平台配置或凭据无法读取，请保留原文件后恢复") from None
+    if api_root(provider.get("base_url", "")) != api_root(payload.base_url):
+        raise HTTPException(status_code=400, detail="请求地址已变更，请重新输入 API Key 后再测试")
+    try:
+        return _main.get_provider_api_key(provider["id"])
+    except (OSError, ValueError):
+        raise HTTPException(status_code=503, detail="API 凭据无法读取，请检查系统凭据保护") from None
+
+
 @router.get("/api/providers/models")
 async def provider_models(provider_id: str = ""):
     """Fetch available models for a specific provider."""
@@ -145,8 +172,8 @@ async def provider_models(provider_id: str = ""):
                 img = result.get("image_models") or img
                 chat = result.get("chat_models") or chat
                 vid = result.get("video_models") or vid
-            except Exception as e:
-                return {"provider_id": provider_id, "error": str(e)[:300],
+            except Exception:
+                return {"provider_id": provider_id, "error": "上游模型列表读取失败，请检查凭据",
                         "image_models": img, "video_models": vid, "chat_models": chat}
         return {"provider_id": provider_id, "image_models": img, "chat_models": chat, "video_models": vid}
 
@@ -157,16 +184,7 @@ async def provider_models(provider_id: str = ""):
 
 @router.get("/api/config/token")
 async def get_global_token():
-    if _main.MODELSCOPE_API_KEY:
-        return {"token": _main.MODELSCOPE_API_KEY}
-    if os.path.exists(_main.GLOBAL_CONFIG_FILE):
-        try:
-            with open(_main.GLOBAL_CONFIG_FILE, 'r', encoding='utf-8') as f:
-                config = json.load(f)
-                return {"token": config.get("modelscope_token", "")}
-        except:
-            pass
-    return {"token": ""}
+    return {"configured": bool(_main.MODELSCOPE_API_KEY)}
 
 
 # 注：POST /api/config/update 的 router 版实现与 main.py HEAD 版行为不一致
@@ -177,20 +195,27 @@ async def get_global_token():
 @router.get("/api/providers")
 async def api_providers():
     """获取 API 提供商列表"""
-    return {"providers": [visible_provider(p) for p in provider_store().load()]}
+    try:
+        return {"providers": [visible_provider(p) for p in provider_store().load()]}
+    except (OSError, ProviderConfigError, CredentialStoreError):
+        raise HTTPException(status_code=503, detail="API 平台配置或凭据无法读取，请保留原文件后恢复") from None
 
 
 @router.put("/api/providers")
 async def save_providers(payload: List[ApiProviderPayload]):
     """保存 API 提供商列表"""
     providers = []
+    credential_updates = {}
     env_updates = {}
 
     raw_primary_flags = [bool(getattr(item, "primary", False)) for item in payload]
-    existing = {p.get("id"): p for p in provider_store().load()}
+    try:
+        existing = {p.get("id"): p for p in provider_store().load()}
+    except (OSError, ProviderConfigError):
+        raise HTTPException(status_code=503, detail="API 平台配置无法读取，请保留原文件后恢复") from None
 
     for item in payload:
-        provider = normalize_provider(item.dict(exclude={"api_key"}))
+        provider = normalize_provider(item.dict(exclude={"api_key", "rh_free_key", "rh_wallet_key", "volc_ak", "volc_sk"}))
         old = existing.get(provider["id"]) or {}
         for key in ("ms_loras", "rh_apps", "rh_workflows", "image_generation_endpoint", "image_edit_endpoint", "model_capabilities"):
             if key in old and not provider.get(key):
@@ -206,7 +231,17 @@ async def save_providers(payload: List[ApiProviderPayload]):
         providers.append(provider)
 
         if item.api_key is not None:
-            env_updates[provider_key_env(provider["id"])] = item.api_key.strip()
+            credential_updates[provider_key_env(provider["id"])] = item.api_key.strip()
+        if provider["id"] == "runninghub":
+            if item.rh_free_key is not None:
+                credential_updates["RUNNINGHUB_API_KEY"] = item.rh_free_key.strip()
+            if item.rh_wallet_key is not None:
+                credential_updates["RUNNINGHUB_WALLET_API_KEY"] = item.rh_wallet_key.strip()
+        elif provider["id"] == "volcengine":
+            if item.volc_ak is not None:
+                credential_updates["VOLCENGINE_AK"] = item.volc_ak.strip()
+            if item.volc_sk is not None:
+                credential_updates["VOLCENGINE_SK"] = item.volc_sk.strip()
 
         if provider["id"] == "comfly":
             env_updates["COMFLY_BASE_URL"] = provider["base_url"]
@@ -217,17 +252,34 @@ async def save_providers(payload: List[ApiProviderPayload]):
         if provider["id"] == "modelscope":
             env_updates["MODELSCOPE_CHAT_MODELS"] = ",".join(provider["chat_models"])
 
+    try:
+        validate_provider_ids(providers)
+    except ProviderConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
     primary_indices = [i for i, flag in enumerate(raw_primary_flags) if flag]
     if primary_indices:
         winner = primary_indices[-1]
         for i, p in enumerate(providers):
             p["primary"] = (i == winner)
 
-    provider_store().save(providers)
+    try:
+        provider_store().save(providers)
+    except (OSError, ProviderConfigError):
+        raise HTTPException(status_code=503, detail="API 平台配置保存失败，请检查用户目录权限") from None
+
+    if credential_updates:
+        try:
+            _main.save_api_credentials(credential_updates)
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503, detail="API 凭据保存失败，请检查系统凭据保护是否可用") from None
 
     if env_updates:
-        _main.update_env_values(env_updates)
-        _main.reload_env_globals()
+        try:
+            _main.update_env_values(env_updates)
+            _main.reload_env_globals()
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503, detail="非凭据配置保存失败，请检查用户目录权限") from None
 
     # 平台/Key/模型清单刚变过，下一次菜单读取必须重新检测
     try:
@@ -236,7 +288,10 @@ async def save_providers(payload: List[ApiProviderPayload]):
     except Exception:
         pass
 
-    return {"providers": [visible_provider(p) for p in providers]}
+    try:
+        return {"providers": [visible_provider(p) for p in providers]}
+    except (OSError, CredentialStoreError):
+        raise HTTPException(status_code=503, detail="API 凭据无法读取，请保留原文件后恢复") from None
 
 
 @router.post("/api/providers/test-connection")
@@ -249,11 +304,7 @@ async def test_provider_connection(payload: TestConnectionPayload):
     if not re.match(r"^https?://", base_url):
         raise HTTPException(status_code=400, detail="请求地址必须以 http:// 或 https:// 开头")
 
-    api_key = (payload.api_key or "").strip()
-    if any(ch in api_key for ch in ("•", "…", "****")):
-        api_key = ""
-    if not api_key and payload.provider_id:
-        api_key = _main.read_api_env_value(provider_key_env(payload.provider_id))
+    api_key = payload_api_key(payload)
 
     if not api_key:
         raise HTTPException(status_code=400, detail="请先填写或保存 API Key")
@@ -271,7 +322,7 @@ async def test_provider_connection(payload: TestConnectionPayload):
             })
 
         if resp.status_code >= 400:
-            return {"ok": False, "status": resp.status_code, "message": resp.text[:300]}
+            return {"ok": False, "status": resp.status_code, "message": "上游服务拒绝请求，请检查请求地址与凭据"}
 
         data = resp.json() if resp.text else {}
         items = (data.get("data") if isinstance(data, dict) else None) or []
@@ -321,8 +372,8 @@ async def test_provider_connection(payload: TestConnectionPayload):
             "video_models": grouped["video"],
             "all": ids
         }
-    except httpx.HTTPError as e:
-        return {"ok": False, "status": 0, "message": str(e)[:300]}
+    except httpx.HTTPError:
+        return {"ok": False, "status": 0, "message": "请求上游服务失败，请检查网络与请求地址"}
 
 
 @router.post("/api/providers/probe-async")
@@ -332,11 +383,7 @@ async def probe_async_endpoint(payload: TestConnectionPayload):
     if not base_url:
         raise HTTPException(status_code=400, detail="请先填写请求地址")
 
-    api_key = (payload.api_key or "").strip()
-    if any(ch in api_key for ch in ("•", "…", "****")):
-        api_key = ""
-    if not api_key and payload.provider_id:
-        api_key = _main.read_api_env_value(provider_key_env(payload.provider_id))
+    api_key = payload_api_key(payload)
 
     if not api_key:
         raise HTTPException(status_code=400, detail="请先填写或保存 API Key")
@@ -366,33 +413,29 @@ async def probe_async_endpoint(payload: TestConnectionPayload):
                 err_msg = str(err).lower()
 
         if sc == 400 and "invalid task id" in err_msg:
-            return {"ok": True, "status_code": sc, "message": "异步任务端点可用,API Key 已通过认证", "raw": body}
+            return {"ok": True, "status_code": sc, "message": "异步任务端点可用,API Key 已通过认证"}
 
         if sc in (401, 403):
-            return {"ok": False, "status_code": sc, "message": "API Key 无效或无权限", "raw": body}
+            return {"ok": False, "status_code": sc, "message": "API Key 无效或无权限"}
 
         if sc == 404:
-            return {"ok": False, "status_code": sc, "message": "平台不支持 /v1/tasks/ 端点,可能不是 APIMart 异步协议", "raw": body}
+            return {"ok": False, "status_code": sc, "message": "平台不支持 /v1/tasks/ 端点,可能不是 APIMart 异步协议"}
 
         if 400 <= sc < 500:
-            return {"ok": None, "status_code": sc, "message": f"端点返回 {sc},请查看原始响应判断", "raw": body}
+            return {"ok": None, "status_code": sc, "message": f"端点返回异常状态 {sc}"}
 
         if sc < 300:
-            return {"ok": True, "status_code": sc, "message": f"端点返回 {sc}(意外成功)", "raw": body}
+            return {"ok": True, "status_code": sc, "message": f"端点返回 {sc}(意外成功)"}
 
-        return {"ok": False, "status_code": sc, "message": f"服务端错误 {sc}", "raw": body}
-    except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=str(e)[:300])
+        return {"ok": False, "status_code": sc, "message": f"服务端错误 {sc}"}
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="异步端点请求失败，请检查网络与请求地址") from None
 
 
 @router.post("/api/providers/fetch-models")
 async def fetch_upstream_models_from_payload(payload: TestConnectionPayload):
     """按页面当前表单值拉取模型"""
-    api_key = (payload.api_key or "").strip()
-    if any(ch in api_key for ch in ("•", "…", "****")):
-        api_key = ""
-    if not api_key and payload.provider_id:
-        api_key = _main.read_api_env_value(provider_key_env(payload.provider_id))
+    api_key = payload_api_key(payload)
     return await fetch_models_from_upstream(payload.base_url, api_key)
 
 

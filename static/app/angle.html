@@ -9,6 +9,10 @@
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+
+
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
 <script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
 
@@ -716,7 +720,6 @@
 
         /* 暗色模式适配 */
         body.studio-theme-dark .masonry-item img {
-        body.studio-theme-dark .masonry-item img {
             opacity: 0.9;
         }
 
@@ -835,8 +838,11 @@
     <script src="/static/modules/comfyui-utils.js?v=688303b0ef09f849"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
+<script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
+<link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
+<link rel="stylesheet" href="/static/css/image-tools-batch.css?v=c89d28bf1d1df18c">
 </head>
-<body>
+<body class="batch-tool angle-page">
     <div class="app-container">
         <header>
             <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -856,7 +862,7 @@
                 <div class="panel-header">输入设置</div>
 
                 <div class="upload-area" id="uploadZone">
-                    <div class="upload-icon">📷</div>
+                    <div class="upload-icon"></div>
                     <div class="upload-text">点击或拖拽上传图片</div>
                     <div class="upload-hint">支持 PNG, JPG, WEBP 格式<br>也可使用 <strong>Ctrl+V</strong> 粘贴图片</div>
                     <input type="file" id="fileInput" accept="image/*">
@@ -871,12 +877,12 @@
                         <div id="viewer-canvas"></div>
 
                         <div class="viewer-overlay">
-                            <h3>🎮 视图控制</h3>
+                            <h3>视图控制</h3>
                             <div class="viewer-controls">
-                                <button type="button" class="viewer-btn" id="resetViewBtn">🔄 重置</button>
-                                <button type="button" class="viewer-btn" id="fitViewBtn">📐 适应</button>
-                                <button type="button" class="viewer-btn" id="wireframeBtn">🔲 线框</button>
-                                <button type="button" class="viewer-btn" id="autoRotateBtn">🎡 旋转</button>
+                                <button class="viewer-btn" id="resetViewBtn"><i data-lucide="rotate-ccw"></i><span>重置</span></button>
+                                <button class="viewer-btn" id="fitViewBtn"><i data-lucide="maximize"></i><span>适应</span></button>
+                                <button class="viewer-btn" id="wireframeBtn"><i data-lucide="box"></i><span>线框</span></button>
+                                <button class="viewer-btn" id="autoRotateBtn"><i data-lucide="rotate-3d"></i><span>旋转</span></button>
                             </div>
                         </div>
 
@@ -896,13 +902,13 @@
                         </div>
 
                         <div class="viewer-prompt">
-                            <h3>📝 镜头参数</h3>
+                            <h3>镜头参数</h3>
                             <div class="viewer-prompt-text" id="viewerPromptText">请上传图片...</div>
-                            <button type="button" class="apply-prompt-btn" id="applyViewerPromptBtn">📋 一键应用参数</button>
+                            <button class="apply-prompt-btn" id="applyViewerPromptBtn"><i data-lucide="check"></i><span>应用参数</span></button>
                         </div>
 
                         <div class="viewer-help">
-                            <h4>🖱️ 操作说明</h4>
+                            <h4>操作说明</h4>
                             <ul>
                                 <li>左键拖拽：旋转视角</li>
                                 <li>滚轮：缩放</li>
@@ -944,7 +950,7 @@
                             value="411725770964575"
                             style="flex: 1;"
                         >
-                        <button type="button" class="viewer-btn" id="randomSeedBtn" style="padding: 8px 12px;">🎲</button>
+                        <button class="viewer-btn" id="randomSeedBtn" style="padding: 8px 12px;"><i data-lucide="shuffle"></i><span></span></button>
                     </div>
                 </div>
 
@@ -958,20 +964,18 @@
                     <div class="prompt-hint">格式：&lt;sks&gt; [视角] [仰角] [景别] - 可从 3D 预览器一键应用参数</div>
 
                     <div class="quick-prompts">
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> front view eye-level shot medium shot">🎯 正面平视</button>
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> right side view eye-level shot medium shot">➡️ 右侧视角</button>
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> left side view eye-level shot medium shot">⬅️ 左侧视角</button>
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> back view eye-level shot medium shot">🔄 背面视角</button>
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> front view high-angle shot medium shot">⬆️ 俯视视角</button>
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> front view low-angle shot medium shot">⬇️ 仰视视角</button>
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> front-right quarter view elevated shot medium shot">↗️ 右前上方</button>
-                        <button type="button" class="quick-prompt-btn" data-prompt="<sks> front-left quarter view elevated shot medium shot">↖️ 左前上方</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> front view eye-level shot medium shot">正面平视</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> right side view eye-level shot medium shot">右侧视角</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> left side view eye-level shot medium shot">左侧视角</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> back view eye-level shot medium shot">背面视角</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> front view high-angle shot medium shot">俯视视角</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> front view low-angle shot medium shot">仰视视角</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> front-right quarter view elevated shot medium shot">右前上方</button>
+                        <button class="quick-prompt-btn" data-prompt="<sks> front-left quarter view elevated shot medium shot">左前上方</button>
                     </div>
                 </div>
 
-                <button type="button" class="generate-btn" id="mainGenBtn" disabled>
-                    🚀 生成
-                </button>
+                <button class="generate-btn" id="mainGenBtn" disabled><i data-lucide="sparkles"></i><span>生成</span></button>
 
                 <div id="progressInline" style="display: none; margin-top: 16px; padding: 16px 20px; background: linear-gradient(135deg, rgba(6, 182, 212, 0.06), rgba(0, 240, 255, 0.04)); border-radius: 14px; border: 1px solid rgba(0, 240, 255, 0.15);">
                     <div style="display: flex; align-items: center; gap: 14px;">
@@ -1350,6 +1354,15 @@
         });
         const mainGenBtn = document.getElementById('mainGenBtn');
 
+        UploadZone.bindClear(previewContainer, fileInput, () => {
+            uploadedImageName = null;
+            previewImage.removeAttribute('src');
+            previewContainer.classList.remove('active');
+            updateGenerateButtonState();
+            if (viewerImageGroup) viewerImageGroup.clear();
+            if (viewerImageTexture) { viewerImageTexture.dispose(); viewerImageTexture = null; }
+            updateStatus('已清除图片', 'info');
+        }, {preview: previewImage, isBusy: () => mainGenBtn.disabled && !!uploadedImageName});
         uploadZone.addEventListener('click', () => {
             fileInput.click();
         });
@@ -1392,7 +1405,7 @@
 
         async function handleFileUpload(file) {
             if (!file.type.startsWith('image/')) {
-                alert('请上传图片文件');
+                UIKit.toast('请上传图片文件', { type: 'info' });
                 return;
             }
 
@@ -1588,7 +1601,7 @@
                 // 渲染到前端
                 GalleryList.pushNewImage(promptData);;
                             } catch (e) {
-                alert('获取结果失败: ' + e.message);
+                UIKit.toast('获取结果失败: ' + e.message, { type: 'error' });
             }
         }
 

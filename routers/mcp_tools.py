@@ -2,6 +2,7 @@
 import asyncio
 import base64
 from contextlib import suppress
+import hashlib
 import importlib
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from core import mcp_tools, node_catalog
+from core.agent_contracts import PolicyContext
 from core.canvas_agent import EDIT_FIELDS, run_agent
 from core.comfy_workflow_builds import ComfyBuilds
 from core.comfy_installs import ComfyInstalls
@@ -400,8 +402,9 @@ class AgentRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=16000)
     provider: str = Field(default='comfly', max_length=100)
     model: str = Field(default='', max_length=200)
-    serverIds: list[str] = Field(default_factory=list, max_length=8)
+    serverIds: list[str] | None = Field(default=None, max_length=8)
     snapshot: dict
+    canvasFingerprint: str = Field(default='', max_length=180000)
     history: list[HistoryMessage] = Field(default_factory=list, max_length=12)
     preapproved: list[str] = Field(default_factory=list, max_length=64)
     resources: list[ResourceRef] = Field(default_factory=list, max_length=8)
@@ -410,6 +413,8 @@ class AgentRequest(BaseModel):
     personaId: str = Field(default='', max_length=100)
     skillName: str = Field(default='', max_length=64)
     skillReference: str = Field(default='', max_length=240)
+    idempotencyKey: str = Field(default='', max_length=512)
+    runId: str = Field(default='', max_length=64, pattern=r'^[A-Za-z0-9_-]*$')
 
 
 class ApprovalDecision(BaseModel):
@@ -432,10 +437,46 @@ async def resolve_approval(payload: ApprovalDecision):
     return {'ok': True}
 
 
-async def _collect_context(resources, prompts):
-    """Resolve requested MCP resources and prompts into chat context messages."""
+def _authorized_server_ids(requested, role_scope, enabled_servers):
+    role_servers = list(dict.fromkeys(item for item in role_scope if item in enabled_servers))
+    selected = role_servers if requested is None else [
+        item for item in dict.fromkeys(requested) if item in role_servers]
+    return selected[:8]
+
+
+def _skill_tool_allowlist(skills):
+    constraints = [{str(item) for item in skill.get('allowed_tools') or []}
+                   for skill in skills if skill.get('allowed_tools')]
+    if not constraints:
+        return frozenset(), False
+    return frozenset(set.intersection(*constraints)), True
+
+
+def _request_hash(value):
+    encoded = json.dumps(value, ensure_ascii=False, sort_keys=True,
+                         separators=(',', ':'), allow_nan=False).encode('utf-8')
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _canvas_fingerprint(raw):
+    if not isinstance(raw, str) or not raw:
+        raise ValueError('画布指纹为空')
+    try:
+        value = json.loads(raw)
+        if not isinstance(value, dict):
+            raise ValueError('画布指纹必须是对象')
+        return _request_hash(value)
+    except (TypeError, ValueError, OverflowError, RecursionError, UnicodeError) as exc:
+        raise ValueError('画布指纹无效') from exc
+
+
+async def _collect_context(resources, prompts, allowed_server_ids):
+    """Resolve only authorized MCP resources and prompts into chat context messages."""
+    allowed = set(allowed_server_ids)
     messages = []
     for ref in resources:
+        if ref.server not in allowed:
+            continue
         try:
             async with mcp_tools.pooled_session(_server(ref.server)) as client:
                 contents = await mcp_tools.read_resource(client, ref.uri)
@@ -445,6 +486,8 @@ async def _collect_context(resources, prompts):
         if text:
             messages.append({'role': 'user', 'content': f'[MCP 资源 {ref.server} · {ref.uri}]\n{text}'})
     for ref in prompts:
+        if ref.server not in allowed:
+            continue
         try:
             async with mcp_tools.pooled_session(_server(ref.server)) as client:
                 items = await mcp_tools.get_prompt(client, ref.name, ref.arguments)
@@ -468,6 +511,9 @@ async def agent(payload: AgentRequest, token: str = ''):
     stored = _owned_canvas(payload.canvasId)
     main.validate_canvas_owner(stored, token)
     approval_owner = main.account_dirname(main.get_username_by_token(token))
+    configured_servers = mcp_tools.servers()
+    configured_ids = {server.id for server in configured_servers}
+    enabled_ids = {server.id for server in configured_servers if server.enabled}
     if len(json.dumps(payload.snapshot, ensure_ascii=False).encode()) > 160000:
         raise HTTPException(400, '画布上下文过大，请减少节点文本')
     raw_nodes = payload.snapshot.get('nodes', [])
@@ -492,6 +538,19 @@ async def agent(payload: AgentRequest, token: str = ''):
     selected_ids = payload.snapshot.get('selectedNodeIds', [])
     if not isinstance(selected_ids, list) or len(selected_ids) > 24:
         raise HTTPException(400, '引用节点数量或格式无效')
+    canvas_fingerprint = ''
+    if payload.canvasFingerprint:
+        try:
+            supplied_fingerprint = _canvas_fingerprint(payload.canvasFingerprint)
+            expected_fingerprint = _request_hash({
+                key: value for key, value in payload.snapshot.items()
+                if key != 'selectedNodeIds'
+            })
+        except (TypeError, ValueError, OverflowError, RecursionError, UnicodeError):
+            raise HTTPException(400, '画布指纹无效') from None
+        if supplied_fingerprint != expected_fingerprint:
+            raise HTTPException(400, '画布指纹与画布上下文不一致')
+        canvas_fingerprint = supplied_fingerprint
     snapshot = {'nodes': nodes, 'connections': links, 'projectId': project_id,
         'connectionRules': payload.snapshot.get('connectionRules', []),
         'selectedNodeIds': [item for item in selected_ids
@@ -514,7 +573,10 @@ async def agent(payload: AgentRequest, token: str = ''):
                 media.append('data:image/png;base64,' + base64.b64encode(data).decode('ascii'))
     skill_context = []
     persona_state = None
-    server_ids = list(payload.serverIds)
+    server_ids = []
+    role_scope = []
+    allowed_cli = frozenset()
+    allowed_tools, restrict_tools = frozenset(), False
     if payload.personaId:
         from core.persona_growth import read_lines, recall_incident
         from core.persona_party import StepGuard
@@ -538,6 +600,14 @@ async def agent(payload: AgentRequest, token: str = ''):
         runtime = build_context(preset, catalog, payload.prompt, payload.skillName)
         equipped = {name: catalog[name] for name in runtime['equipped'] if name in catalog}
         searchable = {skill['name']: skill for skill in equipped.values()}
+        role_scope = runtime['scope']
+        server_ids = _authorized_server_ids(payload.serverIds, role_scope, enabled_ids)
+        allowed_cli = frozenset(item for item in role_scope if item not in configured_ids)
+        policy_skills = list(equipped.values())
+        if payload.skillName:
+            policy_skills.extend(skill for name, skill in catalog.items()
+                                 if name == payload.skillName or skill.get('name') == payload.skillName)
+        allowed_tools, restrict_tools = _skill_tool_allowlist(policy_skills)
         skill_context.extend({'role': 'user', 'content': text} for text in runtime['sections'])
         memory = recall_persona_memory(preset['id'], payload.prompt)
         if memory:
@@ -545,8 +615,6 @@ async def agent(payload: AgentRequest, token: str = ''):
         desk = desk_context(preset['id'])
         if desk:
             skill_context.append({'role': 'user', 'content': '你自己的书桌（便笺与桌上的文件，属于这个角色）：\n' + desk})
-        if not server_ids:
-            server_ids = [item for item in runtime['scope'] if item][:8]
         library = _library_dir()
 
         async def delegate(packet, readonly=False):
@@ -555,15 +623,29 @@ async def agent(payload: AgentRequest, token: str = ''):
                 return {'error': '角色不存在'}
             task = packet.get('artifact') or packet.get('question') or payload.prompt
             member_runtime = build_context(member, catalog, task)
-            member_scope = set(member_runtime['scope'])
-            member_servers = [server_id for server_id in server_ids if server_id in member_scope]
+            member_scope = member_runtime['scope']
+            member_servers = _authorized_server_ids(server_ids, member_scope, enabled_ids)
+            member_equipped = {name: catalog[name] for name in member_runtime['equipped'] if name in catalog}
+            member_allowed, member_restrict = _skill_tool_allowlist(member_equipped.values())
+            if restrict_tools:
+                member_allowed = member_allowed & allowed_tools if member_restrict else allowed_tools
+                member_restrict = True
+            member_context = PolicyContext(owner=approval_owner, entry='canvas-agent-delegate',
+                workspace_id=payload.canvasId, persona_id=member.get('id') or '',
+                allowed_tools=member_allowed, restrict_tools=member_restrict,
+                server_ids=frozenset(item for item in member_scope if item in enabled_ids),
+                allowed_cli=frozenset(item for item in member_scope if item not in configured_ids),
+                requested_server_ids=frozenset(member_servers))
+            current_session = active_session['session']
             nested = await run_agent(
                 base, headers, model, task,
                 None if readonly else snapshot, member_servers, history=[], max_rounds=6, readonly_tools=readonly,
                 system='你是小队成员。根据角色资料和只读工具回答，并说明实际结果。' if readonly else None,
                 step_guard=StepGuard(),
                 context=[{'role': 'user', 'content': text} for text in member_runtime['sections']],
-                approve=make_approver(queue, approval_owner))
+                approve=make_approver(current_session.emit, approval_owner),
+                tool_recorder=current_session.recorder,
+                policy_context=member_context)
             return {'text': (nested.get('text') or '')[:2000], 'handback': nested.get('handback'), 'readonly': readonly}
 
         persona_state = {
@@ -584,6 +666,9 @@ async def agent(payload: AgentRequest, token: str = ''):
         for ref in _ref_media(library, runtime.get('ref_images') or []):
             if len(media) < 6:
                 media.append(ref)
+    else:
+        role_scope = [server.id for server in configured_servers]
+        server_ids = _authorized_server_ids(payload.serverIds, role_scope, enabled_ids)
     if payload.skillName:
         from routers.ability_packs import resolve_skill
         package = resolve_skill(payload.skillName)
@@ -598,6 +683,11 @@ async def agent(payload: AgentRequest, token: str = ''):
                 raise HTTPException(404, '找不到所选技能文件')
             skill_context.append({'role': 'user', 'content': '本轮选择的技能规则：\n' + file.read_text(encoding='utf-8-sig')[:32000]})
 
+    policy_context = PolicyContext(owner=approval_owner, entry='canvas-agent',
+        workspace_id=payload.canvasId, persona_id=payload.personaId,
+        allowed_tools=allowed_tools, restrict_tools=restrict_tools,
+        server_ids=frozenset(item for item in role_scope if item in enabled_ids),
+        allowed_cli=allowed_cli, requested_server_ids=frozenset(server_ids))
     provider, model_name = payload.provider, payload.model
     if payload.personaId and isinstance(locals().get('runtime'), dict):
         pref = runtime.get('preferred_chat_model') or {}
@@ -608,57 +698,103 @@ async def agent(payload: AgentRequest, token: str = ''):
         base, headers, model = main.resolve_chat_provider(provider, model_name, '')
     except Exception:
         base, headers, model = main.resolve_chat_provider(payload.provider, payload.model, '')
-    queue = asyncio.Queue(maxsize=32)
+    config_snapshot = {
+        'provider': provider,
+        'model': model,
+        'canvas_id': payload.canvasId,
+        'persona_id': payload.personaId,
+        'skill_name': payload.skillName,
+        'skill_reference': payload.skillReference,
+        'include_media': payload.includeMedia,
+        'server_ids': server_ids,
+        'prompt_sha256': _request_hash(payload.prompt),
+        'snapshot_sha256': _request_hash(snapshot),
+        'history_sha256': _request_hash([item.model_dump(mode='json') for item in payload.history]),
+        'resources_sha256': _request_hash([item.model_dump(mode='json') for item in payload.resources]),
+        'prompts_sha256': _request_hash([item.model_dump(mode='json') for item in payload.prompts]),
+        'skill_context_sha256': _request_hash(skill_context),
+        'preapproved_sha256': _request_hash(sorted(payload.preapproved)),
+    }
+    active_session = {}
 
-    async def work():
-        try:
-            context = await _collect_context(payload.resources, payload.prompts)
-            result = await run_agent(base, headers, model, payload.prompt, snapshot, server_ids, emit=queue.put,
-                history=[item.model_dump() for item in payload.history],
-                preapproved=payload.preapproved,
-                include_media=payload.includeMedia,
-                approve=make_approver(queue, approval_owner),
-                context=[*skill_context, *context],
-                media=media,
-                comfy=comfy_context(payload.canvasId, token),
-                dcc=dcc_context(payload.canvasId, token),
-                persona_state=persona_state)
-            await queue.put({'type': 'result', **result})
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            await queue.put({'type': 'error', 'message': str(exc) if isinstance(exc, mcp_tools.MCPError) else 'AI 工具任务失败或超时；请查看渠道及 MCP 服务状态，外部操作不会自动重试'})
-        finally:
-            if not asyncio.current_task().cancelling():
-                await queue.put(None)
+    async def work(session):
+        active_session['session'] = session
+        context = await _collect_context(payload.resources, payload.prompts, server_ids)
+        return await run_agent(base, headers, model, payload.prompt, snapshot, server_ids, emit=session.emit,
+            history=[item.model_dump() for item in payload.history],
+            preapproved=payload.preapproved,
+            include_media=payload.includeMedia,
+            approve=make_approver(session.emit, approval_owner),
+            tool_recorder=session.recorder,
+            context=[*skill_context, *context],
+            media=media,
+            comfy=comfy_context(payload.canvasId, token),
+            dcc=dcc_context(payload.canvasId, token),
+            persona_state=persona_state, policy_context=policy_context, max_rounds=24)
+
+    from core.agent_store import StoreError
+    try:
+        run = main.AGENT_RUN_MANAGER.submit(
+            approval_owner,
+            'canvas-agent',
+            work,
+            target={'canvas_id': payload.canvasId, 'project_id': project_id or '',
+                    'canvas_fingerprint': canvas_fingerprint},
+            config_snapshot=config_snapshot,
+            budget={'max_rounds': 24, 'timeout_seconds': 600},
+            idempotency_key=payload.idempotencyKey.strip(),
+            run_id=payload.runId,
+        )
+    except StoreError as exc:
+        raise HTTPException(409, str(exc)) from None
 
     async def stream():
-        task = asyncio.create_task(work())
-        try:
-            while True:
-                event = await queue.get()
-                if event is None:
-                    break
+        yield json.dumps({'type': 'meta', 'run_id': run.run_id}, ensure_ascii=False) + '\n'
+        cursor = 0
+        while True:
+            try:
+                current = main.AGENT_RUN_MANAGER.get(approval_owner, run.run_id)
+                events = main.AGENT_RUN_MANAGER.events(approval_owner, run.run_id, after=cursor, limit=200)
+            except StoreError:
+                yield json.dumps({'type': 'error', 'message': '运行记录读取失败；外部操作不会自动重试'},
+                                 ensure_ascii=False) + '\n'
+                return
+            for event in events:
+                cursor = max(cursor, int(event.get('cursor') or 0))
+                if str(event.get('type') or '').startswith('run_'):
+                    continue
                 yield json.dumps(event, ensure_ascii=False) + '\n'
-        finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            if current.status.value in {'succeeded', 'failed', 'cancelled', 'interrupted'}:
+                report = main.AGENT_RUN_MANAGER.report(approval_owner, run.run_id)
+                if current.status.value == 'succeeded':
+                    yield json.dumps({**report, 'type': 'result'}, ensure_ascii=False) + '\n'
+                elif current.status.value == 'cancelled':
+                    yield json.dumps({'type': 'error', 'message': '运行已取消'}, ensure_ascii=False) + '\n'
+                else:
+                    yield json.dumps({'type': 'error', 'message': report.get('error') or
+                        'AI 工具任务失败或已中断；请查看运行记录，外部操作不会自动重试'},
+                        ensure_ascii=False) + '\n'
+                return
+            await asyncio.sleep(0.1)
 
-    return StreamingResponse(stream(), media_type='application/x-ndjson', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+    return StreamingResponse(stream(), media_type='application/x-ndjson',
+        headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', 'X-Agent-Run-Id': run.run_id})
 
 
-def make_approver(queue, owner):
+def make_approver(emit, owner):
     """Build the tool approval callback; it blocks the agent until the user decides."""
     import secrets
+    from core.generation_data import sanitize
 
     async def approve(request):
         approval_id = secrets.token_hex(16)
         future = asyncio.get_running_loop().create_future()
         _APPROVALS[approval_id] = (owner, future)
         try:
-            await queue.put({'type': 'approval', 'id': approval_id, 'name': request['name'],
-                'tool': request['tool'], 'risk': request['risk'], 'arguments': request['arguments']})
+            await emit({'type': 'approval', 'id': approval_id, 'name': request['name'],
+                'tool': request['tool'], 'risk': request['risk'], 'parameters': sanitize(request.get('arguments')),
+                'run_id': request.get('run_id', ''), 'step_id': request.get('step_id', ''),
+                'operation_id': request.get('operation_id', '')})
             decision = await asyncio.wait_for(future, APPROVAL_TIMEOUT)
         except asyncio.TimeoutError:
             return {'granted': False, 'remember': False}

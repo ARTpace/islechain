@@ -12,1581 +12,37 @@
 <script src="/static/modules/persona-look-editor.js?v=9c488453bdb35fab"></script>
 <script src="/static/modules/skill-drop.js?v=612dd6707ee91d46"></script>
 <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-<style>
-/* =====================================================================
-   外壳同源（studio-ui.css）+ 零黑话、零文字指引、图形直觉交互
-   ===================================================================== */
-:root {
-  --tone-pin: #d98236;
-  --tone-pin-bg: color-mix(in srgb, #e89b4c 14%, var(--ui-panel));
-  --tone-pin-ink: color-mix(in srgb, #9a4d12 84%, var(--ui-text));
-
-  --tone-auto: #3b9c7a;
-  --tone-auto-bg: color-mix(in srgb, #4cb891 14%, var(--ui-panel));
-  --tone-auto-ink: color-mix(in srgb, #1f6b51 84%, var(--ui-text));
-
-  --tone-habit: #7d68c8;
-  --tone-habit-bg: color-mix(in srgb, #8e7ad8 14%, var(--ui-panel));
-  --tone-habit-ink: color-mix(in srgb, #4f3d96 84%, var(--ui-text));
-
-  --tone-star: #e4a62e;
-  --tone-ok: #3ea574;
-  --tone-warn: #d4902c;
-  --tone-danger: #c2504f;
-  --tone-danger-bg: color-mix(in srgb, #d9706e 16%, var(--ui-panel));
-  --tone-danger-ink: color-mix(in srgb, #a83231 84%, var(--ui-text));
-}
-
-html.studio-theme-dark {
-  --tone-pin-bg: color-mix(in srgb, #e89b4c 16%, var(--ui-panel));
-  --tone-pin-ink: #f3c189;
-  --tone-auto-bg: color-mix(in srgb, #4cb891 16%, var(--ui-panel));
-  --tone-auto-ink: #8de0c2;
-  --tone-habit-bg: color-mix(in srgb, #8e7ad8 17%, var(--ui-panel));
-  --tone-habit-ink: #c6b8f5;
-  --tone-danger-bg: color-mix(in srgb, #d9706e 18%, var(--ui-panel));
-  --tone-danger-ink: #f0aaa8;
-}
-
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: var(--ui-bg);
-  color: var(--ui-text);
-  font: var(--ui-fw-regular) 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  transition: background var(--ui-t) var(--ui-ease), color var(--ui-t) var(--ui-ease);
-}
-
-button, input, select, textarea { font: inherit; color: inherit; }
-
-.app-shell {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 0 clamp(16px, 3vw, 40px) 56px;
-}
-
-/* 顶栏固定：只让下面的卡片区滚动 */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 22px 0 14px;
-  background: var(--ui-bg);
-}
-
-.seg-tabs {
-  display: inline-flex;
-  padding: 4px;
-  border-radius: var(--ui-r-pill);
-  background: var(--ui-soft);
-  gap: 2px;
-}
-
-.seg-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 16px;
-  border: 0;
-  background: transparent;
-  color: var(--ui-muted);
-  border-radius: var(--ui-r-pill);
-  cursor: pointer;
-  white-space: nowrap;
-  font-weight: var(--ui-fw-medium);
-  transition: background var(--ui-t-fast) var(--ui-ease), color var(--ui-t-fast) var(--ui-ease);
-}
-
-.seg-tab svg { width: 15px; height: 15px; flex: none; }
-.seg-tab[aria-pressed="true"] {
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
-}
-
-.search-wrap {
-  flex: 1;
-  min-width: 160px;
-  max-width: 360px;
-  margin-left: auto;
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.search-wrap svg {
-  position: absolute;
-  left: 14px;
-  width: 15px;
-  height: 15px;
-  color: var(--ui-faint);
-  pointer-events: none;
-}
-
-.search-input {
-  width: 100%;
-  height: 38px;
-  padding: 0 14px 0 38px;
-  border: 0;
-  border-radius: var(--ui-r-pill);
-  background: var(--ui-panel);
-  box-shadow: var(--ui-shadow);
-  font-size: 13.5px;
-}
-
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#searchWrap[hidden] + .top-actions { margin-left: auto; }
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 16px;
-  border-radius: var(--ui-r-pill);
-  border: 0;
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  cursor: pointer;
-  font-weight: var(--ui-fw-medium);
-  box-shadow: var(--ui-shadow);
-  white-space: nowrap;
-  transition: transform var(--ui-t-fast) var(--ui-ease-bounce), background var(--ui-t-fast) var(--ui-ease);
-}
-
-.btn:hover { transform: translateY(-1px); }
-.btn:active { transform: scale(.97); }
-.btn svg { width: 15px; height: 15px; flex: none; }
-
-.btn-primary {
-  background: color-mix(in srgb, var(--ui-accent) 16%, var(--ui-panel));
-  color: var(--ui-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent) 34%, transparent), var(--ui-shadow);
-}
-
-html:not(.studio-theme-dark) .btn-primary {
-  background: var(--ui-accent);
-  color: var(--ui-accent-ink);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-accent) 28%, transparent);
-}
-
-.btn-soft { background: var(--ui-soft); box-shadow: none; }
-.btn-icon { width: 38px; padding: 0; }
-.btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
-
-/* ---------- 分类胶囊 ---------- */
-.filter-row {
-  position: sticky;
-  top: var(--head-h, 74px);
-  z-index: 25;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: visible;
-  padding: 2px 0 20px;
-  margin-bottom: -8px;
-  background: var(--ui-bg);
-}
-
-/* 分类胶囊自己横向滚动，右侧的新建/改名按钮固定 */
-.filter-pills {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.filter-pills::-webkit-scrollbar { display: none; }
-.filter-pills .pill em {
-  margin-left: 6px;
-  font-style: normal;
-  font-size: 11px;
-  color: var(--ui-faint);
-  font-variant-numeric: tabular-nums;
-}
-.filter-pills .pill[aria-pressed="true"] em { color: inherit; opacity: .72; }
-.filter-pills .pill[data-empty="1"] { opacity: .5; }
-
-/* 收藏按钮：星形图标，按下点亮 */
-.fav-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.7; }
-.fav-toggle[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--tone-star) 18%, var(--ui-panel));
-  color: color-mix(in srgb, var(--tone-star) 82%, var(--ui-text));
-}
-.fav-toggle[aria-pressed="true"] svg { fill: var(--tone-star); stroke: var(--tone-star); }
-.filter-row::-webkit-scrollbar { display: none; }
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: var(--ui-r-pill);
-  border: 0;
-  background: var(--ui-panel);
-  color: var(--ui-muted);
-  cursor: pointer;
-  white-space: nowrap;
-  font-size: 13px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
-  transition: background var(--ui-t-fast) var(--ui-ease), color var(--ui-t-fast) var(--ui-ease);
-}
-
-.pill[aria-pressed="true"] {
-  background: var(--tone-auto-bg);
-  color: var(--tone-auto-ink);
-  font-weight: var(--ui-fw-medium);
-}
-
-/* ---------- 第一层：纯图形化角色卡片 ---------- */
-.roster-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 244px));
-  gap: 16px;
-}
-
-.char-card {
-  display: grid;
-  grid-template-rows: 1fr auto auto;
-  justify-items: center;
-  align-content: stretch;
-  gap: 2px;
-  padding: 34px 14px 38px;
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: center;
-  transition: transform .12s var(--ui-ease);
-}
-.char-card:active { transform: scale(.985); }
-
-.char-lv {
-  color: var(--tone-auto-ink);
-  font-size: 12px;
-  font-weight: var(--ui-fw-semibold);
-}
-
-.active-ring {
-  position: absolute;
-  top: 18px;
-  left: 16px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--tone-ok);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone-ok) 22%, transparent);
-}
-
-.stage-mini {
-  position: relative;
-  height: 146px;
-  display: grid;
-  place-items: center;
-  margin: 4px 0 6px;
-}
-/* 档位环境光：从上方打在立绘背后，强度由卡片档位控制（未装配不发光） */
-.stage-mini::before {
-  content: "";
-  position: absolute; left: 50%; bottom: 8px;
-  width: 150px; height: 150px; margin-left: -75px;
-  border-radius: 50%;
-  background: radial-gradient(circle,
-    color-mix(in srgb, var(--tone) 42%, transparent) 0%, transparent 68%);
-  opacity: var(--aura, 0);
-  filter: blur(9px);
-  pointer-events: none;
-  transition: opacity var(--ui-t) var(--ui-ease);
-}
-.stage-mini .island-svg { position: relative; z-index: 1; }
-
-/* 左上角职业徽记：category → 现有 Lucide 图标 */
-.rc-badge {
-  position: absolute; top: 8px; left: 12px;
-  width: 26px; height: 26px; border-radius: 9px;
-  display: grid; place-items: center;
-  background: color-mix(in srgb, var(--tone) 13%, var(--ui-soft));
-  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
-  color: color-mix(in srgb, var(--tone) 78%, var(--ui-text));
-  transition: color var(--ui-t) var(--ui-ease), border-color var(--ui-t) var(--ui-ease);
-}
-.rc-badge svg { width: 14px; height: 14px; }
-/* 已启用：徽记右下角状态点 */
-.roster-card-wrap[data-tier="active"] .rc-badge::after {
-  content: ""; position: absolute; right: -3px; bottom: -3px;
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--tone-ok);
-  box-shadow: 0 0 0 2px var(--ui-panel);
-}
-.rc-role {
-  font-size: 11px;
-  color: var(--ui-faint);
-  letter-spacing: .02em;
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.stage-mini img { height: 132px; width: auto; object-fit: contain; image-rendering: pixelated; }
-.char-card.is-hidden { opacity: .45; }
-.skill-card { position: relative; }
-.skill-remove { position: absolute; top: 8px; right: 8px; }
-.field-stack { display: grid; gap: 8px; margin-top: 12px; }
-.field-stack textarea, .field-stack input, .field-stack select { width: 100%; border: 0; border-radius: 12px; background: var(--ui-soft); padding: 10px 12px; }
-.island-svg {
-  width: 142px;
-  height: 142px;
-  image-rendering: pixelated;
-  shape-rendering: crispEdges;
-  transition: transform .34s var(--ui-ease-bounce);
-}
-
-.char-name {
-  font-size: 15.5px;
-  font-weight: var(--ui-fw-semibold);
-  margin: 0 0 12px;
-  letter-spacing: -.01em;
-}
-
-
-
-/* ---------- 第二层：角色详情与装配 ---------- */
-.detail-layout {
-  display: grid;
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-@media (max-width: 860px) { .detail-layout { grid-template-columns: 1fr; } }
-
-.hero-card {
-  border-radius: var(--ui-r-lg);
-  background: var(--ui-panel);
-  box-shadow: var(--ui-shadow);
-  padding: 24px 22px 22px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
-.stage-hero {
-  width: 206px;
-  height: 206px;
-  display: grid;
-  place-items: center;
-  position: relative;
-  margin-bottom: 8px;
-}
-
-.stage-hero::before {
-  content: '';
-  position: absolute;
-  inset: 26px;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--tone-auto) 16%, transparent) 0%, transparent 72%);
-  pointer-events: none;
-}
-
-.stage-hero .island-svg {
-  width: 194px;
-  height: 194px;
-  animation: float-idle 3.6s ease-in-out infinite;
-}
-
-.hero-name {
-  font-size: 20px;
-  font-weight: var(--ui-fw-bold);
-  margin: 0 0 6px;
-}
-
-.role-badge {
-  padding: 3px 11px;
-  border-radius: var(--ui-r-pill);
-  background: var(--ui-soft);
-  color: var(--ui-muted);
-  font-size: 12px;
-  font-weight: var(--ui-fw-medium);
-  margin-bottom: 18px;
-}
-
-/* 右侧装配面板 */
-.panel-card {
-  border-radius: var(--ui-r-lg);
-  background: var(--ui-panel);
-  box-shadow: var(--ui-shadow);
-  padding: 6px 26px 26px;
-  min-height: 430px;
-}
-
-.panel-tabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-line) 50%, transparent);
-  margin-bottom: 22px;
-}
-
-.panel-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 16px 2px 13px;
-  border: 0;
-  background: none;
-  color: var(--ui-muted);
-  cursor: pointer;
-  font-size: 14.5px;
-  font-weight: var(--ui-fw-medium);
-}
-
-.panel-tab svg { width: 16px; height: 16px; }
-.panel-tab:hover { color: var(--ui-text); }
-.panel-tab[aria-selected="true"] { color: var(--ui-text); font-weight: var(--ui-fw-semibold); }
-.panel-tab[aria-selected="true"]::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2.5px;
-  border-radius: 2px;
-  background: var(--tone-auto);
-}
-
-.tab-extra {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.group-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: var(--ui-fw-semibold);
-  color: var(--ui-muted);
-  margin: 0 0 12px;
-}
-
-.group-label svg { width: 14px; height: 14px; }
-
-/* 常驻槽（2 列） */
-.pin-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
-@media (max-width: 600px) { .pin-grid { grid-template-columns: 1fr; } }
-
-.slot-pin {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  height: 76px;
-  padding: 0 16px;
-  border-radius: var(--ui-r);
-  background: var(--tone-pin-bg);
-  cursor: pointer;
-  transition: transform var(--ui-t-fast) var(--ui-ease-bounce);
-}
-
-.slot-pin:hover { transform: translateY(-2px); }
-
-.slot-pin.is-empty {
-  background: transparent;
-  border: 1.5px dashed color-mix(in srgb, var(--ui-line-strong) 72%, transparent);
-  justify-content: center;
-  color: var(--ui-faint);
-}
-
-.slot-pin.is-empty:hover {
-  border-color: var(--tone-pin);
-  color: var(--tone-pin-ink);
-}
-
-.slot-pin.is-empty svg { width: 20px; height: 20px; }
-
-.slot-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  background: color-mix(in srgb, var(--ui-panel) 74%, transparent);
-  color: var(--tone-pin-ink);
-}
-.slot-icon svg { width: 19px; height: 19px; }
-
-.slot-meta { min-width: 0; flex: 1; }
-.slot-name {
-  font-size: 14px;
-  font-weight: var(--ui-fw-semibold);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-bottom: 3px;
-}
-
-/* 可升级微光小箭头（无需横幅文字指引） */
-.upgrade-pill {
-  position: absolute;
-  top: -7px;
-  right: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--ui-r-pill);
-  border: 0;
-  background: var(--tone-star);
-  color: #1f1706;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--tone-star) 45%, transparent);
-  transition: transform var(--ui-t-fast) var(--ui-ease-bounce);
-}
-.upgrade-pill:hover { transform: scale(1.08); }
-.upgrade-pill svg { width: 12px; height: 12px; }
-
-.slot-del {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 0;
-  background: color-mix(in srgb, var(--ui-panel) 85%, transparent);
-  color: var(--ui-muted);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--ui-t-fast) var(--ui-ease);
-}
-.slot-pin:hover .slot-del,
-.slot-auto:hover .slot-del { opacity: 1; }
-.slot-del svg { width: 13px; height: 13px; }
-
-/* 按需槽（4 列） */
-.auto-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 24px;
-}
-
-@media (max-width: 620px) { .auto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
-.slot-auto {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 112px;
-  padding: 12px 10px;
-  border-radius: var(--ui-r);
-  background: var(--tone-auto-bg);
-  cursor: pointer;
-  text-align: center;
-  transition: transform var(--ui-t-fast) var(--ui-ease-bounce);
-}
-
-.slot-auto:hover { transform: translateY(-2px); }
-.slot-auto .slot-icon {
-  width: 40px;
-  height: 40px;
-  color: var(--tone-auto-ink);
-}
-.slot-auto .slot-name { font-size: 13px; max-width: 100%; margin: 0; }
-
-.slot-auto.is-empty {
-  background: transparent;
-  border: 1.5px dashed color-mix(in srgb, var(--ui-line-strong) 72%, transparent);
-  color: var(--ui-faint);
-}
-.slot-auto.is-empty:hover { border-color: var(--tone-auto); color: var(--tone-auto-ink); }
-.slot-auto.is-empty svg,
-.slot-auto.is-locked svg { width: 20px; height: 20px; }
-
-.slot-auto.is-locked {
-  background: color-mix(in srgb, var(--ui-soft) 55%, transparent);
-  color: var(--ui-faint);
-  cursor: default;
-}
-.slot-auto.is-locked:hover { transform: none; }
-
-.stars {
-  display: inline-flex;
-  gap: 2px;
-  color: var(--tone-star);
-}
-.stars svg { width: 11px; height: 11px; fill: currentColor; }
-.stars svg.dim { opacity: .22; }
-
-/* 工具条（纯图标 + 状态点） */
-.tools-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 18px;
-  border-top: 1px solid color-mix(in srgb, var(--ui-line) 46%, transparent);
-}
-
-.tool-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--ui-r-pill);
-  background: var(--ui-soft);
-  font-size: 12.5px;
-}
-
-.dot { width: 7px; height: 7px; border-radius: 50%; }
-.dot.ok { background: var(--tone-ok); }
-.dot.warn { background: var(--tone-warn); }
-
-/* ---------- 页签 2：习惯（零弹窗行内添加） ---------- */
-.habit-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.habit-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 12px 9px 14px;
-  border-radius: 16px;
-  background: var(--ui-soft);
-  font-size: 13px;
-  max-width: 100%;
-}
-
-.habit-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-}
-
-.habit-del {
-  border: 0;
-  background: none;
-  color: var(--ui-faint);
-  cursor: pointer;
-  padding: 2px;
-  display: grid;
-  place-items: center;
-}
-.habit-del:hover { color: var(--ui-text); }
-.habit-del svg { width: 13px; height: 13px; }
-
-.habit-add-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 1.5px dashed color-mix(in srgb, var(--ui-line-strong) 75%, transparent);
-  background: transparent;
-  color: var(--ui-faint);
-  cursor: pointer;
-}
-.habit-add-btn:hover { border-color: var(--tone-habit); color: var(--tone-habit-ink); }
-.habit-add-btn svg { width: 16px; height: 16px; }
-
-.habit-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.habit-inline input {
-  height: 38px;
-  width: 240px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 16px;
-  background: var(--ui-soft);
-  font-size: 13px;
-}
-
-/* ---------- 页签 3：风格（极简双端滑条 + 代码开关） ---------- */
-.style-grid {
-  display: grid;
-  gap: 18px;
-}
-
-.slider-item {
-  display: grid;
-  grid-template-columns: 56px 1fr 56px;
-  align-items: center;
-  gap: 14px;
-  font-size: 13px;
-  color: var(--ui-muted);
-}
-
-.slider-item span:last-child { text-align: right; }
-
-.slider-item input {
-  width: 100%;
-  accent-color: var(--tone-auto);
-  cursor: pointer;
-}
-
-.sheet { display: grid; gap: 18px; }
-.sheet-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
-.sheet-field { display: grid; gap: 8px; min-width: 0; color: var(--ui-muted); font-size: 13px; }
-.sheet-field input, .sheet-field textarea, .sheet-field select {
-  width: 100%;
-  border: 0;
-  border-radius: 12px;
-  background: var(--ui-soft);
-  color: var(--ui-text);
-  padding: 12px 14px;
-  line-height: 1.65;
-}
-.sheet-field textarea { resize: vertical; }
-.sheet-field textarea.tall { min-height: 360px; }
-.sheet-field textarea.mid { min-height: 220px; }
-.sheet-field textarea.short { min-height: 88px; }
-@media (max-width: 720px) { .sheet-row { grid-template-columns: 1fr; } }
-
-/* ---------- 技能库视图：紧凑目录卡 ---------- */
-.skill-library-grid {
-  align-items: stretch;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
-  gap: 12px;
-}
-/* 技能卡不吃人设卡的最小高度，内容多高就多高 */
-.skill-library-grid .roster-card-wrap { min-height: 0; }
-
-.skill-front {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 14px 14px 13px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: grab;
-  touch-action: pan-y;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-.skill-front:active { cursor: grabbing; }
-
-.skill-front-head { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-width: 0; }
-
-.skill-front-icon {
-  position: relative;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--ui-soft);
-  color: var(--ui-muted);
-}
-.skill-front-icon svg { width: 16px; height: 16px; }
-/* 最近打开过：图标右上角一个小点 */
-.skill-front-icon.is-recent::after {
-  content: "";
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ui-accent);
-  box-shadow: 0 0 0 2px var(--ui-panel);
-}
-
-.skill-front-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 4px 22px 0 0;
-  font-size: 14.5px;
-  font-weight: var(--ui-fw-semibold);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.skill-front-stars {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  color: var(--tone-star);
-}
-.skill-front-stars svg { width: 9px; height: 9px; fill: currentColor; }
-.skill-front-stars svg.dim { opacity: .22; }
-/* 收藏星在卡片右上角，位置和角色卡一致 */
-.skill-catalog .roster-star { top: 10px; right: 10px; }
-
-.skill-front-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.skill-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 21px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--ui-soft);
-  color: var(--ui-muted);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.skill-chip svg { width: 10px; height: 10px; opacity: .6; }
-.skill-chip.is-builtin { color: var(--ui-faint); }
-
-.skill-front-desc {
-  margin: 0;
-  min-height: 37px;
-  color: var(--ui-muted);
-  font-size: 12px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* 拖动时：原卡变淡 + 跟随的小卡 + 分类胶囊变"盒子" */
-.skill-library-grid .roster-card-wrap.is-dragging { opacity: .3; }
-.drag-ghost {
-  position: fixed;
-  z-index: 90;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: 260px;
-  padding: 9px 14px 9px 10px;
-  border-radius: var(--ui-r);
-  background: var(--ui-panel);
-  box-shadow: var(--ui-shadow-strong), inset 0 0 0 1.5px color-mix(in srgb, var(--ui-accent) 42%, transparent);
-  transform: translate(-50%, calc(-50% - 42px)) rotate(-1.5deg);
-}
-.drag-ghost .skill-front-icon { width: 28px; height: 28px; border-radius: 9px; }
-.drag-ghost .drag-name { font-size: 13.5px; font-weight: var(--ui-fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.drag-ghost .drag-cat { flex: none; font-size: 11.5px; color: var(--ui-muted); white-space: nowrap; }
-
-.skill-categories.drop-active { overflow: visible; }
-.skill-categories.drop-active .pill {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ui-accent) 32%, transparent);
-  transition: transform var(--ui-t-fast) var(--ui-ease-bounce), background var(--ui-t-fast) var(--ui-ease), color var(--ui-t-fast) var(--ui-ease);
-}
-.skill-categories.drop-active .pill.is-over {
-  background: var(--ui-accent);
-  color: var(--ui-accent-ink);
-  transform: scale(1.08);
-}
-.skill-categories .pill[data-empty="1"] { opacity: .5; }
-.skill-categories.drop-active .pill[data-empty="1"] { opacity: 1; }
-
-/* 平板：热区放大到手指尺寸 */
-@media (pointer: coarse) {
-  .skill-front { padding: 16px 16px 15px; gap: 9px; }
-  .skill-chip { height: 30px; padding: 0 11px; font-size: 12.5px; }
-  .skill-front-title { font-size: 15.5px; }
-  .skill-front-icon { width: 38px; height: 38px; border-radius: 12px; }
-  .skill-categories .pill { height: 40px; }
-  .btn { height: 44px; }
-}
-/* ---------- 技能规则极简编辑窗 ---------- */
-#skillStudio {
-  position: relative;
-  width: min(1080px, calc(100% - 32px));
-  height: min(760px, 88vh);
-  max-height: none;
-  padding: 0;
-  overflow: hidden;
-}
-#skillStudio[open] { display: block; }
-.skill-studio-rule {
-  box-sizing: border-box;
-  width: 100%; height: 100%;
-  border: 0; border-radius: 0; outline: none; box-shadow: none;
-  background: transparent; color: var(--ui-text);
-  padding: 30px 34px; resize: none;
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
-  font-size: 13px; line-height: 1.8;
-  overflow-wrap: anywhere;
-}
-.studio-close {
-  position: absolute; top: 12px; right: 12px;
-  width: 28px; height: 28px; padding: 0;
-  border: 0; background: transparent; color: var(--ui-muted);
-  opacity: .45; cursor: pointer; z-index: 1;
-}
-.studio-close:hover { opacity: 1; }
-.studio-close svg { width: 18px; height: 18px; }
-
-/* ---------- 轻量弹窗 ---------- */
-dialog {
-  width: min(460px, calc(100% - 28px));
-  max-height: 82vh;
-  overflow: auto;
-  border: 0;
-  border-radius: var(--ui-r-lg);
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  box-shadow: var(--ui-shadow-strong);
-  padding: 20px 22px 22px;
-}
-
-dialog::backdrop {
-  background: rgba(15, 18, 24, .44);
-  backdrop-filter: blur(4px);
-}
-
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-.modal-head h3 { margin: 0; font-size: 16px; font-weight: var(--ui-fw-semibold); }
-
-.picker-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.picker-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 16px 12px;
-  border-radius: var(--ui-r);
-  background: var(--ui-soft);
-  border: 0;
-  cursor: pointer;
-  text-align: center;
-  transition: transform var(--ui-t-fast) var(--ui-ease-bounce);
-}
-.picker-tile:hover { transform: translateY(-2px); }
-
-/* 选技能浮层：先按平板浮动面板打磨质感，定位仍是居中模态，下一阶段再改锚定浮层。
-   遮罩只做轻微区分、不压暗整页，为「浮在卡片旁边」的观感留好视觉底子。 */
-#pickerDialog { width:min(560px,calc(100% - 28px)); padding:18px 20px 22px;
-  border:1px solid var(--ui-line); }
-#pickerDialog::backdrop { background:color-mix(in srgb,var(--ui-bg) 32%,transparent); backdrop-filter:none; }
-#pickerDialog .modal-head { margin-bottom:12px; }
-#pickerDialog .picker-grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:12px; }
-#pickerDialog .picker-tile { border:1px solid transparent;
-  transition:transform var(--ui-t-fast) var(--ui-ease-bounce), border-color var(--ui-t-fast) var(--ui-ease),
-             background var(--ui-t-fast) var(--ui-ease); }
-#pickerDialog .picker-tile:hover { border-color:var(--ui-line-strong); background:var(--ui-panel); }
-#pickerDialog .picker-tile:active { filter:brightness(.96); }
-#pickerDialog[open] { animation:picker-in var(--ui-t) var(--ui-ease-bounce) both; }
-@keyframes picker-in { from { opacity:0; transform:scale(.96) translateY(6px); } to { opacity:1; transform:none; } }
-@media (prefers-reduced-motion:reduce) { #pickerDialog[open] { animation:none; } }
-
-.match-dot {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--tone-pin);
-}
-
-.form-grid { display: grid; gap: 14px; }
-.field { display: grid; gap: 6px; }
-.field input, .field select, .field textarea {
-  border: 0;
-  border-radius: var(--ui-r-sm);
-  background: var(--ui-soft);
-  padding: 10px 12px;
-  width: 100%;
-}
-.field textarea { min-height: 76px; resize: vertical; }
-
-.icon-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.icon-choice {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  border: 0;
-  background: var(--ui-soft);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  color: var(--ui-muted);
-}
-.icon-choice svg { width: 17px; height: 17px; }
-.icon-choice[aria-pressed="true"] {
-  background: var(--tone-auto-bg);
-  color: var(--tone-auto-ink);
-}
-
-.diff-box {
-  padding: 12px 14px;
-  border-radius: var(--ui-r);
-  background: var(--tone-auto-bg);
-  color: var(--tone-auto-ink);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.modal-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%) translateY(14px);
-  padding: 9px 16px;
-  border-radius: var(--ui-r-pill);
-  background: var(--ui-text);
-  color: var(--ui-bg);
-  font-size: 13px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .2s var(--ui-ease), transform .24s var(--ui-ease-spring);
-  z-index: 40;
-}
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
-/* 带“撤销”的提示条：改错了能自己改回来，不用弹确认 */
-.toast.with-action {
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px 8px 18px;
-}
-.toast.with-action button {
-  flex: none;
-  border: 0;
-  border-radius: var(--ui-r-pill);
-  background: color-mix(in srgb, var(--ui-bg) 16%, transparent);
-  color: var(--ui-bg);
-  font-size: 13px;
-  font-weight: var(--ui-fw-medium);
-  padding: 6px 14px;
-  cursor: pointer;
-}
-.toast.with-action button:hover { background: color-mix(in srgb, var(--ui-bg) 28%, transparent); }
-
-@keyframes float-idle {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-}
-
-.detail-layout { grid-template-columns:minmax(0, 1fr); gap:8px; }
-.detail-layout .hero-card { display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; }
-.detail-identity { display:flex; align-items:center; gap:8px; flex:1 1 180px; min-width:0; position:relative; }
-.detail-identity .hero-name { margin:0; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1 1 auto; min-width:0; }
-.detail-identity .detail-edit, .detail-identity .detail-transfer { flex:none; }
-/* 详情页不再单独占一行顶栏：返回 / 启用并入 hero，全部是图标按钮 */
-.detail-actions { display:flex; align-items:center; gap:6px; flex:none; }
-.detail-identity .detail-action { flex:none; width:34px; height:34px; min-width:34px; padding:0; }
-.detail-identity .detail-action svg { width:16px; height:16px; }
-/* 导入导出：名称行上一个图标按钮，点开才是具体方式，避免每个动作各占一个按钮 */
-.card-transfer-menu {
-  position:absolute; top:calc(100% + 6px); right:0; z-index:30; min-width:214px;
-  display:grid; gap:2px; padding:6px; border-radius:var(--ui-r);
-  background:var(--ui-panel); border:1px solid var(--ui-line); box-shadow:0 14px 34px rgba(0,0,0,.38);
-}
-.card-transfer-menu button {
-  display:flex; align-items:center; gap:8px; width:100%; padding:8px 9px;
-  border:0; border-radius:var(--ui-r-sm); background:transparent; color:var(--ui-text);
-  font:inherit; font-size:13px; text-align:left; cursor:pointer;
-}
-.card-transfer-menu button:hover, .card-transfer-menu button:focus-visible { background:var(--ui-soft); }
-.card-transfer-menu button svg { width:16px; height:16px; flex:none; color:var(--ui-muted); }
-.card-transfer-menu button span { flex:1; min-width:0; }
-.card-transfer-menu button small { flex:none; color:var(--ui-muted); font-size:11px; }
-.detail-avatar svg { width:46px; height:46px; display:block; }
-.detail-avatar img { width:46px; height:46px; object-fit:cover; border-radius:10px; display:block; }
-.detail-layout .hero-card .role-badge { margin:0; }
-.skill-catalog { display:grid; gap:12px; }
-.skill-category-bar {
-  grid-column:1/-1;
-  position: sticky;
-  top: var(--head-h, 74px);
-  z-index: 25;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 0 16px;
-  margin-bottom: -4px;
-  background: var(--ui-bg);
-}
-.skill-category-bar > button { flex:none; }
-.skill-categories { flex:1; min-width:0; display:flex; gap:6px; overflow-x:auto; padding:3px 10px 3px 3px; }
-.skill-categories > button { flex:none; white-space:nowrap; }
-.skill-categories .pill em {
-  margin-left: 6px;
-  font-style: normal;
-  font-size: 11px;
-  color: var(--ui-faint);
-  font-variant-numeric: tabular-nums;
-}
-.skill-categories .pill[aria-pressed="true"] em { color: inherit; opacity: .72; }
-
-/* 编辑模式：分类胶囊就地变成输入框 */
-.skill-categories .category-input {
-  flex: none;
-  height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--ui-r-pill);
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  font-size: 13px;
-  outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--ui-accent);
-}
-.skill-categories .category-input::selection { background: color-mix(in srgb, var(--ui-accent) 30%, transparent); }
-.skill-category-bar .btn-sm { flex: none; }
-.skill-count {
-  flex: none;
-  font-size: 12.5px;
-  color: var(--ui-faint);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-/* 排序按钮与菜单在顶栏，见 #skillSortBtn */
-
-/* 导入二选一：点一个按钮，选文件夹或 ZIP */
-.skill-import-menu {
-  position: fixed;
-  z-index: 60;
-  min-width: 170px;
-  padding: 6px;
-  display: grid;
-  gap: 1px;
-  border-radius: var(--ui-r);
-  background: var(--ui-panel);
-  box-shadow: var(--ui-shadow-strong);
-}
-.skill-import-menu button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--ui-r-xs);
-  background: transparent;
-  color: var(--ui-muted);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.skill-import-menu button:hover { background: var(--ui-soft); color: var(--ui-text); }
-.skill-import-menu button svg { width: 14px; height: 14px; opacity: .65; flex: none; }
-
-/* 排序菜单：和导入菜单同一套壳，右侧打勾表示当前项 */
-.skill-sort-menu button { justify-content: space-between; }
-.skill-sort-menu button > span { flex: 1; text-align: left; }
-.skill-sort-menu button svg { opacity: 0; }
-.skill-sort-menu button.is-active svg { opacity: .9; }
-
-#skillSortBtn span { white-space: nowrap; }
-/* 所有槽位恒等尺寸：行高固定，卡片内容不参与撑高，名称再长也不变形 */
-.compact-skills { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr)); gap:12px; grid-auto-rows:72px; }
-.compact-skill { display:flex; align-items:center; gap:8px; height:72px; min-height:72px; overflow:hidden;
-  border-radius:var(--ui-r); background:var(--ui-panel); border:1px solid var(--ui-line); padding:8px 10px; box-shadow:var(--ui-shadow);
-  transition:transform var(--ui-t-fast) var(--ui-ease-bounce), box-shadow var(--ui-t-fast) var(--ui-ease),
-             border-color var(--ui-t-fast) var(--ui-ease), background var(--ui-t-fast) var(--ui-ease); }
-.compact-skill:has(.skill-toggle[aria-checked="true"]) { background:var(--tone-auto-bg); }
-.compact-skill-view { flex:1; min-width:0; display:flex; align-items:center; gap:8px; text-align:left; cursor:pointer; border:0; background:transparent; color:inherit; font:inherit; padding:2px; }
-/* 文字一律单行省略：显示字数由卡片宽度决定，完整内容走 title，不影响尺寸 */
-.compact-skill-view > span:not(.slot-icon) { flex:1; min-width:0; overflow:hidden; }
-.compact-skill-view strong,.compact-skill-view small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.compact-skill-view small { color:var(--ui-muted); }
-.compact-skill-view .slot-icon { flex:none; width:36px; height:36px; }
-.loadout-group > header,.inspector-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.loadout-group > header { justify-content:space-between; margin:0 0 8px; }
-.loadout-group + .loadout-group { margin-top:14px; }
-.loadout-group h3 { display:flex; align-items:center; gap:5px; font-size:14px; margin:0; }
-.loadout-group h3 svg { width:16px; height:16px; }
-/* 装备槽：固定数量的卡片。空槽本身既是「点击添加」入口，也是拖入落点，
-   所以不再放单独的添加按钮，也不整组泛光——拖到哪张卡片就点亮哪一张。
-   这始终是桌面端应用，界面语言借平板式应用：卡片层次、就地浮层、直接拖放、
-   明确的可按压反馈。不做触屏设备适配，鼠标键盘始终是主输入。 */
-.loadout-group { position:relative; border-radius:var(--ui-r); }
-.loadout-group .compact-skills { position:relative; }
-.loadout-group > header > .btn { opacity:.7; transition:opacity var(--ui-t-fast) var(--ui-ease); }
-.loadout-group > header > .btn:hover,.loadout-group > header > .btn:focus-visible { opacity:1; }
-.skill-slot { position:relative; height:72px; min-height:72px; overflow:hidden;
-  transition:border-color var(--ui-t-fast) var(--ui-ease), box-shadow var(--ui-t-fast) var(--ui-ease),
-             background var(--ui-t-fast) var(--ui-ease), transform var(--ui-t-fast) var(--ui-ease-bounce); }
-/* 鼠标悬停用「向外放大 + 加深投影」表达抬起。不能用位移或缩小——
-   指针停在卡片边缘时会反复触发 hover，或让 mousedown/mouseup 落在不同元素上导致点击丢失。 */
-.skill-slot:hover { transform:scale(1.012); box-shadow:var(--ui-shadow-strong); }
-.skill-slot:active { box-shadow:var(--ui-shadow); filter:brightness(.97); }
-/* 卡片按钮：尺寸恒定，名称再长也不挤压；平时安静，指针落上去才浮现。
-   项目里另有 .skill-card .skill-remove 的绝对定位规则（技能库卡片专用），
-   这里强制槽位内所有按钮留在 flex 流内，避免类名撞上后按钮浮起来压住名称与开关。 */
-.skill-slot > button { position:relative; }
-.skill-slot > .btn-icon { flex:none; width:28px; height:28px; min-width:28px; padding:0;
-  opacity:.5; transition:opacity var(--ui-t-fast) var(--ui-ease), background var(--ui-t-fast) var(--ui-ease); }
-.skill-slot:hover > .btn-icon,.skill-slot:focus-within > .btn-icon { opacity:1; }
-/* 通用 .btn 的位移/缩放在小按钮上会造成边缘 hover 抖动与点击落空，这里统一关掉 */
-.skill-slot > .btn:hover,.skill-slot > .btn:active { transform:none; }
-/* 启用/停用 → 开关：轨道 + 滑块，固定 34×20 */
-.skill-toggle { position:relative; flex:none; width:34px; height:20px; padding:0;
-  border:1px solid var(--ui-line-strong); border-radius:var(--ui-r-pill);
-  background:color-mix(in srgb,var(--ui-line-strong) 20%,var(--ui-panel)); cursor:pointer; opacity:.85;
-  transition:background var(--ui-t-fast) var(--ui-ease), border-color var(--ui-t-fast) var(--ui-ease), opacity var(--ui-t-fast) var(--ui-ease); }
-.skill-slot:hover > .skill-toggle,.skill-slot:focus-within > .skill-toggle { opacity:1; }
-.skill-toggle::after { content:''; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%;
-  background:var(--ui-text);
-  transition:transform var(--ui-t-fast) var(--ui-ease-bounce), background var(--ui-t-fast) var(--ui-ease); }
-.skill-toggle[aria-checked="true"] { background:var(--tone-auto); border-color:var(--tone-auto); }
-.skill-toggle[aria-checked="true"]::after { transform:translateX(14px); background:var(--ui-panel); }
-/* 删除两段式：第一下进入确认态（红色 + 垃圾桶），再点一次才真删 */
-.skill-slot-remove.is-armed { color:var(--tone-danger-ink); border:1px solid var(--tone-danger);
-  background:var(--tone-danger-bg); opacity:1; }
-.skill-slot.is-empty { justify-content:center; gap:10px; padding:10px 12px; text-align:left; cursor:pointer;
-  border-style:dashed; border-color:color-mix(in srgb,var(--ui-line-strong) 70%,transparent);
-  background:color-mix(in srgb,var(--ui-soft) 30%,transparent); color:var(--ui-muted); font:inherit; }
-.skill-slot.is-empty:hover { border-color:var(--tone-pin); color:var(--ui-text);
-  background:color-mix(in srgb,var(--tone-pin-bg) 60%,transparent); }
-.skill-slot.is-empty:active { filter:brightness(.96); }
-.skill-slot.is-empty > .slot-icon { width:36px; height:36px; border-radius:11px;
-  background:transparent; border:1px dashed currentColor; color:inherit; }
-.skill-slot.is-empty > .slot-icon svg { width:18px; height:18px; }
-.skill-slot-copy { min-width:0; display:grid; gap:3px; }
-.skill-slot-copy strong,.skill-slot-copy small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.skill-slot-copy strong { font-size:13px; font-weight:var(--ui-fw-semibold); }
-.skill-slot-copy small { font-size:11px; line-height:1.35; color:var(--ui-muted); }
-/* 拖入时卡片抬起接住，不再用整块遮罩盖住内容；提示收成底部一枚胶囊 */
-.skill-slot.is-dropping { border-color:var(--tone-pin); border-style:solid;
-  transform:scale(1.02);
-  box-shadow:0 0 0 2px var(--tone-pin), var(--ui-shadow-strong);
-  background:color-mix(in srgb,var(--tone-pin-bg) 55%,transparent); }
-.skill-slot.is-dropping::after,.skill-slot.is-busy::after {
-  content:'松手装入'; position:absolute; left:50%; bottom:6px; transform:translateX(-50%); z-index:3;
-  pointer-events:none; white-space:nowrap; padding:3px 10px; border-radius:var(--ui-r-pill);
-  font-size:11px; font-weight:var(--ui-fw-semibold);
-  color:var(--tone-pin-ink); background:var(--ui-panel); box-shadow:var(--ui-shadow); }
-.skill-slot.is-busy { pointer-events:none; opacity:.75; }
-.skill-slot.is-busy::after { content:'安装中…'; }
-@media (prefers-reduced-motion:reduce) {
-  .skill-slot,.skill-slot > .btn-icon,.skill-toggle,.skill-toggle::after { transition:none; }
-  .skill-slot:hover,.skill-slot.is-dropping { transform:none; }
-}
-.roster-card-wrap {
-  --tone:var(--ui-line); --aura:0;
-  position:relative; min-width:0; min-height:290px; perspective:850px;
-  border-radius:var(--ui-r-lg); background:var(--ui-panel); box-shadow:var(--ui-shadow);
-  transform:perspective(850px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
-  transition:transform var(--ui-t) var(--ui-ease), box-shadow var(--ui-t) var(--ui-ease);
-}
-/* 技能卡不参与档位视觉 */
-.roster-card-wrap.skill-card-wrap { --tone:transparent; --aura:0; }
-/* 档位：用真实装配状态分四档，配色复用页面已有 tone，不新增色板 */
-.roster-card-wrap[data-tier="partial"] { --tone:var(--tone-pin); --aura:.5; }
-.roster-card-wrap[data-tier="full"] { --tone:var(--tone-habit); --aura:.78; }
-.roster-card-wrap[data-tier="active"] { --tone:var(--tone-auto); --aura:1; }
-
-.roster-faces { display:grid; min-height:290px; transform-style:preserve-3d; transition:transform 360ms var(--ui-ease); }
-.roster-card-wrap.is-flipped .roster-faces { transform:rotateY(180deg); }
-.roster-face { position:relative; grid-area:1/1; min-width:0; backface-visibility:hidden; border-radius:inherit; }
-/* 档位描边：1px 渐变内描边，整圈有底色、对角更亮，不做整圈粗边 */
-.roster-face::before {
-  content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none;
-  background:linear-gradient(155deg,
-    color-mix(in srgb,var(--tone) 88%,transparent) 0%,
-    color-mix(in srgb,var(--tone) 26%,transparent) 20%,
-    color-mix(in srgb,var(--tone) 13%,transparent) 48%,
-    color-mix(in srgb,var(--tone) 26%,transparent) 76%,
-    color-mix(in srgb,var(--tone) 64%,transparent) 100%);
-  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor; mask-composite:exclude;
-}
-/* 启用中：额外一层极淡内圈，表示已生效 */
-.roster-card-wrap[data-tier="active"] .roster-face {
-  box-shadow:inset 0 0 24px color-mix(in srgb,var(--tone) 7%,transparent);
-}
-
-.roster-back { transform:rotateY(180deg); height:290px; padding:40px 18px 38px; box-sizing:border-box; overflow:auto; }
-.roster-back:not(.skill-back) {
-  padding:14px 14px 36px;
-  display:flex; flex-direction:column; justify-content:space-between;
-}
-.roster-card-wrap .char-name { margin:0; overflow-wrap:anywhere; }
-
-/* 收藏与翻面：翻面入口常驻低透明，不藏成 hover 才可见 */
-.roster-star { position:absolute; top:6px; right:6px; z-index:2; }
-.roster-flip {
-  position:absolute; left:50%; bottom:7px; z-index:2; transform:translateX(-50%);
-  display:inline-flex; align-items:center; gap:4px;
-  height:22px; padding:0 9px; border-radius:var(--ui-r-pill);
-  border:1px solid transparent; background:transparent;
-  color:var(--ui-faint); font-size:11px; cursor:pointer;
-  opacity:.55;
-  transition:opacity var(--ui-t) var(--ui-ease), color var(--ui-t) var(--ui-ease),
-             background var(--ui-t) var(--ui-ease), border-color var(--ui-t) var(--ui-ease);
-}
-.roster-flip svg { width:12px; height:12px; }
-.roster-card-wrap:hover .roster-flip {
-  opacity:1;
-  background:color-mix(in srgb,var(--ui-soft) 70%,transparent);
-  border-color:color-mix(in srgb,var(--ui-line) 85%,transparent);
-}
-.roster-flip:hover { color:var(--tone); }
-
-.roster-icon.btn { background:transparent; border-color:transparent; box-shadow:none; }
-.roster-icon.btn:hover { background:transparent; border-color:transparent; color:var(--tone-auto-ink); }
-.roster-star svg { fill:none; stroke:currentColor; stroke-width:1.6; }
-.roster-star[aria-pressed="true"] svg { fill:var(--tone-star); color:var(--tone-star); }
-
-/* ---------- 卡背：等级 / 经验 / 简介 / 技能与装备 ---------- */
-.rc-head { display:flex; align-items:center; gap:8px; min-width:0; padding-right:24px; }
-.rc-head .char-name { font-size:14.5px; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.rc-rule { height:1px; background:var(--ui-line); margin:10px 0 8px; opacity:.7; }
-.rc-desc {
-  display:block; width:100%; margin:0; padding:0; border:0; background:transparent;
-  text-align:left; cursor:pointer; font:inherit; color:var(--ui-muted);
-  font-size:11.5px; line-height:1.65;
-}
-.rc-desc span {
-  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical;
-  overflow:hidden;
-}
-.rc-stats { display:grid; gap:6px; }
-.rc-stat {
-  display:grid; grid-template-columns:16px 1fr auto; align-items:center; gap:7px;
-  font-size:12px; color:var(--ui-muted);
-}
-.rc-stat svg { width:14px; height:14px; color:var(--ui-faint); }
-.rc-stat b { color:var(--ui-text); font-weight:var(--ui-fw-semibold); font-variant-numeric:tabular-nums; font-size:12.5px; }
-.rc-stat b em { font-style:normal; color:var(--ui-faint); font-weight:var(--ui-fw-regular); font-size:11px; }
-.rc-skills { display:flex; gap:3px; flex-wrap:wrap; padding-left:23px; }
-.rc-pip {
-  width:22px; height:22px; padding:0; border-radius:7px; cursor:pointer;
-  display:grid; place-items:center;
-  background:var(--ui-soft); border:1px solid var(--ui-line); color:var(--ui-muted);
-}
-.rc-pip svg { width:12px; height:12px; }
-.rc-pip:hover { color:var(--ui-text); border-color:var(--ui-line-strong); }
-.rc-more, .rc-none { font-size:11px; color:var(--ui-faint); align-self:center; }
-.rc-slots { display:flex; gap:3px; padding-left:23px; }
-.rc-slot {
-  width:9px; height:9px; border-radius:2px; padding:0; border:1px solid var(--ui-line);
-  background:var(--ui-soft);
-}
-.rc-slot.on { background:color-mix(in srgb,var(--tone) 70%,transparent); border-color:transparent; }
-.rc-slot:not(.on) { cursor:default; }
-
-.roster-readonly { max-height:60vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
-.stage-mini img { transition:transform var(--ui-t) var(--ui-ease); }
-@keyframes rc-breathe { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-3px); } }
-@media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  .roster-card-wrap:hover {
-    transform:perspective(850px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-2px);
-    box-shadow:var(--ui-shadow-strong);
-  }
-  .roster-card-wrap:hover .stage-mini :is(img,.island-svg) { animation:rc-breathe 3.4s ease-in-out infinite; }
-  .roster-card-wrap:hover .stage-mini::before { opacity:calc(var(--aura) * 1.15); }
-}
-@media (prefers-reduced-motion:reduce) {
-  .roster-faces { transition:none; }
-  .roster-card-wrap, .roster-card-wrap:hover { transform:none; }
-}
-.skill-rule-editor { width:min(620px, calc(100% - 24px)); }
-
-.category-chip { display:inline-flex; align-items:center; gap:3px; }
-.category-chip input { width:9em; font:inherit; }
-.detail-layout .panel-card { min-height:0; padding:10px 12px 12px; }
-.detail-layout .panel-tabs { display:flex; flex-wrap:nowrap; gap:6px; margin:0 0 10px; border-bottom:0; }
-.detail-layout .panel-tab { flex:1 1 0; height:32px; justify-content:center; gap:4px; padding:0 8px; border-radius:var(--ui-r-pill); background:var(--ui-soft); font-size:13px; }
-.detail-layout .panel-tab[aria-selected="true"] { background:var(--tone-auto-bg); color:var(--tone-auto-ink); }
-.detail-layout .panel-tab[aria-selected="true"]::after { content:none; }
-/* 形象参考图 */
-.look-ref-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
-.look-ref-head span { color:var(--ui-muted); font-size:12px; }
-.look-ref-slots { display:flex; gap:8px; flex-wrap:wrap; }
-.look-ref-cell { position:relative; width:72px; height:72px; border-radius:10px; overflow:hidden; background:var(--ui-soft); display:flex; align-items:center; justify-content:center; }
-.look-ref-cell img { width:100%; height:100%; object-fit:cover; }
-/* 图形区内的悬浮按钮：透明底、无边框，只靠图标变色和轻微缩放反馈 */
-.look-ref-cell .look-ref-remove { position:absolute; top:2px; right:2px; width:22px; height:22px; padding:0; border:0; border-radius:50%; background:transparent; color:#fff; text-shadow:0 1px 3px rgba(0,0,0,.75); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:transform .12s ease, color .12s ease; }
-.look-ref-cell .look-ref-remove:hover { color:var(--ui-accent); transform:scale(1.1); }
-.look-ref-cell .look-ref-remove:active { transform:scale(.94); }
-.look-ref-empty { color:var(--ui-muted); font-size:12px; }
-/* 小人形象编辑器：左边实时预览，右边配色与部件 */
-.look-editor { display:grid; grid-template-columns:minmax(120px,152px) minmax(0,1fr); gap:12px; align-items:start; }
-.look-preview-col { display:flex; flex-direction:column; gap:8px; }
-.look-preview { display:flex; flex-direction:column; align-items:center; gap:6px; padding:8px; border:1px solid var(--ui-line); border-radius:12px; background:var(--ui-soft); }
-.look-preview small { color:var(--ui-muted); font-size:11px; text-align:center; line-height:1.4; }
-.look-preview-stage { width:104px; height:100px; display:flex; align-items:center; justify-content:center; }
-.look-preview-stage .island-svg { width:100%; height:100%; }
-.look-controls { display:flex; flex-direction:column; gap:8px; }
-.look-colors, .look-parts { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; }
-.look-row { display:flex; align-items:center; justify-content:flex-start; gap:6px; font-size:12px; color:var(--ui-muted); }
-.look-row input[type=color] { width:34px; height:22px; padding:0; border:1px solid var(--ui-line); border-radius:6px; background:none; cursor:pointer; }
-.look-row select { max-width:104px; min-width:0; }
-.look-tools { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-.look-swatches { display:flex; gap:6px; flex-wrap:wrap; }
-.look-swatch { width:36px; height:36px; padding:2px; border:1px solid var(--ui-line); border-radius:8px; background:var(--ui-soft); cursor:pointer; transition:border-color .12s ease; }
-.look-swatch:hover, .look-swatch:focus-visible { border-color:var(--ui-accent); }
-.look-swatch .island-svg { width:100%; height:100%; display:block; }
-@media(max-width:720px) { .look-editor { grid-template-columns:minmax(0,1fr); } }
-.setup-sheet { display:grid; gap:10px; }
-.setup-sheet h3 { font-size:14px; margin:0 0 7px; }
-.setup-rule { background:var(--ui-soft); border-radius:var(--ui-r-sm); padding:7px 10px; margin-bottom:5px; }
-.setup-rule summary { cursor:pointer; }
-.setup-rule textarea { margin-top:6px; width:100%; }
-/* ---------- 档案页：只读展示 + 规则编辑 ---------- */
-.dossier-card {
-  border:1px solid var(--ui-line); border-radius:var(--ui-r); background:var(--ui-panel);
-  padding:12px 14px; margin-bottom:10px;
-}
-.dossier-card > h3, .dossier-head h3 {
-  margin:0; font-size:13.5px; font-weight:var(--ui-fw-medium);
-}
-.dossier-head { display:flex; align-items:baseline; gap:8px; margin-bottom:6px; }
-.dossier-head small::before, .dossier-card > h3 small::before { content:'·'; margin-right:6px; color:var(--ui-line-strong); }
-.dossier-head small { color:var(--ui-faint); font-size:11.5px; }
-/* 档案事实：每项独占一行，标签与值同一行，值单行省略 + title */
-.dossier-facts { display:grid; gap:6px; }
-.dossier-row { display:flex; align-items:center; gap:12px; min-height:36px;
-  padding:6px 12px; border:1px solid var(--ui-line); border-radius:var(--ui-r); background:var(--ui-soft); }
-.dossier-key { flex:none; width:36px; color:var(--ui-faint); font-size:11px; }
-.dossier-val { flex:1; min-width:0; color:var(--ui-text); font-size:13px; font-weight:var(--ui-fw-medium);
-  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.dossier-val.is-empty { color:var(--ui-faint); font-weight:400; }
-/* 内容区不折叠：正文过长用滚动轴，规则合并成一个可编辑参数框 */
-.dossier-scroll { max-height:180px; overflow-y:auto; padding:2px 4px 2px 0;
-  color:var(--ui-muted); font-size:12.5px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
-.dossier-rule-area { display:block; width:100%; min-height:110px; max-height:260px; overflow-y:auto;
-  resize:vertical; padding:8px 10px; border:1px solid var(--ui-line); border-radius:var(--ui-r-sm);
-  background:var(--ui-soft); color:var(--ui-text); font:inherit; font-size:12.5px; line-height:1.7; }
-.dossier-card > h3 { display:flex; align-items:baseline; gap:8px; margin-bottom:8px; }
-.dossier-card > h3 small { color:var(--ui-faint); font-size:11.5px; font-weight:400; }
-/* 装备槽复用技能区整套卡片样式（.compact-skill / .skill-slot）：固定行高、单行省略、虚线空槽 */
-.equipment-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr)); gap:12px; grid-auto-rows:72px; }
-.equipment-grid > button { position:relative; }
-.equipment-card .skill-slot-copy { flex:1; }
-.equipment-card > .slot-icon { width:36px; height:36px; }
-#createSkillDialog { width:min(620px,calc(100% - 24px)); }
-.forge-picker summary { cursor:pointer; }
-.mini-log { display:flex; flex-direction:column; gap:8px; min-height:96px; max-height:40vh; overflow:auto; padding:10px; background:var(--ui-bg); border-radius:var(--ui-r); }
-.mini-empty { margin:auto; color:var(--ui-faint); font-size:12px; }
-.mini-msg { align-self:flex-start; margin:0; padding:8px 10px; max-width:92%; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--tone-auto-bg); border-radius:var(--ui-r-sm); }
-.mini-msg.user { align-self:flex-end; background:var(--tone-pin-bg); }
-.mini-form { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin-top:8px; }
-/* 保存按钮右对齐，不再撑成一条整宽细条 */
-.mini-form > .btn { justify-self:end; min-width:88px; }
-.mini-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.mini-actions .btn { height:32px; padding:0 10px; }
-.memory-row { display:flex; align-items:flex-start; gap:8px; }
-.memory-row p { flex:1; min-width:0; margin:0; }
-.memory-source { flex:none; padding:1px 6px; border-radius:999px; font-size:11px; color:var(--ui-muted); border:1px solid color-mix(in srgb, var(--ui-line) 70%, transparent); }
-.memory-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
-.memory-auto { display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--ui-muted); cursor:pointer; }
-/* 「自动记」复用技能区开关的轨道 + 滑块外观 */
-.memory-auto > .skill-toggle { opacity:1; }
-.skill-toggle:disabled { opacity:.5; cursor:default; }
-/* 记忆条目的两段式删除确认态，与技能槽的危险色一致 */
-.memory-remove.is-armed { color:var(--tone-danger-ink); border:1px solid var(--tone-danger);
-  background:var(--tone-danger-bg); }
-.desk-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
-.desk-status { font-size:11px; color:var(--ui-faint); }
-.desk-status:empty { display:none; }
-.mini-form textarea { padding:8px; border-radius:var(--ui-r-sm); resize:vertical; background:var(--ui-soft); color:var(--ui-text); border:1px solid var(--ui-line); }
-</style>
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+<link rel="stylesheet" href="/static/app/skill-library.css?v=d3d9b1ffb7751934">
 </head>
-<body>
+<body data-ui-kit="1">
 <div class="app-shell">
   <header class="topbar">
     <div id="topLeft">
-      <div class="seg-tabs" role="tablist">
-        <button type="button" class="seg-tab" id="navRoster" aria-pressed="true">
+      <div class="ui-seg" role="tablist">
+        <button type="button" id="navRoster" aria-pressed="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           人设库
         </button>
-        <button type="button" class="seg-tab" id="navSkills" aria-pressed="false">
+        <button type="button" id="navSkills" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.6 5.3L20 9.1l-4 3.9.9 5.5L12 15.8l-4.9 2.7.9-5.5-4-3.9 5.4-.8z"/></svg>
           技能库
         </button>
       </div>
     </div>
 
-    <button type="button" class="btn btn-soft btn-icon" id="backBtn" hidden aria-label="返回">
+    <button type="button" class="ui-icon-btn ui-icon-btn--boxed" id="backBtn" hidden aria-label="返回">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
     </button>
 
     <div class="search-wrap" id="searchWrap">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input class="search-input" id="searchInput" type="search" placeholder="搜索" aria-label="搜索">
+      <input class="search-input ui-input" id="searchInput" type="search" placeholder="搜索" aria-label="搜索">
     </div>
 
     <div class="top-actions">
-      <button type="button" class="btn btn-soft" id="skillSortBtn" hidden title="排序"></button>
-      <button type="button" class="btn btn-primary" id="primaryAction"></button>
+      <button type="button" class="ui-btn ui-btn-ghost" id="skillSortBtn" hidden title="排序"></button>
+      <button type="button" class="ui-btn ui-btn-primary" id="primaryAction"></button>
       <input type="file" id="skillFolder" webkitdirectory multiple hidden aria-label="选择技能文件夹">
     </div>
   </header>
@@ -1596,109 +52,122 @@ dialog::backdrop {
 </div>
 
 <!-- 选技能弹窗（纯图形网格） -->
-<dialog id="pickerDialog">
-  <div class="modal-head">
-    <h3 id="pickerTitle">选择技能</h3>
-    <button type="button" class="btn btn-soft btn-icon btn-sm" onclick="pickerDialog.close()" aria-label="关闭">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-    </button>
+<dialog id="pickerDialog" class="ui-modal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head modal-head">
+      <h3 id="pickerTitle">选择技能</h3>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" onclick="pickerDialog.close()" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="ui-modal-body">
+      <div class="picker-grid" id="pickerGrid"></div>
+    </div>
   </div>
-  <div class="picker-grid" id="pickerGrid"></div>
 </dialog>
 
 <!-- 技能升级弹窗 -->
-<dialog id="upgradeDialog">
-  <div class="modal-head">
-    <h3 id="upgradeTitle">技能升级</h3>
-    <button type="button" class="btn btn-soft btn-icon btn-sm" onclick="upgradeDialog.close()" aria-label="关闭">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-    </button>
-  </div>
-  <div class="diff-box" id="upgradeDiff"></div>
-  <div class="modal-foot">
-    <button type="button" class="btn btn-soft btn-sm" onclick="upgradeDialog.close()">暂不</button>
-    <button type="button" class="btn btn-primary btn-sm" id="confirmUpgradeBtn">升级</button>
+<dialog id="upgradeDialog" class="ui-modal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head modal-head">
+      <h3 id="upgradeTitle">技能升级</h3>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" onclick="upgradeDialog.close()" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="ui-modal-body">
+      <div class="diff-box" id="upgradeDiff"></div>
+    </div>
+    <div class="ui-modal-foot">
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" onclick="upgradeDialog.close()">暂不</button>
+      <button type="button" class="ui-btn ui-btn-primary ui-btn-sm" id="confirmUpgradeBtn">升级</button>
+    </div>
   </div>
 </dialog>
 
 <!-- 新建角色 -->
-<dialog id="createCharDialog">
-  <div class="modal-head">
-    <h3>新建角色</h3>
-    <button type="button" class="btn btn-soft btn-icon btn-sm" onclick="createCharDialog.close()" aria-label="关闭">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-    </button>
-  </div>
-  <form id="createCharForm" class="form-grid">
-    <div class="field"><input name="name" required maxlength="20" placeholder="角色名称"></div>
-    <div class="field"><textarea name="duty" maxlength="500" placeholder="这个角色要做的事"></textarea></div>
-    <div class="field">
-      <select name="category">
-        <option value="建模与材质">建模与材质</option>
-        <option value="场景与美术">场景与美术</option>
-        <option value="游戏策划">游戏策划</option>
-        <option value="程序与技术美术">程序与技术美术</option>
-        <option value="图像与提示词">图像与提示词</option>
-      </select>
+<dialog id="createCharDialog" class="ui-modal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head modal-head">
+      <h3>新建角色</h3>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" onclick="createCharDialog.close()" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
-    <div class="field"><select name="starterSkill" id="starterSkillSelect"></select></div>
-    <div class="modal-foot">
+    <form id="createCharForm" class="form-grid ui-modal-body">
+      <div class="field"><input class="ui-input" name="name" required maxlength="20" placeholder="角色名称"></div>
+      <div class="field"><textarea class="ui-input" name="duty" maxlength="500" placeholder="这个角色要做的事"></textarea></div>
+      <div class="field">
+        <select class="ui-select" name="category">
+          <option value="建模与材质">建模与材质</option>
+          <option value="场景与美术">场景与美术</option>
+          <option value="游戏策划">游戏策划</option>
+          <option value="程序与技术美术">程序与技术美术</option>
+          <option value="图像与提示词">图像与提示词</option>
+        </select>
+      </div>
+      <div class="field"><select class="ui-select" name="starterSkill" id="starterSkillSelect"></select></div>
+    </form>
+    <div class="ui-modal-foot">
       <input id="personaCardFile" type="file" accept="image/png,.png" hidden>
-      <button type="button" class="btn btn-soft btn-sm" onclick="document.getElementById('personaCardFile').click()">导入角色卡</button>
-      <button type="submit" class="btn btn-primary btn-sm">创建</button>
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" onclick="document.getElementById('personaCardFile').click()">导入角色卡</button>
+      <button type="submit" form="createCharForm" class="ui-btn ui-btn-primary ui-btn-sm">创建</button>
     </div>
-  </form>
+  </div>
 </dialog>
 
 <!-- 技能规则极简编辑窗 -->
 <dialog id="skillStudio" aria-label="技能规则">
-  <button type="button" class="studio-close" id="studioClose" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  <button type="button" class="studio-close ui-icon-btn ui-icon-btn--sm" id="studioClose" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   <textarea class="skill-studio-rule" id="studioRule" spellcheck="false"></textarea>
 </dialog>
 
 <!-- 新建技能 -->
-<dialog id="createSkillDialog">
-  <div class="modal-head">
-    <h3>新建技能</h3>
-    <button type="button" class="btn btn-soft btn-icon btn-sm" onclick="createSkillDialog.close()" aria-label="关闭">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-    </button>
-  </div>
-  <form id="createSkillForm" class="form-grid">
-    <details class="forge-picker"><summary>技能图标</summary><div class="icon-choices" id="forgeIcons"></div></details>
-    <div class="field"><input name="name" required maxlength="20" placeholder="技能名称"></div>
-    <div class="field"><textarea name="desc" rows="6" required placeholder="介绍与规则"></textarea></div>
-    <div class="modal-foot">
-      <button type="submit" class="btn btn-primary btn-sm">保存</button>
+<dialog id="createSkillDialog" class="ui-modal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head modal-head">
+      <h3>新建技能</h3>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" onclick="createSkillDialog.close()" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
-  </form>
+    <form id="createSkillForm" class="form-grid ui-modal-body">
+      <details class="forge-picker"><summary>技能图标</summary><div class="icon-choices" id="forgeIcons"></div></details>
+      <div class="field"><input class="ui-input" name="name" required maxlength="20" placeholder="技能名称"></div>
+      <div class="field"><textarea class="ui-input" name="desc" rows="6" required placeholder="介绍与规则"></textarea></div>
+    </form>
+    <div class="ui-modal-foot">
+      <button type="submit" form="createSkillForm" class="ui-btn ui-btn-primary ui-btn-sm">保存</button>
+    </div>
+  </div>
 </dialog>
 
-<dialog id="partyDialog">
-  <div class="modal-head">
-    <h3>组队</h3>
-    <button type="button" class="btn btn-soft btn-icon btn-sm" onclick="partyDialog.close()" aria-label="关闭">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-    </button>
-  </div>
-  <form id="partyForm" class="form-grid">
-    <select id="savedParty" aria-label="已保存的小队"></select>
-    <select id="partyMember" aria-label="任务接收角色" hidden></select>
-    <select id="partyHistory" aria-label="小队任务历史" hidden></select>
-    <select id="partyMode" aria-label="小队运行方式"><option value="task">协作任务</option><option value="discussion">群聊讨论</option></select>
-    <div class="field"><input name="need" required maxlength="200" placeholder="这次要一起完成什么"></div>
-    <div id="partyDraft"></div>
-    <div class="modal-foot">
-      <button type="button" class="btn btn-soft btn-sm" id="partySuggestBtn">推荐</button>
-      <button type="button" class="btn btn-soft btn-sm" id="partyRunBtn">运行小队</button>
-      <button type="button" class="btn btn-soft btn-sm" id="partyContinueBtn" hidden>继续所选任务</button>
-      <button type="submit" class="btn btn-primary btn-sm">保存</button>
+<dialog id="partyDialog" class="ui-modal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head modal-head">
+      <h3>组队</h3>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" onclick="partyDialog.close()" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
-  </form>
+    <form id="partyForm" class="form-grid ui-modal-body">
+      <select id="savedParty" class="ui-select" aria-label="已保存的小队"></select>
+      <select id="partyMember" class="ui-select" aria-label="任务接收角色" hidden></select>
+      <select id="partyHistory" class="ui-select" aria-label="小队任务历史" hidden></select>
+      <select id="partyMode" class="ui-select" aria-label="小队运行方式"><option value="task">协作任务</option><option value="discussion">群聊讨论</option></select>
+      <div class="field"><input class="ui-input" name="need" required maxlength="200" placeholder="这次要一起完成什么"></div>
+      <div id="partyDraft"></div>
+    </form>
+    <div class="ui-modal-foot">
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" id="partySuggestBtn">推荐</button>
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" id="partyRunBtn">运行小队</button>
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" id="partyContinueBtn" hidden>继续所选任务</button>
+      <button type="submit" form="partyForm" class="ui-btn ui-btn-primary ui-btn-sm">保存</button>
+    </div>
+  </div>
 </dialog>
 
-<div class="toast" id="toast" role="status"></div>
-
+<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
 <script>
 const ICONS = {
   cube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
@@ -1949,32 +418,18 @@ async function savePersona(p) {
   p.pinRatio = saved.pin_ratio || p.pinRatio;
 }
 
-let toastTimer;
+/* 提示统一走共享 Toast（外观在 ui-kit.css，撤销按钮用 action 参数） */
 function showToast(msg) {
-  const el = $('toast');
-  el.classList.remove('with-action');
-  el.textContent = msg;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  if (window.UIKit) UIKit.toast(String(msg));
 }
 
 /* 带撤销的提示：不弹确认，改完再说，4 秒内可回退 */
 function showToastAction(msg, label, onUndo) {
-  const el = $('toast');
-  el.classList.add('with-action');
-  el.innerHTML = '<span></span><button type="button"></button>';
-  el.querySelector('span').textContent = msg;
-  const button = el.querySelector('button');
-  button.textContent = label;
-  button.onclick = () => {
-    el.classList.remove('show');
-    clearTimeout(toastTimer);
-    onUndo();
-  };
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show', 'with-action'), 4200);
+  if (!window.UIKit) return;
+  UIKit.toast(String(msg), {
+    timeout: 4200,
+    action: { label: label, onClick: onUndo }
+  });
 }
 
 function starsHTML(count) {
@@ -1992,7 +447,7 @@ function starsHTML(count) {
 function syncDetailActions(p, node) {
   const primary = node || $('primaryAction');
   if (!primary) return;
-  primary.className = 'btn btn-primary btn-icon detail-action';
+  primary.className = 'ui-btn ui-btn-primary ui-btn-square detail-action';
   const active = p && p.id === state.activeId;
   primary.innerHTML = active ? ICONS.check : ICONS.sparkles;
   primary.title = active ? '已启用' : '启用角色';
@@ -2026,7 +481,7 @@ function renderChrome() {
     if (primary.parentElement !== topActions) topActions.append(primary);
     const back = $('backBtn');
     if (back.parentElement !== topbar) topbar.insertBefore(back, $('searchWrap'));
-    primary.classList.remove('btn-icon', 'detail-action');
+    primary.classList.remove('ui-btn-square', 'detail-action');
     primary.removeAttribute('title');
   }
   if (isDetail) {
@@ -2116,19 +571,19 @@ function renderChrome() {
       if (editingPersonaCategories) {
         const save = document.createElement('button');
         save.type = 'button';
-        save.className = 'btn btn-primary btn-sm';
+        save.className = 'ui-btn ui-btn-primary ui-btn-sm';
         save.textContent = '保存';
         save.onclick = () => savePersonaCategoryRenames();
         const cancel = document.createElement('button');
         cancel.type = 'button';
-        cancel.className = 'btn btn-soft btn-sm';
+        cancel.className = 'ui-btn ui-btn-ghost ui-btn-sm';
         cancel.textContent = '取消';
         cancel.onclick = () => { editingPersonaCategories = false; render(); };
         row.append(save, cancel);
       } else {
         const favToggle = document.createElement('button');
         favToggle.type = 'button';
-        favToggle.className = 'btn btn-soft btn-icon btn-sm fav-toggle';
+        favToggle.className = 'ui-icon-btn ui-icon-btn--boxed fav-toggle';
         favToggle.innerHTML = ICONS.star;
         favToggle.title = '只看收藏';
         favToggle.setAttribute('aria-label', '只看收藏');
@@ -2137,7 +592,7 @@ function renderChrome() {
 
         const addCategory = document.createElement('button');
         addCategory.type = 'button';
-        addCategory.className = 'btn btn-soft btn-icon btn-sm';
+        addCategory.className = 'ui-icon-btn ui-icon-btn--boxed';
         addCategory.innerHTML = ICONS.plus;
         addCategory.title = '新建分类';
         addCategory.setAttribute('aria-label', '新建分类');
@@ -2145,7 +600,7 @@ function renderChrome() {
 
         const edit = document.createElement('button');
         edit.type = 'button';
-        edit.className = 'btn btn-soft btn-icon btn-sm';
+        edit.className = 'ui-icon-btn ui-icon-btn--boxed';
         edit.innerHTML = ICONS.pencil;
         edit.title = '批量修改分类名';
         edit.setAttribute('aria-label', '批量修改分类名');
@@ -2214,7 +669,7 @@ async function savePersonaCategoryRenames() {
     return;
   }
 
-  const saveBtn = document.querySelector('#filterRow .btn-primary');
+  const saveBtn = document.querySelector('#filterRow .ui-btn-primary');
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中…'; }
   let failed = 0;
   for (const [from, to] of renames) {
@@ -2300,7 +755,7 @@ function renderRoster() {
     wrapper.dataset.tier = rosterTier(p);
     const favorite = document.createElement('button');
     favorite.type = 'button';
-    favorite.className = 'btn btn-icon btn-sm roster-icon roster-star';
+    favorite.className = 'ui-icon-btn ui-icon-btn--sm roster-icon roster-star';
     favorite.innerHTML = ICONS.star;
     favorite.title = '收藏角色';
     favorite.setAttribute('aria-label', '收藏角色 ' + p.name);
@@ -2449,9 +904,9 @@ function renderRosterBack(p) {
 
 function showRosterDetails(title, text) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'skill-rule-editor';
+  dialog.className = 'ui-modal';
   dialog.setAttribute('aria-label', title);
-  dialog.innerHTML = `<div class="modal-head"><h3></h3><button type="button" class="btn btn-soft btn-icon btn-sm" aria-label="关闭">${ICONS.x}</button></div><div class="roster-readonly"></div>`;
+  dialog.innerHTML = `<div class="ui-modal-card"><div class="ui-modal-head modal-head"><h3></h3><button type="button" class="ui-icon-btn ui-icon-btn--boxed" aria-label="关闭">${ICONS.x}</button></div><div class="ui-modal-body"><div class="roster-readonly"></div></div></div>`;
   dialog.querySelector('h3').textContent = title;
   dialog.querySelector('.roster-readonly').textContent = text;
   dialog.querySelector('button').onclick = () => dialog.close();
@@ -2567,8 +1022,8 @@ function renderDetail() {
       <span class="detail-back-slot"></span>
       <div class="detail-avatar">${personaAvatar(p)}</div>
       <h1 class="hero-name"></h1>
-      <button type="button" class="btn btn-soft btn-icon btn-sm detail-edit" aria-label="编辑角色资料" title="编辑角色资料">${ICONS.sliders}</button>
-      <button type="button" class="btn btn-soft btn-icon btn-sm detail-transfer" aria-label="导入导出角色卡" title="导入导出角色卡" aria-haspopup="true" aria-expanded="false">${ICONS.flip}</button>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed detail-edit" aria-label="编辑角色资料" title="编辑角色资料">${ICONS.sliders}</button>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed detail-transfer" aria-label="导入导出角色卡" title="导入导出角色卡" aria-haspopup="true" aria-expanded="false">${ICONS.flip}</button>
       <span class="detail-actions"></span>
     </div>
     <span class="role-badge">${p.category}</span>
@@ -2618,13 +1073,13 @@ function renderDetail() {
 
 function openRoleProfile(p) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'skill-rule-editor';
+  dialog.className = 'ui-modal';
   dialog.setAttribute('aria-label', '角色资料');
-  dialog.innerHTML = `<div class="modal-head"><h3>角色资料</h3><button type="button" class="btn btn-soft btn-icon btn-sm" aria-label="关闭">${ICONS.x}</button></div><div></div><details class="setup-rule"><summary>工作风格</summary><div></div></details>`;
+  dialog.innerHTML = `<div class="ui-modal-card"><div class="ui-modal-head modal-head"><h3>角色资料</h3><button type="button" class="ui-icon-btn ui-icon-btn--boxed" aria-label="关闭">${ICONS.x}</button></div><div class="ui-modal-body"><div class="profile-mount"></div><details class="setup-rule"><summary>工作风格</summary><div class="style-mount"></div></details></div></div>`;
   dialog.querySelector('button').onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
-  renderProfileTab(dialog.children[1], p);
-  renderStyleTab(dialog.lastElementChild.lastElementChild, p);
+  renderProfileTab(dialog.querySelector('.profile-mount'), p);
+  renderStyleTab(dialog.querySelector('.style-mount'), p);
   document.body.append(dialog);
   dialog.showModal();
 }
@@ -2782,7 +1237,7 @@ function renderSkillsTab(container, p) {
     if (p[mode].length > 1) {
       const batch = document.createElement('button');
       batch.type = 'button';
-      batch.className = 'btn btn-soft btn-sm';
+      batch.className = 'ui-btn ui-btn-ghost ui-btn-sm';
       const allDisabled = p[mode].every(id => p.disabledSkills.has(id));
       batch.textContent = allDisabled ? '全部启用' : '全部停用';
       batch.onclick = async () => {
@@ -2833,7 +1288,7 @@ function renderSkillsTab(container, p) {
       });
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'btn btn-soft btn-icon btn-sm skill-slot-remove';
+      remove.className = 'ui-icon-btn ui-icon-btn--sm skill-slot-remove';
       remove.innerHTML = ICONS.x;
       remove.setAttribute('aria-label', '移除 ' + id);
       remove.title = '移除 ' + id;
@@ -2845,7 +1300,7 @@ function renderSkillsTab(container, p) {
       });
       const toggle = document.createElement('button');
       toggle.type = 'button';
-      toggle.className = 'skill-toggle';
+      toggle.className = 'ui-switch';
       toggle.setAttribute('role', 'switch');
       const refresh = () => {
         const enabled = !p.disabledSkills.has(id);
@@ -2909,7 +1364,7 @@ function renderEquipment(container, p) {
     if (!tool.ok) {
       const install = document.createElement('button');
       install.type = 'button';
-      install.className = 'btn btn-soft btn-icon btn-sm equipment-install';
+      install.className = 'ui-icon-btn ui-icon-btn--boxed equipment-install';
       install.innerHTML = ICONS.plus;
       install.title = '安装 ' + tool.name;
       install.setAttribute('aria-label', install.title);
@@ -2926,7 +1381,7 @@ function renderEquipment(container, p) {
     // 与技能槽一致的两段式移除，让「能加能删」闭环；从角色配置里摘掉能力包 id
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'btn btn-soft btn-icon btn-sm skill-slot-remove';
+    remove.className = 'ui-icon-btn ui-icon-btn--sm skill-slot-remove';
     remove.innerHTML = ICONS.x;
     remove.setAttribute('aria-label', '移除 ' + tool.name);
     remove.title = '移除 ' + tool.name;
@@ -3016,18 +1471,18 @@ function rememberPersona(p) {
 
 async function renderMemory(container, p) {
   const path = '/api/packs/personas/' + encodeURIComponent(p.id) + '/memory';
-  container.innerHTML = '<form class="mini-form"><textarea required maxlength="1200" aria-label="记忆内容" placeholder="写点要记住的"></textarea><button type="submit" class="btn btn-primary btn-sm">保存</button></form><div class="mini-log"></div>';
+  container.innerHTML = '<form class="mini-form"><textarea required maxlength="1200" aria-label="记忆内容" placeholder="写点要记住的"></textarea><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">保存</button></form><div class="mini-log"></div>';
   const form = container.firstElementChild;
   const input = form.querySelector('textarea');
   const list = container.lastElementChild;
   const organize = document.createElement('button');
   organize.type = 'button';
-  organize.className = 'btn btn-soft btn-sm';
+  organize.className = 'ui-btn ui-btn-ghost ui-btn-sm';
   organize.textContent = '合并';
   organize.title = '合并内容、启用状态和固定状态都相同的记忆';
   const summarize = document.createElement('button');
   summarize.type = 'button';
-  summarize.className = 'btn btn-soft btn-sm';
+  summarize.className = 'ui-btn ui-btn-ghost ui-btn-sm';
   summarize.textContent = '总结';
   summarize.title = '读最近的试聊，让角色自己提炼长期记忆；已记过的会跳过';
   // 与技能区同款开关，替代原来的 checkbox
@@ -3036,7 +1491,7 @@ async function renderMemory(container, p) {
   autoWrap.title = '打开后每天从最近的试聊里自动补记忆（每个角色每天最多一次）';
   const autoBox = document.createElement('button');
   autoBox.type = 'button';
-  autoBox.className = 'skill-toggle';
+  autoBox.className = 'ui-switch';
   autoBox.setAttribute('role', 'switch');
   let autoOn = !(p.raw && p.raw.memory_auto === false);
   autoBox.setAttribute('aria-checked', String(autoOn));
@@ -3119,7 +1574,7 @@ async function renderMemory(container, p) {
       ]) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn btn-soft btn-sm';
+        button.className = 'ui-btn ui-btn-ghost ui-btn-sm';
         button.textContent = label === '取消固定' ? '已固定' : label;
         button.onclick = async () => {
           button.disabled = true;
@@ -3132,7 +1587,7 @@ async function renderMemory(container, p) {
       // 删除沿用技能区两段式：第一下进入确认态，再点一次才删，不弹系统确认框
       const del = document.createElement('button');
       del.type = 'button';
-      del.className = 'btn btn-soft btn-sm memory-remove';
+      del.className = 'ui-btn ui-btn-ghost ui-btn-sm memory-remove';
       del.textContent = '删除';
       let armed = false;
       let timer = null;
@@ -3245,7 +1700,7 @@ function renderCharacterNotes(container, p) {
   const desk = document.createElement('section');
   desk.className = 'setup-rule';
   // 长说明挂 title，标题右侧只留一行极短的保存状态
-  desk.innerHTML = '<div class="desk-head"><h3 title="角色在对话和任务里能看到这段便笺；桌上的 .md / .txt / .json 等文本文件会附上开头">书桌便笺</h3><span class="desk-status"></span></div><form class="mini-form"><textarea rows="4" maxlength="16000" aria-label="书桌便笺" placeholder="写点要一直记住的"></textarea><button type="submit" class="btn btn-primary btn-sm">保存</button></form>';
+  desk.innerHTML = '<div class="desk-head"><h3 title="角色在对话和任务里能看到这段便笺；桌上的 .md / .txt / .json 等文本文件会附上开头">书桌便笺</h3><span class="desk-status"></span></div><form class="mini-form"><textarea rows="4" maxlength="16000" aria-label="书桌便笺" placeholder="写点要一直记住的"></textarea><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">保存</button></form>';
   const noteForm = desk.querySelector('form');
   const note = noteForm.querySelector('textarea');
   const saveNote = noteForm.querySelector('button');
@@ -3288,7 +1743,7 @@ function renderCharacterNotes(container, p) {
   let fileTimer;
   const upload = document.createElement('button');
   upload.type = 'button';
-  upload.className = 'btn btn-soft btn-sm';
+  upload.className = 'ui-btn ui-btn-ghost ui-btn-sm';
   upload.textContent = '添加文件';
   picker.hidden = true;
   upload.onclick = () => picker.click();
@@ -3301,19 +1756,19 @@ function renderCharacterNotes(container, p) {
     files.replaceChildren();
     for (const item of items) {
       const link = document.createElement('a');
-      link.className = 'btn btn-soft btn-sm';
+      link.className = 'ui-btn ui-btn-ghost ui-btn-sm';
       link.href = filesPath + '/' + encodeURIComponent(item.name);
       link.download = item.name;
       link.textContent = item.name;
       files.append(link);
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'btn btn-soft btn-icon btn-sm';
+      remove.className = 'ui-icon-btn ui-icon-btn--boxed';
       remove.innerHTML = ICONS.x;
       remove.title = '删除 ' + item.name;
       remove.setAttribute('aria-label', remove.title);
       remove.onclick = async () => {
-        if (!confirm('删除书桌文件 ' + item.name + '？')) return;
+        if (!(await UIKit.confirm({ title: '删除书桌文件', body: item.name + '？', okText: '删除' }))) return;
         remove.disabled = true;
         try {
           await api(filesPath + '/' + encodeURIComponent(item.name), 'DELETE');
@@ -3328,7 +1783,7 @@ function renderCharacterNotes(container, p) {
       if (!media) continue;
       const preview = document.createElement('button');
       preview.type = 'button';
-      preview.className = 'btn btn-soft btn-sm';
+      preview.className = 'ui-btn ui-btn-ghost ui-btn-sm';
       preview.textContent = '预览';
       preview.setAttribute('aria-label', '预览 ' + item.name);
       preview.onclick = async () => {
@@ -3338,11 +1793,11 @@ function renderCharacterNotes(container, p) {
           if (!response.ok) throw new Error('读取文件失败');
           const url = URL.createObjectURL(new Blob([await response.arrayBuffer()], {type: media}));
           const dialog = document.createElement('dialog');
-          dialog.className = 'skill-rule-editor';
+          dialog.className = 'ui-modal';
           dialog.setAttribute('aria-label', item.name);
           const close = document.createElement('button');
           close.type = 'button';
-          close.className = 'btn btn-soft btn-sm';
+          close.className = 'ui-btn ui-btn-ghost ui-btn-sm';
           close.textContent = '关闭';
           close.onclick = () => dialog.close();
           const view = document.createElement(media.startsWith('video/') ? 'video' : 'img');
@@ -3377,7 +1832,16 @@ function renderCharacterNotes(container, p) {
             viewport.onlostpointercapture = () => { drag = null; };
           }
           viewport.append(view);
-          dialog.append(close, zoom, viewport);
+          const card = document.createElement('div');
+          card.className = 'ui-modal-card';
+          const body = document.createElement('div');
+          body.className = 'ui-modal-body';
+          body.append(viewport);
+          const foot = document.createElement('div');
+          foot.className = 'ui-modal-foot';
+          foot.append(close, zoom);
+          card.append(body, foot);
+          dialog.append(card);
           dialog.onclose = () => { URL.revokeObjectURL(url); dialog.remove(); };
           document.body.append(dialog);
           dialog.showModal();
@@ -3453,7 +1917,7 @@ function renderProfileTab(container, p) {
   top.append(sheetField('名称', name), sheetField('分类', category));
   const hide = document.createElement('button');
   hide.type = 'button';
-  hide.className = 'btn btn-soft btn-sm';
+  hide.className = 'ui-btn ui-btn-ghost ui-btn-sm';
   hide.textContent = p.hidden ? '启用' : '停用';
   hide.onclick = () => { p.hidden = !p.hidden; hide.textContent = p.hidden ? '启用' : '停用'; rememberPersona(p)(); };
   const sheet = document.createElement('div');
@@ -3620,7 +2084,7 @@ function makeSkillLibraryCard(skill) {
   // 收藏星：和角色卡同一套
   const favorite = document.createElement('button');
   favorite.type = 'button';
-  favorite.className = 'btn btn-icon btn-sm roster-icon roster-star';
+  favorite.className = 'ui-icon-btn ui-icon-btn--sm roster-icon roster-star';
   favorite.innerHTML = ICONS.star;
   favorite.title = '收藏技能';
   favorite.setAttribute('aria-label', '收藏技能 ' + skill.name);
@@ -3791,12 +2255,87 @@ async function applySkillCategory(skill, category) {
   }
 }
 
+/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
+   语义与原生 prompt 对齐：
+     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
+     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
+     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
+   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
+   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
+function askText(o) {
+  o = o || {};
+  return new Promise(function (resolve) {
+    var opener = document.activeElement;
+    var dlg = document.createElement('dialog');
+    dlg.className = 'ui-modal';
+
+    var card = document.createElement('div');
+    card.className = 'ui-modal-card';
+
+    var head = document.createElement('div');
+    head.className = 'ui-modal-head';
+    head.textContent = o.title || '请输入';
+
+    var body = document.createElement('div');
+    body.className = 'ui-modal-body';
+    var input = document.createElement('input');
+    input.className = 'ui-input';
+    input.type = 'text';
+    input.style.width = '100%';
+    input.value = (o.value == null) ? '' : String(o.value);
+    if (o.placeholder) input.placeholder = o.placeholder;
+    body.appendChild(input);
+
+    var foot = document.createElement('div');
+    foot.className = 'ui-modal-foot';
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ui-btn ui-btn-ghost';
+    cancel.textContent = o.cancelText || '取消';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'ui-btn ui-btn-primary';
+    ok.textContent = o.okText || '确定';
+    foot.appendChild(cancel);
+    foot.appendChild(ok);
+
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(foot);
+    dlg.appendChild(card);
+    document.body.appendChild(dlg);
+
+    var settled = false;
+    function close(v) {
+      if (settled) return;
+      settled = true;
+      try { dlg.close(); } catch (e) {}
+      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
+      resolve(v);
+    }
+
+    cancel.addEventListener('click', function () { close(null); });
+    ok.addEventListener('click', function () { close(input.value); });
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
+    });
+
+    dlg.showModal();
+    input.focus();
+    try { input.select(); } catch (e) {}
+  });
+}
+
 /* ZIP 导入：装完直接回到"全部"并定位到它 */
 async function importSkillZipFile(file) {
   if (!file) return;
   const suggested = file.name.replace(/\.zip$/i, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '').slice(0, 64);
-  const name = window.prompt('技能名称（小写字母、数字或连字符）', suggested);
-  if (!name) return;
+  const name = await askText({ title: '技能名称（小写字母、数字或连字符）', value: suggested, placeholder: '技能名称（小写字母、数字或连字符）' });
+  if (name === null) return;
   try {
     const response = await fetch('/api/packs/skills/' + encodeURIComponent(name.trim()) + '/import.zip', {method:'POST', body:file});
     const result = await response.json();
@@ -3930,19 +2469,19 @@ function renderSkills() {
   if (editingCategories) {
     const save = document.createElement('button');
     save.type = 'button';
-    save.className = 'btn btn-primary btn-sm';
+    save.className = 'ui-btn ui-btn-primary ui-btn-sm';
     save.textContent = '保存';
     save.onclick = () => saveCategoryRenames();
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.className = 'btn btn-soft btn-sm';
+    cancel.className = 'ui-btn ui-btn-ghost ui-btn-sm';
     cancel.textContent = '取消';
     cancel.onclick = () => { editingCategories = false; renderSkills(); };
     bar.append(save, cancel);
   } else {
     const favToggle = document.createElement('button');
     favToggle.type = 'button';
-    favToggle.className = 'btn btn-soft btn-icon btn-sm fav-toggle';
+    favToggle.className = 'ui-icon-btn ui-icon-btn--boxed fav-toggle';
     favToggle.innerHTML = ICONS.star;
     favToggle.title = '只看收藏';
     favToggle.setAttribute('aria-label', '只看收藏');
@@ -3951,7 +2490,7 @@ function renderSkills() {
 
     const addCategory = document.createElement('button');
     addCategory.type = 'button';
-    addCategory.className = 'btn btn-soft btn-icon btn-sm';
+    addCategory.className = 'ui-icon-btn ui-icon-btn--boxed';
     addCategory.innerHTML = ICONS.plus;
     addCategory.title = '新建分类';
     addCategory.setAttribute('aria-label', '新建分类');
@@ -3959,7 +2498,7 @@ function renderSkills() {
 
     const edit = document.createElement('button');
     edit.type = 'button';
-    edit.className = 'btn btn-soft btn-icon btn-sm';
+    edit.className = 'ui-icon-btn ui-icon-btn--boxed';
     edit.innerHTML = ICONS.pencil;
     edit.title = '批量修改分类名';
     edit.setAttribute('aria-label', '批量修改分类名');
@@ -4037,7 +2576,7 @@ async function saveCategoryRenames() {
   }
 
   if (jobs.length) {
-    const saveBtn = document.querySelector('.skill-category-bar .btn-primary');
+    const saveBtn = document.querySelector('.skill-category-bar .ui-btn-primary');
     if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '保存中 0/' + jobs.length; }
     let done = 0;
     let failed = 0;

@@ -46,74 +46,9 @@ CONFIG_FILE = _USER_DATA / "smart-prompt-config.json"
 
 
 def load_config() -> Dict[str, Any]:
-    """从 API 平台配置中读取，支持用户指定 provider"""
-    import re
-    config = DEFAULT_CONFIG.copy()
-    # 先读取用户选择的 provider
-    selected_provider_id = ''
-    config_file = _account_smart_config()
-    try:
-        if config_file.exists():
-            with open(config_file, 'r', encoding='utf-8') as f:
-                sc = json.load(f)
-                selected_provider_id = sc.get('provider_id', '')
-    except Exception:
-        pass
-
-    if API_PROVIDERS_FILE.exists():
-        try:
-            with open(API_PROVIDERS_FILE, 'r', encoding='utf-8') as f:
-                providers = json.load(f)
-            for p in providers:
-                if not isinstance(p, dict):
-                    continue
-                pid = p.get("id", "")
-                base_url = (p.get("base_url") or "").strip()
-                env_key = f"{pid.upper()}_API_KEY"
-                api_key = os.environ.get(env_key, "").strip()
-                # 回退：从 API/.env 文件读取
-                if not api_key:
-                    try:
-                        api_env = _USER_DATA / "api.env"
-                        if api_env.exists():
-                            with open(api_env, 'r', encoding='utf-8-sig') as f:
-                                for line in f.read().splitlines():
-                                    line = line.strip()
-                                    if not line or line.startswith('#') or '=' not in line:
-                                        continue
-                                    k, v = line.split('=', 1)
-                                    if k.strip().upper() == env_key.upper():
-                                        api_key = v.strip().strip('"').strip("'")
-                                        break
-                    except Exception:
-                        pass
-                chat_models = p.get("chat_models") or []
-                if not api_key or not base_url:
-                    continue
-                # 如果用户指定了 provider，只用那个
-                if selected_provider_id:
-                    if '::' in selected_provider_id:
-                        spid, smodel = selected_provider_id.split('::', 1)
-                    else:
-                        spid, smodel = selected_provider_id, ''
-                    if pid == spid:
-                        config["base_url"] = base_url
-                        config["api_key"] = api_key
-                        if smodel:
-                            config["model"] = smodel
-                        elif chat_models:
-                            config["model"] = chat_models[0]
-                        return config
-                else:
-                    # 无指定，用第一个有 key 的
-                    config["base_url"] = base_url
-                    config["api_key"] = api_key
-                    if chat_models:
-                        config["model"] = chat_models[0]
-                    return config
-        except Exception:
-            pass
-    return config
+    """从统一 Provider 配置与凭据库读取当前选择。"""
+    from prompt.config import resolve
+    return resolve()
 
 
 def save_config(config: Dict[str, Any]):
@@ -297,59 +232,18 @@ def generate_smart_prompt(user_input: str, config: Optional[Dict[str, Any]] = No
             "error": str  # 错误信息
         }
     """
+    from prompt.config import resolve as resolve_prompt_config
+    preset_provider = preset.get('provider_id') if preset else None
+    selected_config = resolve_prompt_config(preset_provider)
     if config is None:
-        config = load_config()
+        config = selected_config
     else:
-        merged = load_config()
-        merged.update(config)
-        config = merged
+        selected_config.update(config)
+        config = selected_config
 
     # 加载知识库
     knowledge = load_knowledge()
     system_prompt = build_system_prompt(knowledge, preset)
-
-    # 预设指定的 provider 优先
-    if preset and preset.get('provider_id'):
-        pid = preset['provider_id']
-        if '::' in pid:
-            spid, smodel = pid.split('::', 1)
-        else:
-            spid, smodel = pid, ''
-        import re
-        env_key = f"{spid.upper()}_API_KEY"
-        api_key = os.environ.get(env_key, "").strip()
-        if not api_key:
-            # 回退从 API/.env 读取
-            try:
-                api_env = _USER_DATA / "api.env"
-                if api_env.exists():
-                    with open(api_env, 'r', encoding='utf-8-sig') as f:
-                        for line in f.read().splitlines():
-                            line = line.strip()
-                            if not line or line.startswith('#') or '=' not in line:
-                                continue
-                            k, v = line.split('=', 1)
-                            if k.strip().upper() == env_key.upper():
-                                api_key = v.strip().strip('"').strip("'")
-                                break
-            except Exception:
-                pass
-        # 从 api_providers.json 读取 base_url
-        try:
-            with open(API_PROVIDERS_FILE, 'r', encoding='utf-8') as f:
-                providers = json.load(f)
-            for p in providers:
-                if p.get('id') == spid:
-                    config['base_url'] = p.get('base_url', config.get('base_url', ''))
-                    if api_key:
-                        config['api_key'] = api_key
-                    if smodel:
-                        config['model'] = smodel
-                    elif p.get('chat_models'):
-                        config['model'] = p['chat_models'][0]
-                    break
-        except Exception:
-            pass
 
     # 调用 LLM
     raw_output = call_llm(user_input, system_prompt, config)

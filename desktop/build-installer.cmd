@@ -22,6 +22,10 @@ echo [2] 装配程序源码 ...
 node scripts\build-sidecar.mjs
 if errorlevel 1 ( echo 装配失败。 & pause & exit /b 1 )
 
+echo [2b] 校验侧车副本与源逐文件一致 ...
+node scripts\check-sidecar-sync.mjs
+if errorlevel 1 ( echo 侧车自检失败。 & pause & exit /b 1 )
+
 echo [3] 准备内置 Python 并安装依赖 ...
 node scripts\build-python.mjs
 if errorlevel 1 ( echo Python 运行时准备失败。 & pause & exit /b 1 )

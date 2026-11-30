@@ -42,8 +42,23 @@ def test_discovery_refresh_and_error_mapping():
         assert exc.value.status_code == 400
 
     with patch('providers.upstream.httpx.AsyncClient', side_effect=lambda **kw: client(
-        **kw, transport=httpx.MockTransport(lambda request: httpx.Response(401, text='denied'))
+        **kw, transport=httpx.MockTransport(lambda request: httpx.Response(
+            401, json={'error': {'message': 'synthetic-upstream-secret'}}
+        ))
     )):
         with pytest.raises(HTTPException) as exc:
-            asyncio.run(fetch_models_from_upstream('https://example.test', 'test'))
+            asyncio.run(fetch_models_from_upstream('https://example.test', 'synthetic-client-secret'))
         assert exc.value.status_code == 401
+        assert 'synthetic-upstream-secret' not in str(exc.value.detail)
+        assert 'synthetic-client-secret' not in str(exc.value.detail)
+
+    def fail(request):
+        raise httpx.ConnectError('synthetic-network-secret', request=request)
+
+    with patch('providers.upstream.httpx.AsyncClient', side_effect=lambda **kw: client(
+        **kw, transport=httpx.MockTransport(fail)
+    )):
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(fetch_models_from_upstream('https://example.test', 'synthetic-client-secret'))
+        assert exc.value.status_code == 502
+        assert 'synthetic-network-secret' not in str(exc.value.detail)

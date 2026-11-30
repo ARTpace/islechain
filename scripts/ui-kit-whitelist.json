@@ -1,0 +1,1312 @@
+{
+  "schemaVersion": 1,
+  "header": {
+    "purpose": "check-ui-kit.mjs 的白名单与基线数据。脚本本体在 check-ui-kit.mjs，本文件只承载逐条豁免与基线值，便于评审时单独增删。",
+    "scanScope": [
+      "static/*.html",
+      "static/app/*.html",
+      "static/setting/*.html",
+      "static/modules/*.js",
+      "static/js/*.js",
+      "static/*.js"
+    ],
+    "excludedFiles": [
+      {
+        "pattern": "*sync-conflict*",
+        "reason": "编辑器冲突副本，不参与门禁。"
+      },
+      {
+        "pattern": "*.pre-*.html",
+        "reason": "改动前备份页，不参与门禁。"
+      }
+    ],
+    "exemptFiles": [
+      {
+        "file": "static/app/ui-kit-preview.html",
+        "reason": "UIKit 原型/组件预览页：为演示目的保留大量演示 emoji，以及 UIKit.confirm() 调用示例与说明文档文本（如 `<span>...confirm()...</span>`、示例配置 JSON 中的弹窗文案）。该页整体豁免「原生弹窗」与「emoji 白名单」两项检查；它不承载生产业务界面。"
+      }
+    ],
+    "emojiDetector": "Unicode \\p{Extended_Pictographic} 加上补充状态符号集 {✓ U+2713, ✔ U+2714, ○ U+25CB}；变体选择符(FE0F)与 ZWJ 序列不计为独立字符。普通排版符号（× → ★ ■ 等）不在本门禁范围内。",
+    "dialogMatching": "只认调用形态 alert( / window.alert( / confirm( / window.confirm( / prompt( / window.prompt(；排除 UIKit. / kit. / Studio. 等对象前缀，排除字符串字面量与注释内出现；业务变量名 prompt（const prompt、#prompt、prompt.value）不是调用形态，不计。",
+    "stalePolicy": "白名单条目在当前代码里已找不到对应违规时，只输出 stale warning，不算失败（并行改造期间允许抖动）；改造完成后应把对应条目从本文件移除。",
+    "legacyVersionNote": "HTML 页面与登录图片仍使用日期戳形式的 ?v=（如 20261115004），不属于 sha256 钉版体系，登记表只登记 css/js；脚本对这类旧版本号只做提示，不做哈希比对。",
+    "uncoveredScope": [
+      "检查 1/2 覆盖 HTML 页面与 static/modules、static/js、static 根级脚本；排除 static/vendor/**、dist/、node_modules/、*.min.js、*.pre-*.html|js、*sync-conflict*，static/app/ui-kit-preview.html 整页豁免。",
+      "检查 3（?v= 与登记表）只针对 HTML 里的 src/href 引用；JS 内部的动态拼接地址不在扫描范围。",
+      "desktop/src-tauri 下的打包侧车副本、target 构建产物不参与本门禁（它们是装配结果，用 desktop/scripts/check-sidecar-sync.mjs 校验）。",
+      "模块内 79 处原生弹窗与 55 个 JS 侧图标字符已逐条登记入白名单并标注原因，属迁移待办队列，不是放行。"
+    ]
+  },
+  "baselines": {
+    "registryCount": 244,
+    "sharedLayer": {
+      "static/css/ui-kit.css": "78afe0a904fba1ad",
+      "static/modules/ui-kit.js": "fd00e506c2d62f0f",
+      "static/css/studio-ui.css": "2d5f4ebac05c9798",
+      "static/css/tool-ui.css": "89995590acfdb8e3",
+      "static/css/image-tools-batch.css": "c89d28bf1d1df18c"
+    }
+  },
+  "dialog": [
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 3132,
+      "snippet": "const url = update ? current : window.prompt('输入公开 GitHub 仓库地址（支持 RuiC-PoseAtlas 格式）。仅接入索引，浏览时缓存缩略图，不预下载高清图。', current || 'https://github.com/HRuiCcc/RuiC-PoseAtlas');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 3261,
+      "snippet": "const name = window.prompt('工作流名称', item?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 3403,
+      "snippet": "const name = window.prompt('新建文件夹名称', '新文件夹');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 3429,
+      "snippet": "const name = window.prompt('重命名文件夹', current);",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4396,
+      "snippet": "const name = window.prompt('资产库名称', '新资产库');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4504,
+      "snippet": "const name = window.prompt('资产库名称', lib?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4532,
+      "snippet": "const name = window.prompt('分组名称', '新分组');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4543,
+      "snippet": "const name = window.prompt('分组名称', cat?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4805,
+      "snippet": "const name = window.prompt('提示词库名称', '新提示词库');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4872,
+      "snippet": "const name = window.prompt('提示词库名称', lib?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4903,
+      "snippet": "const name = window.prompt('提示词名称', '新提示词');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4905,
+      "snippet": "const scene = window.prompt('用途说明', '') || '';",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4906,
+      "snippet": "const positive = window.prompt('正向提示词内容', '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4908,
+      "snippet": "const negative = window.prompt('负向提示词内容', '') || '';",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4939,
+      "snippet": "const name = window.prompt('提示词名称', item.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4941,
+      "snippet": "const scene = window.prompt('用途说明', item.scene || '') || '';",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4942,
+      "snippet": "const positive = window.prompt('正向提示词内容', item.positive || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/asset-manager.js",
+      "line": 4944,
+      "snippet": "const negative = window.prompt('负向提示词内容', item.negative || '') || '';",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-comfy-builds.js",
+      "line": 62,
+      "snippet": "node.onclick=async()=>{node.disabled=true;try{await action();}catch(error){alert(error.message);}finally{node.disabled=false;}};",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-comfy-builds.js",
+      "line": 191,
+      "snippet": "if(!canvasId){alert('请先打开画布');return;}",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-comfy-builds.js",
+      "line": 200,
+      "snippet": "}catch(error){alert(error.message);}",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-image-tools.js",
+      "line": 54,
+      "snippet": "alert(error.message);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-image-tools.js",
+      "line": 237,
+      "snippet": "if (!registry) { alert('未找到能力：' + cfg.label); return; }",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-materials.js",
+      "line": 29,
+      "snippet": "b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){b.disabled=false;alert(e.message||'操作失败');}};return b;",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-node-catalog.js",
+      "line": 86,
+      "snippet": "upload.onchange=async()=>{try{const files=[...(upload.files||[])];if(files.length>8)throw new Error(`最多8项${mediaLabel}`);upload.disabled=true;const refs=[];for(const file of files)",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-node-catalog.js",
+      "line": 376,
+      "snippet": "if(d){const restore=document.createElement('button');restore.className='gen-btn';restore.textContent='恢复或启用此节点版本';restore.onclick=async()=>{try{await install(d);if((catalog.disable",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-node-catalog.js",
+      "line": 391,
+      "snippet": "select.onchange=()=>switchVersion(node,versions.find(item=>item.version===select.value)).catch(error=>{select.value=d.version;alert(error.message);});root.append(select);}",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-node-catalog.js",
+      "line": 407,
+      "snippet": "}catch(error){alert(error.message);}finally{",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-node-catalog.js",
+      "line": 417,
+      "snippet": "run.onclick=()=>execute(node).catch(error=>alert(error.message));root.append(run);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas-node-catalog.js",
+      "line": 456,
+      "snippet": "function button(label,action){const b=document.createElement('button');b.type='button';b.className='menu-btn';b.textContent=label;b.onclick=()=>Promise.resolve().then(action).catch",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 1079,
+      "snippet": "alert(message || title);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11656,
+      "snippet": "const name = window.prompt('新分组名称', '新分组');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11781,
+      "snippet": "const name = window.prompt('工作流名称', item?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11801,
+      "snippet": "const name = window.prompt('资产名称', item?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11824,
+      "snippet": "const name = window.prompt('提示词名称', item.name || '提示词');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11826,
+      "snippet": "const positive = window.prompt('提示词内容', item.positive || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11847,
+      "snippet": "const name = window.prompt('资产库名称', '新资产库');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11857,
+      "snippet": "const name = window.prompt('资产库名称', lib?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11873,
+      "snippet": "const name = window.prompt('分组名称', '新分组');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11882,
+      "snippet": "const name = window.prompt('分组名称', cat?.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11922,
+      "snippet": "const name = window.prompt('工作流分组名称', '工作流');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11930,
+      "snippet": "const name = window.prompt('提示词库名称', '新提示词库');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11941,
+      "snippet": "const name = window.prompt('提示词库名称', lib.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11960,
+      "snippet": "const name = window.prompt('提示词名称', '新提示词');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 11962,
+      "snippet": "const positive = window.prompt('提示词内容', '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 12137,
+      "snippet": "downloadUrl(url, outputDownloadName(url)).catch(err => alert(err.message || '下载失败'));",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 12527,
+      "snippet": "alert('文档节点仅可在同一项目内复制，请先打开当前游戏项目；跨项目粘贴已拒绝。');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/game-asset-intake.js",
+      "line": 106,
+      "snippet": "const refs=selectedRefs();if(!refs.length){alert('先在画布上选中要用于游戏的素材节点。');return;}",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/game-asset-intake.js",
+      "line": 112,
+      "snippet": "if(result.failed.length||result.skipped.length)alert(summary(result));",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/game-asset-intake.js",
+      "line": 114,
+      "snippet": "}catch(error){alert(error.message);}",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/game-model3d.js",
+      "line": 419,
+      "snippet": "const value=prompt('模型名称',node.modelDisplayName||asset(node)?.name||'');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/game-pipeline.js",
+      "line": 302,
+      "snippet": "if (!canvas) return alert('请先打开画布');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/game-workbench.js",
+      "line": 151,
+      "snippet": "const id = prompt('填写稳定行 ID（字母、数字、下划线、短横线）：'); if (!id) return;",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/smart-canvas.js",
+      "line": 4908,
+      "snippet": "const name = window.prompt(tr('smart.tplNewGroupPrompt'), tr('smart.tplNewGroupDefault'));",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/js/smart-canvas.js",
+      "line": 4934,
+      "snippet": "const name = window.prompt(tr('smart.tplGroupNamePrompt'), group.name || '');",
+      "reason": "既有业务模块的文本输入（原生 prompt），改单输入弹层需页内自建 askText，列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/asset-library.js",
+      "line": 481,
+      "snippet": ".catch(function (e) { alert('删除失败: ' + (e.message || '')); });",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/canvas-composer-embed.js",
+      "line": 36,
+      "snippet": "alert(error.message);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/chat-conversations.js",
+      "line": 106,
+      "snippet": "if (!(await confirm('确定删除这条历史对话吗？'))) return;",
+      "reason": "既有业务模块的二次确认（原生 confirm），改 UIKit.confirm 需要把调用点异步化（await），列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/image-editor.js",
+      "line": 616,
+      "snippet": "if (outW <= nw && outH <= nh) { alert('请拖动边缘手柄扩展画布区域'); return; }",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/model-visibility.js",
+      "line": 90,
+      "snippet": "catch (_) { alert('保存显示设置失败，请检查浏览器存储权限'); return; }",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 2029,
+      "snippet": "alert('LoRA 选择器未加载');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 2175,
+      "snippet": "alert('选择器未加载');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 2245,
+      "snippet": "if (!name) { alert('请输入方案名称'); return; }",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 2248,
+      "snippet": "if (!hasItems) { alert('请至少在一个分组中添加项目'); return; }",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 2465,
+      "snippet": "if (planNames.length === 0) { alert('请先创建一个方案'); return; }",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/reverse-image.js",
+      "line": 796,
+      "snippet": "alert('反推失败: ' + (ev.message || '未知错误'));",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/reverse-image.js",
+      "line": 818,
+      "snippet": "alert('反推失败: ' + (j.detail || ('HTTP ' + res.status)));",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/reverse-image.js",
+      "line": 821,
+      "snippet": "alert('反推失败: HTTP ' + res.status);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/reverse-image.js",
+      "line": 832,
+      "snippet": "alert('反推失败: 响应解析错误');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/reverse-image.js",
+      "line": 862,
+      "snippet": "alert('反推失败: ' + (e && e.message ? e.message : '连接中断'));",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/reverse-image.js",
+      "line": 871,
+      "snippet": "alert('反推失败: ' + (e && e.message ? e.message : '网络错误'));",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/settings.js",
+      "line": 843,
+      "snippet": "alert(error.message || '重启失败，请稍后重试');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/settings.js",
+      "line": 1409,
+      "snippet": "alert(error.message);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/settings.js",
+      "line": 2484,
+      "snippet": "alert('清空失败: ' + e.message);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/settings.js",
+      "line": 2559,
+      "snippet": "alert(err.detail || '启动失败');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/settings.js",
+      "line": 2571,
+      "snippet": "alert('启动失败: ' + e.message);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/settings.js",
+      "line": 2605,
+      "snippet": "alert(err.detail || '停止失败');",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    },
+    {
+      "file": "static/modules/settings.js",
+      "line": 2610,
+      "snippet": "alert('停止失败: ' + e.message);",
+      "reason": "既有业务模块的失败提示（原生 alert），模块未接入 ui-kit 上下文，迁 kit.toast 需先有 kit 实例；列入模块迁移待办，本轮只做扫描入册。"
+    }
+  ],
+  "emoji": [
+    {
+      "file": "static/app/2dstyle.html",
+      "char": "🎲",
+      "reason": "随机种子按钮图标"
+    },
+    {
+      "file": "static/app/2dstyle.html",
+      "char": "📷",
+      "reason": "功能卡片图标"
+    },
+    {
+      "file": "static/app/angle.html",
+      "char": "⏸",
+      "reason": "自动旋转停止按钮图标"
+    },
+    {
+      "file": "static/app/angle.html",
+      "char": "✅",
+      "reason": "状态指示：成功 / 已应用"
+    },
+    {
+      "file": "static/app/angle.html",
+      "char": "❌",
+      "reason": "状态指示：失败"
+    },
+    {
+      "file": "static/app/angle.html",
+      "char": "🎡",
+      "reason": "自动旋转按钮图标"
+    },
+    {
+      "file": "static/app/angle.html",
+      "char": "📋",
+      "reason": "一键应用参数按钮前缀"
+    },
+    {
+      "file": "static/app/angle.html",
+      "char": "🚀",
+      "reason": "生成按钮前缀"
+    },
+    {
+      "file": "static/app/chat-gen.html",
+      "char": "⚠",
+      "reason": "错误气泡状态前缀"
+    },
+    {
+      "file": "static/app/chat-gen.html",
+      "char": "✓",
+      "reason": "复制成功标记"
+    },
+    {
+      "file": "static/app/gaoqingxiufu.html",
+      "char": "↔",
+      "reason": "原图 / 生成结果对比说明（代码注释）"
+    },
+    {
+      "file": "static/app/gaoqingxiufu.html",
+      "char": "⚠",
+      "reason": "4K 显存提示前缀"
+    },
+    {
+      "file": "static/app/generation-workspace.html",
+      "char": "○",
+      "reason": "开关 / 动作按钮空状态标记"
+    },
+    {
+      "file": "static/app/generation-workspace.html",
+      "char": "⚡",
+      "reason": "生成按钮长按自动生成（代码注释提及）"
+    },
+    {
+      "file": "static/app/generation-workspace.html",
+      "char": "✓",
+      "reason": "选项选中标记（chk）"
+    },
+    {
+      "file": "static/app/generation-workspace.html",
+      "char": "🎲",
+      "reason": "随机方案开关（代码注释提及）"
+    },
+    {
+      "file": "static/app/generation-workspace.html",
+      "char": "📦",
+      "reason": "模型选择器图标"
+    },
+    {
+      "file": "static/app/litevideo.html",
+      "char": "↔",
+      "reason": "段间引导说明（代码注释）"
+    },
+    {
+      "file": "static/app/litevideo.html",
+      "char": "⚠",
+      "reason": "显存预估警告前缀"
+    },
+    {
+      "file": "static/app/litevideo.html",
+      "char": "✓",
+      "reason": "下拉选项选中标记（样式 / 注释说明）"
+    },
+    {
+      "file": "static/app/litevideo.html",
+      "char": "🎵",
+      "reason": "参考音频缩略图前缀图标"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "🎓",
+      "reason": "海报分类标签：教育 / 学术"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "🎨",
+      "reason": "海报分类标签：艺术 / 展览"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "🎬",
+      "reason": "海报分类标签：电影 / 影视"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "🎵",
+      "reason": "海报分类标签：活动 / 音乐"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "💪",
+      "reason": "海报分类标签：激励 / 励志"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "📢",
+      "reason": "海报分类标签：宣传 / 广告"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "📦",
+      "reason": "海报分类标签：产品发布"
+    },
+    {
+      "file": "static/app/poster.html",
+      "char": "🗺",
+      "reason": "海报分类标签：旅游 / 目的地"
+    },
+    {
+      "file": "static/app/promptgen.html",
+      "char": "🐍",
+      "reason": "页面 _meta 标题装饰字符"
+    },
+    {
+      "file": "static/app/training.html",
+      "char": "↗",
+      "reason": "解析配置按钮旁跳转指示"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "♀",
+      "reason": "性别标签：女"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "♂",
+      "reason": "性别标签：男"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "⚖",
+      "reason": "音色预设菜单：均衡推理"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "⚡",
+      "reason": "音色预设菜单：快速预览"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "✓",
+      "reason": "多人对话人数选中标记"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "✨",
+      "reason": "音色预设菜单：高质量"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "❓",
+      "reason": "情绪标签：疑问 / 未知"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "⭐",
+      "reason": "音色收藏标记"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🌍",
+      "reason": "情绪菜单分区标题：英文口音"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🌟",
+      "reason": "音色星标标记"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🎂",
+      "reason": "情绪菜单分区标题：年龄"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🎤",
+      "reason": "音色库操作：录音"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🎭",
+      "reason": "情绪菜单分区标题：风格"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🎮",
+      "reason": "音色库来源：原神"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🎯",
+      "reason": "音色预设菜单：克隆聚焦"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🎵",
+      "reason": "情绪菜单分区标题：音调"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "👍",
+      "reason": "情绪标签：肯定"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "👤",
+      "reason": "情绪菜单分区 / 年龄标签：成人"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "👶",
+      "reason": "年龄标签：幼"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "💓",
+      "reason": "音色预设菜单：情感聚焦"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "💨",
+      "reason": "情绪标签：叹气（😮‍💨 组合序列）"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "💾",
+      "reason": "音色预设菜单：低显存"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "📋",
+      "reason": "音色库筛选：全部"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "📖",
+      "reason": "音色预设菜单：讲故事"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "📜",
+      "reason": "音色预设菜单：长文本稳定"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "📢",
+      "reason": "音色预设菜单：广告配音"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "📥",
+      "reason": "音色库操作：导入"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "📺",
+      "reason": "音色预设菜单：新闻播报"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🔄",
+      "reason": "随机种子按钮图标"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🔧",
+      "reason": "音色预设菜单：自定义"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🗣",
+      "reason": "情绪菜单分区标题：中文方言"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "😂",
+      "reason": "情绪标签：笑声"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "😏",
+      "reason": "情绪标签：戏谑"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "😤",
+      "reason": "情绪标签：不满"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "😮",
+      "reason": "情绪标签：叹气 / 惊讶"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "😲",
+      "reason": "情绪标签：惊讶"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🤩",
+      "reason": "情绪标签：惊喜"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🤫",
+      "reason": "音色预设菜单：耳语"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🧒",
+      "reason": "年龄标签：少"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🧓",
+      "reason": "年龄标签：熟"
+    },
+    {
+      "file": "static/app/tts.html",
+      "char": "🧘",
+      "reason": "音色预设菜单：冥想"
+    },
+    {
+      "file": "static/app/watermark-removal.html",
+      "char": "📂",
+      "reason": "页面 _meta 标题装饰字符"
+    },
+    {
+      "file": "static/app/watermark-removal.html",
+      "char": "🧡",
+      "reason": "页面 _meta 标题装饰字符"
+    },
+    {
+      "file": "static/app/watermark-removal.html",
+      "char": "🧼",
+      "reason": "页面 _meta 标题装饰字符"
+    },
+    {
+      "file": "static/app/yichuwuti.html",
+      "char": "🔤",
+      "reason": "页面 _meta 标题装饰字符"
+    },
+    {
+      "file": "static/game-workbench.html",
+      "char": "↗",
+      "reason": "就绪提示旁的跳转/外链指示箭头"
+    },
+    {
+      "file": "static/js/canvas-list.js",
+      "line": 38,
+      "char": "🧩",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/canvas-material-plan.js",
+      "line": 223,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/canvas.js",
+      "line": 769,
+      "char": "🧩",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/cli-settings.js",
+      "line": 258,
+      "char": "↗",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/game-development.js",
+      "line": 245,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/game-extra-nodes.js",
+      "line": 48,
+      "char": "▶",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/game-model3d.js",
+      "line": 182,
+      "char": "↖",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/game-model3d.js",
+      "line": 187,
+      "char": "⚙",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/prompt-translate.js",
+      "line": 62,
+      "char": "🌐",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/smart-canvas.js",
+      "line": 6261,
+      "char": "↔",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/js/ui-refine.js",
+      "line": 141,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/card-progress.js",
+      "line": 164,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/chat-persona-picker.js",
+      "line": 109,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-gaoqingxiufu.js",
+      "line": 145,
+      "char": "⚙",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-klein.js",
+      "line": 52,
+      "char": "🔤",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-promptgen.js",
+      "line": 102,
+      "char": "🐍",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-style-transfer.js",
+      "line": 273,
+      "char": "⚙",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-style-transfer.js",
+      "line": 329,
+      "char": "🔤",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-watermark-removal.js",
+      "line": 111,
+      "char": "📂",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-watermark-removal.js",
+      "line": 111,
+      "char": "🧡",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-watermark-removal.js",
+      "line": 103,
+      "char": "🧼",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/comfyui-yichuwuti.js",
+      "line": 146,
+      "char": "🔤",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/generation-options-panel.js",
+      "line": 46,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/model-availability-settings.js",
+      "line": 83,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/model-picker.js",
+      "line": 322,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/preset-panel.js",
+      "line": 243,
+      "char": "▶",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/preset-panel.js",
+      "line": 163,
+      "char": "➕",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/preset-panel.js",
+      "line": 51,
+      "char": "🎨",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/preset-panel.js",
+      "line": 52,
+      "char": "🏷",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/preset-panel.js",
+      "line": 162,
+      "char": "📝",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/preset-types.js",
+      "line": 27,
+      "char": "🎨",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/preset-types.js",
+      "line": 20,
+      "char": "🏷",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1676,
+      "char": "↔",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 625,
+      "char": "⏰",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1007,
+      "char": "⏹",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1194,
+      "char": "⚙",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 882,
+      "char": "⚠",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 807,
+      "char": "✅",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1211,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 529,
+      "char": "✨",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1193,
+      "char": "🎨",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 28,
+      "char": "🎲",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1192,
+      "char": "👤",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1963,
+      "char": "💡",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1111,
+      "char": "📋",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1449,
+      "char": "📌",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1197,
+      "char": "📐",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 470,
+      "char": "📝",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 519,
+      "char": "🔄",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1132,
+      "char": "🔍",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 606,
+      "char": "🔢",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/random-prompt.js",
+      "line": 1196,
+      "char": "🧬",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/ref-image-manager.js",
+      "line": 1268,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/reverse-image.js",
+      "line": 612,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/modules/ui-kit.js",
+      "line": 806,
+      "char": "✓",
+      "reason": "业务文案/状态里的图标字符常量（模块字符串），属功能性状态符号而非装饰性 emoji，保留；本轮随脚本扩范围逐条登记。"
+    },
+    {
+      "file": "static/online.html",
+      "char": "✓",
+      "reason": "质量档位菜单项选中标记（chk）"
+    },
+    {
+      "file": "static/setting/angle.html",
+      "char": "®",
+      "reason": "标题品牌标注符号"
+    },
+    {
+      "file": "static/setting/api-settings.html",
+      "char": "⚠",
+      "reason": "校验失败状态前缀"
+    },
+    {
+      "file": "static/setting/api-settings.html",
+      "char": "✓",
+      "reason": "校验通过状态前缀"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "↗",
+      "reason": "节点类型表图标：潜空间放大"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "⚙",
+      "reason": "节点类型表图标：采样器"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "⚡",
+      "reason": "节点类型表图标：LoRA"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "✓",
+      "reason": "已保存 / 有值状态前缀"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "👁",
+      "reason": "节点类型表图标：图片预览"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "💾",
+      "reason": "节点类型表图标：图片保存"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "📦",
+      "reason": "节点类型表图标：模型加载"
+    },
+    {
+      "file": "static/setting/comfyui-settings.html",
+      "char": "🖼",
+      "reason": "节点类型表图标：图片加载"
+    },
+    {
+      "file": "static/setting/wildcard-settings.html",
+      "char": "⚠",
+      "reason": "语法问题警告前缀"
+    },
+    {
+      "file": "static/setting/wildcard-settings.html",
+      "char": "✓",
+      "reason": "语法校验通过前缀"
+    },
+    {
+      "file": "static/test-random-plan.html",
+      "char": "🎲",
+      "reason": "随机方案按钮图标"
+    }
+  ]
+}

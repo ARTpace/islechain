@@ -685,6 +685,7 @@ async def _run_task(task: dict, spec: dict, cfg: dict, script: Path) -> None:
         except Exception:
             pass
         task["proc"] = None
+        task["finalized"] = True
 
 
 @router.post("/install")
@@ -719,6 +720,7 @@ async def cli_install(req: CliRequest):
         "verify": None,
         "log_file": None,
         "proc": None,
+        "finalized": False,
     }
     _TASKS[task_id] = task
     asyncio.create_task(_run_task(task, spec, cfg, script))

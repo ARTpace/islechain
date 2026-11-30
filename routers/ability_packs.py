@@ -1359,7 +1359,7 @@ async def stream_persona_trial(name: str, payload: PersonaTrial, request: Reques
                              model=channel[1] if channel else '', use_tools=payload.use_tools,
                              mcp_server_ids=persona.get('server_ids') or [])
     return await stream_chat(chat, request, persona['id'], trial_context(persona, payload.task),
-                             quote_id=payload.quote_id)
+                             quote_id=payload.quote_id, persona=persona)
 
 
 class PersonaEdit(BaseModel):

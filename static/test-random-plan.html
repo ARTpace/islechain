@@ -14,6 +14,8 @@
 
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <link rel="stylesheet" href="/static/app/anima-character-picker.css?v=009b94062bc910ea">
     <link rel="stylesheet" href="/static/app/anima-artist-picker.css?v=66c2a817b360ad90">
     <link rel="stylesheet" href="/static/app/preset-picker.css?v=133283780059dd33">
@@ -61,12 +63,12 @@
         }
     </style>
 </head>
-<body>
+<body data-ui-kit="1">
     <button type="button" class="theme-toggle" onclick="toggleTheme()">切换主题</button>
 
     <div class="container">
         <div class="header">
-            <h1>🎲 随机方案测试</h1>
+            <h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" style="display:inline-block;width:18px;height:18px;vertical-align:middle" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.7" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.7" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.7" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.7" fill="currentColor"/></svg> 随机方案测试</h1>
             <p>测试随机方案管理功能（支持全选、反选）</p>
         </div>
 

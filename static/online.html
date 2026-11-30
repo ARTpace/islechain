@@ -20,6 +20,8 @@
     </script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <script src="/static/modules/model-availability.js?v=5f825fd5993f2e33"></script>
 
@@ -586,7 +588,7 @@
         }
     </style>
 </head>
-<body>
+<body data-ui-kit="1">
     <div class="layout-container" style="padding-top:20px;flex-shrink:0;">
         <div class="console-card rounded-3xl p-1.5" style="overflow:hidden;">
             <div class="console-inner" style="border-radius:22px;padding:12px 16px;">
@@ -1321,7 +1323,7 @@
             }
         };
         img.src = firstRef.url;
-        alert('请先上传参考图');
+        UIKit.toast('请先上传参考图', { type: 'info' });
     }
     function currentSize(){
         if (ratio === 'custom') {
@@ -1488,7 +1490,7 @@
             if (!files || !files.length) return;
             var f = files[0];
             if (!/^image\//.test(f.type)) {
-                alert('请拖入图片文件');
+                UIKit.toast('请拖入图片文件', { type: 'info' });
                 return;
             }
             // 若正在反推中,拖入新图无效（避免混乱）
@@ -1698,7 +1700,7 @@
                 _stopReverseProgress(false);
                 if (e.name === 'AbortError') return;
                 _revView('settings');
-                alert('反推失败: ' + e.message);
+                UIKit.toast('反推失败: ' + e.message, { type: 'error' });
             });
     }
 
@@ -1822,11 +1824,11 @@
         fetch('/api/user/assets/dedup', {method:'POST'})
             .then(function(r){ return r.json(); })
             .then(function(d){
-                if (d.removed > 0) alert('已删除 ' + d.removed + ' 张重复图片，保留 ' + d.kept + ' 张');
-                else alert('没有找到重复图片（共 ' + d.kept + ' 张）');
+                if (d.removed > 0) UIKit.toast('已删除 ' + d.removed + ' 张重复图片，保留 ' + d.kept + ' 张', { type: 'ok' });
+                else UIKit.toast('没有找到重复图片（共 ' + d.kept + ' 张）', { type: 'info' });
                 if (typeof openAssetPickerForRefs === 'function') openAssetPickerForRefs();
             })
-            .catch(function(e){ alert('去重失败: ' + e.message); });
+            .catch(function(e){ UIKit.toast('去重失败: ' + e.message, { type: 'error' }); });
     }
     function applyAssetToRef(url, name){
         closeAssetPickerForRefs();
@@ -1840,7 +1842,7 @@
             // 降级：直接添加 URL
             if (_refImgMgr.getFiles) {
                 // RefImageManager 暂不支持直接 URL 添加，这里用一个简单的 fallback
-                alert('无法加载资产图片');
+                UIKit.toast('无法加载资产图片', { type: 'error' });
             }
         });
     }
@@ -1848,7 +1850,7 @@
     /* ---------- 生成提交 ---------- */
     async function submitImage(){
         const prompt = document.getElementById('prompt').value.trim();
-        if (!prompt) { alert('请输入提示词'); return; }
+        if (!prompt) { UIKit.toast('请输入提示词', { type: 'info' }); return; }
         const btn = document.getElementById('genBtn');
         btn.disabled = true;
         const count = outputCount;

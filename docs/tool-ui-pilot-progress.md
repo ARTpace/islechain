@@ -91,3 +91,56 @@
 ## 四应用正式界面批次
 
 图片编辑沿用多选模型与双图处理，角度控制保留原 Three.js 场景与全部镜头控件，三视图保留动态引擎与能力参数，去水印保留批量上传与完整参数；新增 image-tools-batch.css 统一正式页样式。四页内联脚本语法检查通过。实际浏览器打开四个正式页面，未捕获初始化错误；角度控制应用镜头参数成功写入提示词。此批尚未逐页完成上传、清除、真实生成和窄屏视觉验收，不标记端到端完成。
+
+## 界面回退事故与恢复（2026-11-29 → 11-30）
+
+**现象**：抠图、高清修复（以及扩图、角度控制、图像编辑、三视图、去水印，共七个页面）回到迁移前的旧版，参数滑条、亮起式开关、分栏布局全部消失，图标退回 emoji。
+
+**根因**：11-29 11:44 为处理 skill-drop 做了一次 `git stash`（stash 名为 `wip-skill-drop`，基于 5fe9a13），把当时工作树（含这三页的 tool-ui 迁移）整体收起，工作区退回索引里的旧快照；随后 22:53 的提交 3c14041 提交的是这份旧快照，stash 从未 `pop`。因为 stash 不在任何分支上，`git log` 看不到它，只有 `git fsck --unreachable` 能捞出来。
+
+**证据**：游离提交 `8b7e071756f0016eb469154e33f1b4bc0bb9cb81`（三父合并提交，11-29 11:44:22）中含三页优化版；其第三个父 `5738a9e8d312c37d721cff2b23ec327210ac4668` 是未跟踪快照，含 `static/css/tool-ui.css`、`static/modules/tool-ui.js`、`static/css/outpaint-editor.css`、`static/modules/outpaint-editor.js`、`static/css/image-tools-batch.css`。
+
+**关键结论**：这五个支撑文件其实一直没丢，内容与 stash 版逐字节一致（仅换行差异），丢的只是三页对它们的引用。
+
+**恢复动作**：
+
+1. 从 `8b7e0717` 取出 `rmbg.html / gaoqingxiufu.html / kuotu.html` 写回 `static/app/`，恢复前把工作区现有版本备份到 `.backups/ui-tool-restore-20261130-002246/`。
+2. 用 `git ls-tree` 扫 stash 里全部 43 个 html，按「引用了 tool-ui.css / image-tools-batch.css / outpaint-editor.css 但当前页面没有」判定，又找出同批次的 `angle.html / klein.html / threeview.html / watermark-removal.html` 四页也停在回退状态（当前版本里还残留 📷🧼🎮 这类 emoji 图标，属迁移前的旧稿）。逐页 diff 确认当前版与 stash 版的差异只有陈旧 `?v=`、emoji 与 `type="button"` 补全，无后加业务逻辑，于是同样备份后写回。
+3. 重算七页里所有 `?v=` 为文件实体 sha256 前 16 位（共 181 处全部一致、无缺失资源），并把 `tool-ui.css/js`、`outpaint-editor.css/js`、`image-tools-batch.css`、`image-edit-ui.css` 补登记进 `static/asset-versions.json`（此前完全没登记）。
+4. 浏览器逐页实测（7000），均无横向溢出、无 emoji 残留、无初始化错误：
+   - 抠图：参数滑条 0→32 且右侧数值同步，`反转输出` `aria-pressed` false→true，遮罩模糊/偏移滑条、一键抠图在位。
+   - 高清修复：16 个 `.ui-btn`、7 个滑条、修复模式与预设同排、格式/种子/生成同行。
+   - 扩图：outpaint-editor.css/js 均加载，四向输入 + 缩放滑条 + 图标入口正常。
+   - 角度控制：Three.js 网格、视图控制、镜头参数、快捷视角 chip 点击后能写入提示词（`front-left quarter view elevated shot`），按钮尺寸点击前后不变（47×23）。
+   - 图像编辑：模型 chips、多图槽、分页式开关（单图 + 连续编辑可同时亮，属两个独立开关的原设计）、尺寸点击前后不变（65×23）。
+   - 三视图：视角预设分段、一致性滑条 0.85、每张步数分段点击后 `aria-pressed` 迁移且五个分段尺寸统一 140×30。
+   - 去水印：分栏布局、SVG 图标、采样步数步进器 `− 4 +` → `− 5 +`，步进按钮 19×23 不变。
+
+**仍待处理**：
+
+- 打包链路里的 sidecar 静态副本（`desktop/src-tauri/sidecar-server/app/static`、`target/debug|release/sidecar-server/...`）仍是回退版，运行安装包/打包调试版看到的还是旧界面，需重新 stage 或重新构建。
+- 恢复的是 tool-ui 版；此前基于 ui-kit 对 rmbg/kuotu 的重做已被替换（可在备份目录里找回）。若要两者合并，应在 tool-ui 版之上再做共享控件层，而不是另起一套布局。
+- stash 游离对象未清，后续 `git gc --prune` 会真的删掉，若还想取更早的中间态，先用 `git show 8b7e0717:<path>` 导出一份。
+### sidecar 打包链路诊断补充（2026-11-30）
+
+上文「仍待处理」里那条「sidecar 静态副本仍是回退前旧页面」已实测确认，数据如下（只诊断、未改 desktop、未打包）：
+
+- 源 `static/`（632 文件）与 `desktop/src-tauri/sidecar-server/app/static`（与 `target/debug` 那份字节级相同）：一致 421、源有副本无 162、副本有源无 0、**同名不同哈希 49**；`target/release` 那份更旧，不同哈希 **59**。
+- 49 个不一致与工作区 `git status` 的 49 个改动**集合一一对应**（双向差集 0）——就是「这一批 UI 改动没进包」。
+- 页面级：debug/sidecar 侧 **42 个 HTML** 与源不同（app 24 / setting 9 / 根 9），release 侧 **47 个**（app 27 / setting 9 / 根 11）。
+- 机制：`desktop/scripts/build-sidecar.mjs`（L151 字节拷贝、L155 先擦除、L157 递归拷贝）+ `build-installer.cmd:22` 触发；`tauri.conf.json:32` 打包 sidecar 资源；运行时 `main.py:1187` 只服务副本。`tauri build` **不会**自动重新装配。
+- **额外发现**：未跟踪文件 `static/app/skill-library.css`（57163 B，技能库页面引用）没进副本，装包后技能库缺样式，需在同步方案里一并带上（镜像时按白名单包含未跟踪但被页面引用的资产）。
+- 本机已安装实例 `G:\ArtCanvas` 是更早一代快照（与源共享的 194 个文件中 97 个哈希不同，另有 295 个现行规则已剔除的遗留文件），重装前应先重新装配。
+- 建议（未执行）：打包前跑 `asset-versions.mjs` 刷新版本号 → 装配后做源/副本哈希自检并挂到 `beforeBuildCommand`；dev 期可用环境变量让 sidecar 直接指向仓库 `static`。详见 `docs/ui-migration-batch-plan.md` 第三批 §四。
+
+## 2026-11-30 10:40 复核：回退事故第二次 + 全站复核结果
+
+**回退事故第二次**：09:46–10:40 之间，5 个已修文件在工作区被外部进程覆盖为旧快照 —— `generation-workspace.html`（356500 / 14 处原生 alert / 无 ui-kit）、`skill-library.html`（140655 / 6 confirm + 1 prompt / 无 ui-kit）、`smart-canvas.html`（42977 / 无 ui-kit）、`settings.js`（155846 / prompt 回来）、`index.html`（97938 / 丢 7 个导航项与 8 个 iframe / `?v=` 全回旧哈希）。
+
+- 定位：三份侧车副本仍是修复版（356091 / 137684 / 43145 / 160597 / 104174），回退发生在装配之后；
+- 原因：同仓库有并发 Qoder 会话（`dev-desktop.bat` pid 50912、`tauri dev` pid 46828 及多个 `.qoder` 隔离浏览器服务），其同步引擎产生 `*.sync-conflict-...-LLY4PON` 副本并覆盖旧快照；
+- 处置：回退版备份到 `.backups/concurrency-rollback-20261130/pre-restore-rollbacked/`，从侧车修复版逐字节恢复，30 秒复采 0 漂移。
+
+**复核结果**（恢复后采样）：门禁 `ALL_OK · 0 条 warning`（79/79 弹窗、147/147 emoji、240 引用 · 24 旧戳 · 244 条登记表、共享层 5/5）；侧车自检 333 文件 0 差异；46 页原生弹窗 0/0/0（仅 `ui-kit-preview` 自身演示 1 处已在白名单）；三档 1277/900/600 `overflowX=0`、浅色 `rgb(241,238,231)`、`realErrors=[]`；服务 7000 端口 LISTENING，18 个 URL 全 200。
+
+**文档说明**：本次采样两份文档为 657 行 / 134 行且含第三批全部小节，未观察到「487 行 / 91 行」的退回态；若在其他时点出现过，同属上述外部覆盖，现已完整（第三批 + 本批）。

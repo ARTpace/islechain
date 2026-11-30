@@ -42,7 +42,7 @@
     ];
     function createChat(nodeId='') {
     const panelId=nodeId ? 'canvasAgentPrompt-'+nodeId : 'canvasAgentPrompt';
-    let panel, configs = [], models = [], controller = null, candidate = null, base = '', sourceCanvas = '', candidateMessageId='';
+    let panel, configs = [], models = [], controller = null, candidate = null, base = '', sourceCanvas = '', candidateMessageId='', activeRunId = '', stopRequest = null;
     let chatCanvasId='', chat={messages:[],draft:'',model:'',serverIds:[]}, references=[], saveTimer=null;
     let configsReady=false;
     // Tool keys the user allowed for this canvas session (serverId/toolName).
@@ -70,6 +70,38 @@
         return snap;
     }
     function fingerprint() { const {selectedNodeIds,...data}=snapshot();return JSON.stringify(data); }
+    function restoreSucceededRun(message,record,expectedFingerprint) {
+        if(!message || record?.status!=='succeeded')return false;
+        const report=record.report && typeof record.report==='object'?record.report:{};
+        const proposal=report.proposal && typeof report.proposal==='object'
+            && Array.isArray(report.proposal.nodes) && Array.isArray(report.proposal.connections)?report.proposal:null;
+        const currentFingerprint=fingerprint();
+        const canvasMatches=record.canvas_matches===true && typeof expectedFingerprint==='string'
+            && expectedFingerprint.length>0 && currentFingerprint===expectedFingerprint;
+        message.text=typeof report.text==='string' && report.text?report.text:'后台运行已结束。';
+        if(Array.isArray(report.trace))message.trace=report.trace.filter(item=>item && typeof item.name==='string').slice(-64);
+        message.summary=proposal?.summary || '';
+        const latest=chat.messages.at(-1)===message;
+        const targetCanvas=record.target?.canvas_id;
+        if(proposal && latest && canvasMatches && targetCanvas && canvas?.id===targetCanvas){
+            candidate=proposal;sourceCanvas=targetCanvas;base=currentFingerprint;candidateMessageId=message.id;message.status='proposed';
+        }else if(proposal){
+            message.status=latest?'expired':'superseded';
+            if(candidateMessageId===message.id){candidate=null;candidateMessageId='';}
+        }else{
+            message.status='completed';
+            if(candidateMessageId===message.id){candidate=null;candidateMessageId='';}
+        }
+        return true;
+    }
+    function failureState(error,{responseReceived,streamReadError,incompleteStream,requestStop}){
+        const aborted=error?.name==='AbortError';
+        const stopUnconfirmed=aborted&&requestStop.requested&&requestStop.failed;
+        const stopped=aborted&&requestStop.requested;
+        const disconnected=stopUnconfirmed||(aborted&&!stopped)||(responseReceived&&(streamReadError||incompleteStream));
+        return {disconnected,status:disconnected?'disconnected':stopped?'interrupted':'failed',
+            text:stopUnconfirmed?'停止请求失败，运行可能仍在后台。可再次尝试停止。':disconnected?'连接已断开，运行仍在后台。已完成的外部工具操作不会撤销。':stopped?'已请求停止。已完成的外部工具操作不会撤销。':error.message};
+    }
     // 角色形象锚定：画布选定的角色若设了严格模式，生成类节点统一带上外观前缀。
     // 契约与对话生图共用一份（/api/packs/personas/{id}/visual），不在这里另立规则。
     async function personaVisualFor(personaId) {
@@ -177,6 +209,26 @@
             if(!previous)return;
             $('prompt').value=previous.text;syncComposer();$('prompt').focus();notice('已放回输入框，确认后发送');
         });
+        host.querySelectorAll('[data-stop-run]').forEach(button=>button.onclick=async()=>{
+            const message=chat.messages.find(item=>item.runId===button.dataset.stopRun);
+            if(!message)return;
+            button.disabled=true;
+            try{
+                const canvasFingerprint=fingerprint();
+                const response=await fetch('/api/agent/runs/'+encodeURIComponent(message.runId)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json','X-Art-MCP':'1'},body:JSON.stringify({reason:'用户停止后台运行',canvasFingerprint})});
+                if(!response.ok)throw new Error('停止请求失败');
+                const record=await response.json();
+                if(record.status==='succeeded'){
+                    restoreSucceededRun(message,record,canvasFingerprint);
+                }else if(['cancelling','cancelled','interrupted'].includes(record.status)){
+                    message.status='interrupted';message.text='已请求停止后台运行。已完成的外部工具操作不会撤销。';
+                }else{
+                    message.status='failed';message.text='后台运行已结束，请查看运行记录了解失败原因。';
+                }
+                notice(record.status==='succeeded'?'后台运行已结束':'已请求停止后台运行');
+            }catch(error){notice(error.message+'，任务可能仍在后台运行。');}
+            finally{button.disabled=false;persist();renderMessages();}
+        });
         host.querySelectorAll('[data-suggestion]').forEach(button=>button.onclick=()=>{
             const item=SUGGESTIONS[Number(button.dataset.suggestion)];if(!item)return;
             $('prompt').value=item.prompt;syncComposer();$('prompt').focus();notice('');
@@ -193,7 +245,7 @@
     }
     function assistantBlock(message, expanded) {
         const active=message.id===candidateMessageId && candidate && message.status==='proposed';
-        const state={applied:'已采用到画布',expired:'旧方案已失效，可继续对话重新生成',superseded:'已有后续对话',interrupted:'已停止，可重新发送',failed:'未完成，请查看原因',denied:'工具调用被拒绝'}[message.status];
+        const state={applied:'已采用到画布',expired:'旧方案已失效，可继续对话重新生成',superseded:'已有后续对话',interrupted:'已停止，可重新发送',disconnected:'连接已断开，运行仍在后台',failed:'未完成，请查看原因',denied:'工具调用被拒绝'}[message.status];
         const trace=message.trace || [];
         const working=message.status==='working';
         const isCollapsed=collapsed.has(message.id);
@@ -211,6 +263,7 @@
                 ${nodeId && message.text && ['completed','applied'].includes(message.status)?`<div class="canvas-agent-actions"><button type="button" data-node-output="${esc(message.id)}">用作节点输出</button><button type="button" data-node-output="${esc(message.id)}" data-generate="1">运行下游生图</button></div>`:''}
                 ${state?`<div class="canvas-agent-message-state">${esc(state)}</div>`:''}
                 ${message.text && !working?`<div class="canvas-agent-actions"><button type="button" data-copy="${esc(message.id)}" title="复制" aria-label="复制">${icon('copy')}</button><button type="button" data-xp="${esc(message.id)}" title="采纳" aria-label="采纳">+XP</button><button type="button" data-habit="${esc(message.id)}" title="记住习惯" aria-label="记住习惯">习惯</button><button type="button" data-retry="${esc(message.id)}" title="重新编辑这条提问" aria-label="重新编辑">${icon('refresh')}</button></div>`:''}
+                ${message.runId && message.status==='disconnected'?`<div class="canvas-agent-message-actions"><button type="button" data-stop-run="${esc(message.runId)}">停止后台运行</button></div>`:''}
             </div></article>`;
     }
     function thoughtBlock(message, trace, working, expanded) {
@@ -240,8 +293,8 @@
     }
     function approvalCard() {
         if(!approval)return '';
-        const args=JSON.stringify(approval.arguments||{},null,2);
-        return `<div class="canvas-agent-approval" data-agent="approval-card"><strong>请求执行外部工具</strong><small>${esc(approval.name)} · ${esc(RISK_LABEL[approval.risk]||'危险')}级操作，请确认后继续</small><pre>${esc(args.slice(0,1200))}</pre><div class="canvas-agent-approval-actions"><button type="button" data-approval="allow">允许一次</button><button type="button" data-approval="allow" data-remember="1">本次会话允许</button><button type="button" data-approval="deny">拒绝</button></div></div>`;
+        const args=JSON.stringify(approval.parameters||{},null,2);
+        return `<div class="canvas-agent-approval" data-agent="approval-card"><strong>请求执行外部工具</strong><small>${esc(approval.name)} · ${esc(RISK_LABEL[approval.risk]||'危险')}级操作，请确认后继续</small><details class="canvas-agent-approval-parameters"><summary>查看完整参数</summary><pre>${esc(args)}</pre></details><div class="canvas-agent-approval-actions"><button type="button" data-approval="allow">允许一次</button><button type="button" data-approval="allow" data-remember="1">本次会话允许</button><button type="button" data-approval="deny">拒绝</button></div></div>`;
     }
     async function decideApproval(action,remember) {
         if(!approval)return;
@@ -410,7 +463,38 @@
         }else document.body.append(panel);
         if(!nodeId)$('close').onclick=closePanel;
         $('new-chat').onclick=newChat;
-        $('stop').onclick=()=>controller?.abort();
+        $('stop').onclick=async()=>{
+            const runId=activeRunId;
+            const requestController=controller;
+            const request=stopRequest || {failed:false,recovered:false};stopRequest=request;
+            const canvasFingerprint=fingerprint();
+            approval=null;
+            if(requestController){request.requested=true;requestController.abort();}
+            if(runId){
+                try{
+                    const response=await fetch('/api/agent/runs/'+encodeURIComponent(runId)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json','X-Art-MCP':'1'},body:JSON.stringify({reason:'用户停止',canvasFingerprint})});
+                    if(!response.ok)throw new Error('停止请求失败');
+                    const record=await response.json();
+                    const message=chat.messages.find(item=>item.runId===runId);
+                    if(record.status==='succeeded'){
+                        request.recovered=true;
+                        if(message)restoreSucceededRun(message,record,canvasFingerprint);
+                        persist();renderMessages();
+                    }else if(message && ['failed','interrupted'].includes(record.status) && ['working','interrupted','disconnected'].includes(message.status)){
+                        message.status=record.status;message.text=record.status==='failed'?'后台运行失败，请查看运行记录。':'运行已中断，外部操作不会自动重试。';persist();renderMessages();
+                    }
+                }catch{
+                    request.failed=true;
+                    const message=chat.messages.find(item=>item.runId===runId);
+                    if(message && ['working','interrupted'].includes(message.status)){
+                        message.status='disconnected';message.text='停止请求失败，运行可能仍在后台。可再次尝试停止。';
+                        persist();renderMessages();
+                    }
+                    notice('停止请求失败，任务可能仍在后台运行。');
+                }
+            }
+            if(activeRunId===runId)activeRunId='';
+        };
         $('mic').onclick=toggleMic;
         $('form').onsubmit=event=>{event.preventDefault();if(!$('prompt').value.trim()){$('prompt').focus();return;}run(event.submitter?.dataset.agent === 'execute').catch(error=>notice(error.message));};
         $('prompt').onkeydown=event=>{
@@ -649,19 +733,28 @@
         session.messages.push({id:crypto.randomUUID(),role:'user',text:prompt,references:[...references]});
         const message={id:crypto.randomUUID(),role:'assistant',text:'',status:'working',trace:[],startedAt:Date.now(),modelLabel:shortLabel(model)};session.messages.push(message);
         session.messages=session.messages.slice(-40);if(!delegation){session.draft='';$('prompt').value='';}syncComposer();references=[];renderReferences();notice('');
-        controller=new AbortController();
-        const cancelDelegation = () => controller?.abort();
+        const requestController=new AbortController();
+        const requestStop={requested:false,failed:false,recovered:false};
+        controller=requestController;activeRunId='';stopRequest=requestStop;approval=null;
+        const requestRunId=crypto.randomUUID();
+        activeRunId=requestRunId;message.runId=requestRunId;
+        const cancelDelegation = () => requestController.abort();
         delegation?.signal.addEventListener('abort', cancelDelegation, {once:true});
         $('run').hidden=true;$('stop').hidden=false;
         renderMessages();$('messages').scrollTop=$('messages').scrollHeight;persist();
         const markThought=()=>{if(message.thinkingMs==null)message.thinkingMs=Date.now()-message.startedAt;};
+        let responseReceived=false,streamReadError=false,incompleteStream=false;
         try {
             const extras=extraPayload();
-            const response=await fetch('/api/mcp/agent',{method:'POST',headers:{'Content-Type':'application/json','X-Art-MCP':'1'},signal:controller.signal,body:JSON.stringify({canvasId:sourceCanvas,prompt:requestPrompt,history,personaId:session.personaId || '',skillName:session.skillName || '',skillReference:session.skillReference || '',provider:model.provider,model:model.model,serverIds:session.serverIds,snapshot:snap,preapproved:[...preapproved],resources:extras.resources,prompts:extras.prompts})});
+            const response=await fetch('/api/mcp/agent',{method:'POST',headers:{'Content-Type':'application/json','X-Art-MCP':'1'},signal:requestController.signal,body:JSON.stringify({canvasId:sourceCanvas,prompt:requestPrompt,history,personaId:session.personaId || '',skillName:session.skillName || '',skillReference:session.skillReference || '',provider:model.provider,model:model.model,serverIds:session.serverIds,snapshot:snap,canvasFingerprint:base,preapproved:[...preapproved],resources:extras.resources,prompts:extras.prompts,runId:requestRunId,idempotencyKey:requestRunId})});
             if(!response.ok){const data=await response.json();throw new Error(typeof data.detail==='string'?data.detail:'AI 请求失败');}
+            responseReceived=true;
+            const headerRunId=response.headers.get('X-Agent-Run-Id');
+            if(headerRunId && activeRunId===requestRunId){activeRunId=headerRunId;message.runId=headerRunId;persist(session,requestCanvas);}
             const reader=response.body.getReader(),decoder=new TextDecoder();let pending='';
             const consume=line=>{if(!line.trim())return;const event=JSON.parse(line);
                 if(chatCanvasId!==requestCanvas)throw new DOMException('画布已切换','AbortError');
+                if(event.type==='meta'){message.runId=event.run_id;if(activeRunId===requestRunId)activeRunId=event.run_id;}
                 if(event.type==='progress')message.progress=event.message;
                 if(event.type==='tool'){
                     markThought();
@@ -674,15 +767,19 @@
                     const running=message.trace.findLast(item=>item.name===event.name && item.status==='running');
                     if(running){running.progress=event.progress;running.progressNote=event.message||'';running.total=event.total;}
                 }
-                if(event.type==='approval'){markThought();approval={id:event.id,name:event.name,risk:event.risk,arguments:event.arguments};message.progress=`等待确认：${event.name}`;}
+                if(event.type==='approval'){markThought();approval={id:event.id,name:event.name,tool:event.tool,risk:event.risk,parameters:event.parameters};message.progress=`等待确认：${event.name}`;}
                 if(event.type==='error')throw new Error(event.message);
                 if(event.type==='result'){markThought();candidate=event.proposal;candidateMessageId=message.id;message.text=event.text || '';message.summary=candidate?.summary || '';message.status=candidate?'proposed':'completed';}
                 renderMessages();
             };
-            while(true){const {value,done}=await reader.read();pending+=decoder.decode(value || new Uint8Array(),{stream:!done});const lines=pending.split('\n');pending=lines.pop();lines.forEach(consume);if(done){consume(pending);break;}}
-            if(message.status==='working')throw new Error('连接已结束，但未收到完整结果，请重新发送。');
+            while(true){
+                let chunk;
+                try{chunk=await reader.read();}catch(error){streamReadError=true;throw error;}
+                pending+=decoder.decode(chunk.value || new Uint8Array(),{stream:!chunk.done});const lines=pending.split('\n');pending=lines.pop();lines.forEach(consume);if(chunk.done){consume(pending);break;}
+            }
+            if(message.status==='working'){incompleteStream=true;throw new Error('连接已结束，但未收到完整结果，请重新发送。');}
             if (executeNodes && message.status === 'completed') {
-                if (controller.signal.aborted || canvas?.id !== sourceCanvas) throw new DOMException('任务已停止', 'AbortError');
+                if (requestController.signal.aborted || canvas?.id !== sourceCanvas) throw new DOMException('任务已停止', 'AbortError');
                 const plan = JSON.parse(message.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
                 const allowed = new Set(targets.map(node=>node.id));
                 if (!Array.isArray(plan.jobs) || !plan.jobs.length || plan.jobs.some(job =>
@@ -696,7 +793,7 @@
                 const activeVisual = session.personaId ? await personaVisualFor(session.personaId) : null;
                 const results = await Promise.allSettled(plan.jobs.map(job => {
                     const runJob = async () => {
-                        if(controller.signal.aborted || canvas?.id !== sourceCanvas) throw new Error('任务已停止');
+                        if(requestController.signal.aborted || canvas?.id !== sourceCanvas) throw new Error('任务已停止');
                         const node = nodes.find(item=>item.id===job.nodeId);
                         if(!node || !(node.agentChat || Object.hasOwn(nodeExecutors,node.type)) || node.running || node.imageGenerationTask
                             || !connections.some(link=>link.from===nodeId && link.to===node.id)) throw new Error('节点已断开或正在运行');
@@ -706,7 +803,7 @@
                             const previous = teamResults.length ? '\n本轮前序组员结果：\n' +
                                 JSON.stringify(teamResults).slice(0,10000) : '';
                             const result = await window.CanvasAgent.runMember(node, {
-                                prompt:job.prompt + previous, signal:controller.signal,
+                                prompt:job.prompt + previous, signal:requestController.signal,
                                 references:taskReferences, supervisor:nodeId
                             });
                             teamResults.push({name:node.name || node.id, result});
@@ -719,7 +816,7 @@
                     sequential = pending.catch(()=>{});
                     return pending;
                 }));
-                controller.signal.throwIfAborted();
+                requestController.signal.throwIfAborted();
                 message.text = results.map((result,index) => {
                     const job = plan.jobs[index];
                     const label = targets.find(node => node.id === job.nodeId)?.name || job.nodeId;
@@ -738,15 +835,23 @@
                 return message.text;
             }
         } catch(error){
-            controller?.abort();
-            message.status=error.name==='AbortError'?'interrupted':'failed';message.text=error.name==='AbortError'?'已停止生成。已完成的外部工具操作不会撤销。':error.message;
-            if(!delegation && chatCanvasId===requestCanvas && !$('prompt').value){session.draft=prompt;$('prompt').value=prompt;syncComposer();}
+            requestController.abort();
+            if(!requestStop.recovered){
+                const failure=failureState(error,{responseReceived,streamReadError,incompleteStream,requestStop});
+                message.status=failure.status;message.text=failure.text;
+                if(!failure.disconnected){if(!delegation && chatCanvasId===requestCanvas && !$('prompt').value){session.draft=prompt;$('prompt').value=prompt;syncComposer();}}
+            }
             if(delegation) throw error;
         } finally{
             delegation?.signal.removeEventListener('abort', cancelDelegation);
             message.elapsedMs=Date.now()-message.startedAt;
             if(message.thinkingMs==null)message.thinkingMs=message.elapsedMs;
-            controller=null;$('run').hidden=false;$('stop').hidden=true;syncComposer();persist(session,requestCanvas);
+            if(controller===requestController){
+                controller=null;stopRequest=null;
+                if(activeRunId===requestRunId || activeRunId===message.runId)activeRunId='';
+                $('run').hidden=false;$('stop').hidden=true;syncComposer();
+            }
+            persist(session,requestCanvas);
             if(chatCanvasId===requestCanvas)renderMessages();
         }
     }

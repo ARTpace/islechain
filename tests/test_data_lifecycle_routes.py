@@ -12,7 +12,6 @@ import importlib
 import os
 import time
 from pathlib import Path
-from core.user_paths import temp_dir, user_cache_dir
 
 home = Path(os.environ["ART_CANVAS_HOME"])
 import core.user_paths
@@ -30,8 +29,6 @@ main.CANVAS_TASKS["completed"] = {"status": "succeeded"}
 assert main.data_lifecycle_protected_paths() == []
 main.CANVAS_TASKS["active"] = {"status": "running"}
 assert set(main.data_lifecycle_protected_paths()) == {
-    str(Path(temp_dir())),
-    str(Path(user_cache_dir())),
     str(Path(main.LOG_DIR)),
     str(Path(main.MEDIA_PREVIEW_DIR)),
 }
@@ -45,6 +42,34 @@ game_tasks.tasks.workers["active"] = object()
 assert main.data_lifecycle_protected_paths()
 game_tasks.tasks.workers.clear()
 assert main.data_lifecycle_protected_paths() == []
+main.CANVAS_TASKS["building"] = {"status": "building"}
+assert main.data_lifecycle_protected_paths()
+main.CANVAS_TASKS.clear()
+cli_manager = importlib.import_module("routers.cli_manager")
+cli_manager._TASKS["done"] = {"status": "done", "finalized": True, "proc": None}
+assert main.data_lifecycle_protected_paths() == []
+cli_manager._TASKS["verifying"] = {"status": "done", "finalized": False, "proc": None}
+assert main.data_lifecycle_protected_paths()
+cli_manager._TASKS.clear()
+cli_manager._TASKS["broken"] = object()
+try:
+    main.data_lifecycle_protected_paths()
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("malformed activity registry must fail closed")
+cli_manager._TASKS.clear()
+comfyui = importlib.import_module("routers.comfyui")
+class RunningProcess:
+    def poll(self):
+        return None
+process = RunningProcess()
+comfyui._comfyui_process = process
+comfyui._comfyui_launch = {"process": process}
+assert main.data_lifecycle_protected_paths()
+comfyui._comfyui_process = None
+comfyui._comfyui_launch = None
+assert main.data_lifecycle_protected_paths() == []
 main.save_users({
     "admin": {"password": hash_password("admin-pass"), "is_admin": True, "token": "admin-token"},
     "user": {"password": hash_password("user-pass"), "is_admin": False, "token": "user-token"},
@@ -56,6 +81,13 @@ assert client.get("/api/data-lifecycle/plan", params={"token": "user-token", "ca
 assert client.get("/api/data-lifecycle/plan", params={**admin, "categories": "logs"}, headers={"Origin": "https://evil.example"}).status_code == 403
 client.cookies.set("xy_auth_token", "admin-token")
 assert client.post("/api/data-lifecycle/cleanup", json={"categories": ["logs"]}, headers={"Origin": "http://127.0.0.1:7001"}).status_code == 403
+original_activity_probe = main.data_lifecycle_protected_paths
+def unavailable_activity():
+    raise RuntimeError("activity registry unavailable")
+main.data_lifecycle_protected_paths = unavailable_activity
+assert client.get("/api/data-lifecycle/plan", params={**admin, "categories": "logs"}).status_code == 422
+assert client.post("/api/data-lifecycle/cleanup", params=admin, json={"categories": ["logs"], "confirm": "CLEAN", "planId": "unused"}).status_code == 422
+main.data_lifecycle_protected_paths = original_activity_probe
 
 log = home / "logs" / "old.log"
 log.parent.mkdir(parents=True, exist_ok=True)

@@ -8,6 +8,12 @@ class ApiProviderPayload(BaseModel):
     base_url: str = ""
     protocol: str = "openai"
     api_key: str | None = None
+    rh_free_key: str | None = None
+    rh_wallet_key: str | None = None
+    volc_ak: str | None = None
+    volc_sk: str | None = None
+    volc_project_name: str = ""
+    volc_region: str = ""
     image_models: list[str] = []
     chat_models: list[str] = []
     video_models: list[str] = []

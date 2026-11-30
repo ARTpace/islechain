@@ -17,25 +17,35 @@ router = APIRouter()
 async def query_image_task(payload: _main.ImageTaskQueryRequest):
     provider_id = payload.provider_id or ""
     if str(provider_id).lower() == "runninghub":
-        cfg = _main.load_api_providers()
+        try:
+            cfg = _main.load_api_providers()
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503, detail="RunningHub 配置无法读取，请保留原文件后恢复") from None
         provider = next((p for p in cfg if p.get("id") == "runninghub"), None)
         if not isinstance(provider, dict):
             raise HTTPException(status_code=400, detail="RunningHub 未配置")
         base = str(provider.get("base_url") or "https://www.runninghub.ai").rstrip("/")
-        api_key = str(provider.get("api_key") or "")
-        import httpx
-        async with httpx.AsyncClient(timeout=120) as client:
-            resp = await client.post(f"{base}/task/openapi/outputs",
-                headers={"Content-Type": "application/json"},
-                json={"apiKey": api_key, "taskId": payload.task_id})
-            resp.raise_for_status()
-            data = resp.json()
-            code = data.get("code") if isinstance(data, dict) else None
-            if code in (0, "0"):
-                outputs = data.get("data", {}).get("outputs", data.get("data", []))
-                urls = [o.get("url", o) if isinstance(o, dict) else o for o in (outputs or [])]
-                return {"status": "succeeded", "images": urls, "task_id": payload.task_id}
-            raise HTTPException(status_code=502, detail=f"RunningHub 查询失败: {data}")
+        try:
+            api_key = _main.get_provider_api_key("runninghub")
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503, detail="RunningHub 凭据无法读取，请检查系统凭据保护") from None
+        if not api_key:
+            raise HTTPException(status_code=400, detail="RunningHub 未配置 API Key")
+        try:
+            async with httpx.AsyncClient(timeout=120) as client:
+                resp = await client.post(f"{base}/task/openapi/outputs",
+                    headers={"Content-Type": "application/json"},
+                    json={"apiKey": api_key, "taskId": payload.task_id})
+                resp.raise_for_status()
+                data = resp.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(status_code=502, detail="RunningHub 查询失败，请检查网络与服务状态") from None
+        code = data.get("code") if isinstance(data, dict) else None
+        if code in (0, "0"):
+            outputs = data.get("data", {}).get("outputs", data.get("data", []))
+            urls = [o.get("url", o) if isinstance(o, dict) else o for o in (outputs or [])]
+            return {"status": "succeeded", "images": urls, "task_id": payload.task_id}
+        raise HTTPException(status_code=502, detail="RunningHub 查询失败，请检查任务状态与凭据")
     else:
         raise HTTPException(status_code=400, detail=f"不支持的 provider: {provider_id}")
 

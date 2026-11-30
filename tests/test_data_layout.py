@@ -110,7 +110,6 @@ assert Path(smart_prompt.API_PROVIDERS_FILE) == root / 'api_providers.json'
 
 import providers.config as provider_config
 paths.migrate_legacy_paths = _real_migrate_legacy_paths
-provider_config.migrate_legacy_paths = _real_migrate_legacy_paths
 ProviderStore = provider_config.ProviderStore
 legacy_provider_dir = root / 'legacy-provider'
 legacy_provider_dir.mkdir()
@@ -121,23 +120,28 @@ legacy_providers = [{'id': 'legacy', 'name': '旧提供商'}]
 provider_store = ProviderStore(root / 'api_providers.json', legacy_provider_dir)
 assert provider_store.load()[0]['id'] == 'legacy'
 assert (legacy_provider_dir / 'api_providers.json').is_file()
-assert (root / 'logs' / 'migrations' / 'api-providers.json').is_file()
 provider_path = root / 'api_providers.json'
+assert json.loads(provider_path.read_text(encoding='utf-8'))['version'] == 1
 provider_path.unlink()
 assert ProviderStore(provider_path, legacy_provider_dir).load()[0]['id'] == 'legacy'
 assert provider_path.is_file(), '用户配置被删除后应重新从旧副本安全恢复'
 failed_path = root / 'failed-api-providers.json'
 failed_store = ProviderStore(failed_path, legacy_provider_dir)
-real_provider_migrate = provider_config.migrate_legacy_paths
+real_provider_write = provider_config.atomic_write_json
 
 def fail_provider_migration(*args, **kwargs):
     raise OSError('模拟迁移失败')
 
-provider_config.migrate_legacy_paths = fail_provider_migration
+provider_config.atomic_write_json = fail_provider_migration
 try:
-    assert failed_store.load() == []
+    try:
+        failed_store.load()
+    except provider_config.ProviderConfigError:
+        pass
+    else:
+        raise AssertionError('迁移失败必须显式报错，不能静默返回空配置')
 finally:
-    provider_config.migrate_legacy_paths = real_provider_migrate
+    provider_config.atomic_write_json = real_provider_write
 assert not failed_path.exists(), '迁移失败不能写入空配置并阻断下次恢复'
 print('DATA_LAYOUT_OK')
 '''
@@ -146,7 +150,7 @@ print('DATA_LAYOUT_OK')
 class DataLayoutTest(unittest.TestCase):
     def test_builtin_baseline_and_user_overlays(self):
         with tempfile.TemporaryDirectory(prefix='data-layout-test-') as tmp:
-            env = dict(os.environ, ART_CANVAS_HOME=tmp)
+            env = dict(os.environ, ART_CANVAS_HOME=tmp, ISLECHAIN_HOME=tmp)
             result = subprocess.run(
                 [sys.executable, '-c', SCRIPT], cwd=str(ROOT), env=env,
                 capture_output=True, text=True, timeout=120,

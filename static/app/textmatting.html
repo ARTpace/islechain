@@ -67,6 +67,8 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
 
     <!-- 公共缩略图 / 历史模块（统一一处改全处同步） -->
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -110,7 +112,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
 </head>
-<body class="antialiased">
+<body class="antialiased" data-ui-kit="1">
     <header class="pt-20 pb-12">
         <div class="layout-container">
             <div class="console-card rounded-3xl p-1.5">
@@ -129,7 +131,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                         <div class="flex flex-col">
                             <span class="text-[16px] font-bold text-gray-400 uppercase mb-1">上传图像</span>
                             <div class="upload-zone" id="uploadZone">
-                                <div class="text-3xl mb-2">📷</div>
+                                <div class="text-3xl mb-2"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="display:inline-block;width:1em;height:1em;vertical-align:baseline"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>
                                 <div class="text-[11px] font-bold text-gray-400 uppercase">点击、拖拽或 Ctrl+V 上传</div>
                                 <input type="file" id="fileInput" accept="image/*" style="display: none;">
                                 <img class="preview-image" id="preview" alt="图像预览">
@@ -230,7 +232,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         UploadZone.bind(uploadZone, fileInput, handleFileUpload);
 
         async function handleFileUpload(file) {
-            if (!file.type.startsWith('image/')) return alert('请上传图片文件');
+            if (!file.type.startsWith('image/')) { UIKit.toast('请上传图片文件', { type: 'info' }); return; }
             const reader = new FileReader();
             reader.onload = (e) => { preview.src = e.target.result; preview.classList.add('active'); };
             reader.readAsDataURL(file);
@@ -244,7 +246,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                     updateGenButtonState();
                     setStatus('Image uploaded');
                 }
-            } catch (e) { alert('上传失败'); }
+            } catch (e) { UIKit.toast('上传失败', { type: 'error' }); }
         }
 
         function updateGenButtonState() {
@@ -256,7 +258,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         }
 
         async function handleRender() {
-            if (!uploadedImageName) return alert("请先上传图像");
+            if (!uploadedImageName) { UIKit.toast("请先上传图像", { type: "info" }); return; }
             isGenerating = true;
             startProgress();
             setLoading(true);
@@ -283,7 +285,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 ok = await getResult(currentPromptId);
             } catch (e) {
                 placeholder.remove();
-                alert(e.message || "生成失败");
+                UIKit.toast(e.message || "生成失败", { type: "error" });
             } finally {
                 isGenerating = false;
                 // 失败时不再显示「生成完成」，直接收起进度条
@@ -327,7 +329,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 return true;
             } catch (e) {
                 if (placeholder) placeholder.remove();
-                alert('获取结果失败: ' + e.message);
+                UIKit.toast('获取结果失败: ' + e.message, { type: 'error' });
                 return false;
             }
         }

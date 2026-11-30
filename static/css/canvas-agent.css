@@ -168,6 +168,11 @@ html.theme-dark .canvas-agent-sidebar{
 .canvas-agent-approval strong{display:block;font-size:13px;margin-bottom:4px}
 .canvas-agent-approval small{display:block;color:var(--ca-muted);font-size:12px;margin-bottom:8px}
 .canvas-agent-approval pre{max-height:140px;overflow:auto;margin:0 0 10px;padding:8px;border-radius:8px;background:var(--ca-soft);font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.canvas-agent-approval-parameters{font-size:12.5px}
+.canvas-agent-approval-parameters>summary{cursor:pointer;color:var(--ca-muted);list-style:none}
+.canvas-agent-approval-parameters>summary::-webkit-details-marker{display:none}
+.canvas-agent-approval-parameters>summary:hover{color:var(--ca-ink)}
+.canvas-agent-approval-parameters pre{margin:7px 0 10px}
 .canvas-agent-approval-actions{display:flex;gap:8px;flex-wrap:wrap}
 .canvas-agent-approval-actions button{font-size:12.5px;padding:6px 12px;border:1px solid var(--ca-hair-strong);border-radius:99px;background:transparent;color:var(--ca-body)}
 .canvas-agent-approval-actions button:hover{background:var(--ca-soft)}

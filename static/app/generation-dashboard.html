@@ -4,8 +4,10 @@
 <title>生成数据</title><script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
 <script src="/static/js/theme.js?v=10afb5a3f5888c63"></script><script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
 <link rel="stylesheet" href="/static/generation-dashboard.css?v=6dcdaee8b8443c31"><script src="/static/generation-dashboard.js?v=529e3e226e4a4343" defer></script><link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
 </head>
-<body><main>
+<body data-ui-kit="1"><main>
 <header><div><span class="eyebrow">CREATION ANALYTICS</span><h1>生成数据<span class="dot"></span></h1><p id="scope">每一次生成，都有据可查。</p></div><div class="actions"><span id="updated" aria-live="polite"></span><button type="button" id="refresh">刷新</button><button type="button" id="export">导出 CSV</button></div></header>
 <section class="metrics" aria-label="生成总览" id="metrics"></section>
 <form id="filters" class="panel filters"><div class="quick"><strong>筛选记录</strong><button type="button" data-days="1">今日</button><button type="button" data-days="7" class="selected">近 7 天</button><button type="button" data-days="30">近 30 天</button><button type="button" data-days="0">全部</button></div>

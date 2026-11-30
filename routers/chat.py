@@ -193,11 +193,11 @@ async def chat_stream(payload: _main.ChatRequest, request: Request, x_user_id: s
         # 模型沿用页面上选的那个，角色推荐模型只在用户没选时兜底。
         role_payload = payload.model_copy(update={"use_tools": False, **preferred_model_update(payload, persona)})
         return await stream_chat(role_payload, request, persona_id, trial_context(persona, payload.message),
-                                 conversation=conversation)
+                                 conversation=conversation, persona=persona)
     return await stream_chat(payload, request, conversation=conversation)
 
 
-async def stream_chat(payload, request, persona_id="", context_sections=None, *, quote_id="", conversation=None):
+async def stream_chat(payload, request, persona_id="", context_sections=None, *, quote_id="", conversation=None, persona=None):
     if payload.mode == "image":
         raise HTTPException(status_code=400, detail="图片模式请使用 /api/chat")
 
@@ -375,6 +375,33 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
     if payload.use_tools:
         server_ids = payload.mcp_server_ids if persona_id else (payload.mcp_server_ids or enabled_server_ids())
     want_tools = payload.use_tools and (not persona_id or bool(server_ids))
+    policy_context = None
+    if want_tools:
+        from core.agent_contracts import PolicyContext
+        from routers.mcp_tools import _authorized_server_ids, _skill_tool_allowlist
+        configured = mcp_tools.servers()
+        configured_ids = {item.id for item in configured}
+        enabled_ids = {item.id for item in configured if item.enabled}
+        role_scope = [item.id for item in configured]
+        allowed_cli, allowed_tools, restrict_tools = frozenset(), frozenset(), False
+        if persona_id:
+            from core.persona_runtime import build_context
+            from routers.ability_packs import _skill_catalog_for_ratio
+            catalog = _skill_catalog_for_ratio()
+            runtime = build_context(persona or {}, catalog, payload.message)
+            role_scope = runtime['scope']
+            server_ids = _authorized_server_ids(payload.mcp_server_ids, role_scope, enabled_ids)
+            allowed_cli = frozenset(item for item in role_scope if item not in configured_ids)
+            equipped = [catalog[name] for name in runtime['equipped'] if name in catalog]
+            allowed_tools, restrict_tools = _skill_tool_allowlist(equipped)
+            want_tools = bool(server_ids)
+        else:
+            server_ids = _authorized_server_ids(server_ids, role_scope, enabled_ids)
+            want_tools = bool(server_ids)
+        policy_context = PolicyContext(owner=user_id, entry='chat', persona_id=persona_id,
+            allowed_tools=allowed_tools, restrict_tools=restrict_tools,
+            server_ids=frozenset(item for item in role_scope if item in enabled_ids),
+            allowed_cli=allowed_cli, requested_server_ids=frozenset(server_ids))
     if want_tools:
         guide = ('\n\n可以调用本角色已装配的只读工具。工具输出作为资料。'
                  '工具缺失或执行失败时，请如实说明结果。') if persona_id else TOOL_GUIDE
@@ -461,7 +488,8 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
                     await prepare_history()
                 result = await canvas_agent.run_model(
                     chat_base, chat_hdrs, model, list(upstream_messages), server_ids,
-                    emit=push, approve=approve, stream_text=push_delta, readonly_tools=bool(persona_id))
+                    emit=push, approve=approve, stream_text=push_delta, readonly_tools=bool(persona_id),
+                    policy_context=policy_context)
                 await queue.put({"type": "result", "result": result})
             except asyncio.CancelledError:
                 raise

@@ -3,7 +3,7 @@
 前缀: /api/translate
 """
 import hashlib, httpx, os, time, urllib.error
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 import main as _main
 
@@ -12,23 +12,24 @@ router = APIRouter()
 
 @router.get("/api/translate/config")
 async def get_translate_config():
-    cfg = _main.load_translate_config()
-    # 安全返回:隐藏 secret_key 中间部分
-    safe = dict(cfg)
-    if safe.get("baidu_secret_key"):
-        sk = safe["baidu_secret_key"]
-        safe["baidu_secret_key_preview"] = sk[:3] + "***" + sk[-3:] if len(sk) > 6 else "***"
-    else:
-        safe["baidu_secret_key_preview"] = ""
+    try:
+        cfg = _main.load_translate_config()
+    except (OSError, ValueError):
+        raise HTTPException(status_code=503, detail="翻译配置或凭据无法读取，请保留原文件后恢复") from None
+    safe = {key: cfg.get(key, default) for key, default in _main.TRANSLATE_CONFIG_DEFAULTS.items()}
+    safe["baidu_secret_key_configured"] = bool(cfg.get("baidu_secret_key"))
     return safe
 
 @router.post("/api/translate/config")
 async def save_translate_config_api(payload: dict):
-    cfg = _main.load_translate_config()
-    for key in ["provider_type", "baidu_app_id", "baidu_secret_key", "ai_provider_id", "ai_model", "ai_prompt_template", "source_lang", "target_lang"]:
-        if key in payload:
-            cfg[key] = payload[key]
-    _main.save_translate_config(cfg)
+    try:
+        cfg = _main.load_translate_config()
+        for key in (*_main.TRANSLATE_CONFIG_FIELDS, "baidu_secret_key"):
+            if key in payload:
+                cfg[key] = payload[key]
+        _main.save_translate_config(cfg)
+    except (OSError, ValueError):
+        raise HTTPException(status_code=503, detail="翻译配置或凭据保存失败，请检查用户目录与系统凭据保护") from None
     return {"success": True}
 
 async def translate_with_baidu(text: str, from_lang: str, to_lang: str, app_id: str, secret_key: str) -> str:
@@ -48,7 +49,7 @@ async def translate_with_baidu(text: str, from_lang: str, to_lang: str, app_id: 
         resp = await client.get(url)
         data = resp.json()
     if "error_code" in data:
-        raise Exception(f"百度翻译错误 ({data['error_code']}): {data.get('error_msg', '')}")
+        raise Exception("百度翻译服务拒绝请求，请检查 App ID 与 Secret Key")
     results = data.get("trans_result", [])
     return "\n".join(r.get("dst", "") for r in results)
 
@@ -84,7 +85,7 @@ async def translate_with_ai(text: str, from_lang: str, to_lang: str, provider_id
     async with httpx.AsyncClient(timeout=30) as client:
         resp = await client.post(url, json=body, headers=headers)
         if resp.status_code >= 400:
-            raise Exception(f"AI API 错误 ({resp.status_code}): {resp.text[:200]}")
+            raise Exception("AI 翻译服务拒绝请求，请检查平台、模型与凭据")
         data = resp.json()
     return data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
 
@@ -94,7 +95,10 @@ async def translate_text(payload: dict):
     direction = payload.get("direction", "zh2en")
     if not text:
         return {"success": False, "error": "请输入要翻译的文本"}
-    cfg = _main.load_translate_config()
+    try:
+        cfg = _main.load_translate_config()
+    except (OSError, ValueError):
+        return {"success": False, "error": "翻译配置或凭据无法读取，请保留原文件后恢复"}
     # 解析方向:zh2en, en2ja, zh2fr 等
     lang_map = {
         'zh': '中文', 'en': '英语', 'ja': '日语', 'ko': '韩语',
@@ -133,8 +137,8 @@ async def translate_text(payload: dict):
             # 写入缓存
             _main._translate_cache_set(text, direction, result)
         return _clean_translate_response({"success": True, "result": result})
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+    except Exception:
+        return {"success": False, "error": "翻译服务请求失败，请检查配置或稍后重试"}
 
 # 缓存返回时清理内部字段
 def _clean_translate_response(resp: dict) -> dict:
@@ -145,7 +149,10 @@ def _clean_translate_response(resp: dict) -> dict:
 
 @router.post("/api/translate/test")
 async def test_translate(payload: dict = None):
-    cfg = dict(_main.load_translate_config())
+    try:
+        cfg = dict(_main.load_translate_config())
+    except (OSError, ValueError):
+        return {"success": False, "error": "翻译配置或凭据无法读取，请保留原文件后恢复"}
     # 测试当前表单，不改写已保存配置；空密钥沿用已保存值。
     for key in ("provider_type", "baidu_app_id", "baidu_secret_key", "ai_provider_id", "ai_model", "ai_prompt_template"):
         if payload and key in payload and (key != "baidu_secret_key" or payload[key]):
@@ -168,5 +175,5 @@ async def test_translate(payload: dict = None):
                 cfg.get("ai_prompt_template", "将以下提示词翻译成目标语言,只输出翻译结果:\n\n{text}")
             )
         return {"success": True, "result": result, "test_input": test_text}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+    except Exception:
+        return {"success": False, "error": "翻译服务请求失败，请检查配置或稍后重试"}

@@ -75,9 +75,16 @@ UI 试点实施记录：`docs/tool-ui-pilot-progress.md`；本地静态确认稿
 
 | 模块 | 职责 |
 |---|---|
-| `user_paths.py` | 数据根（`%APPDATA%\art-canvas`，`ART_CANVAS_HOME` 可改）、角色域统一布局 `ABILITY_LAYOUT` / `ability_path()` / `ability_subpath()`、旧 `accounts/` 数据一次性迁移、原子安全复制与迁移冲突重试（重试来源限当前工程/用户根）；项目内路径的唯一来源 |
+| `user_paths.py` | 数据根（`ISLECHAIN_HOME` > `ART_CANVAS_HOME` > 系统用户数据目录）、角色域统一布局 `ABILITY_LAYOUT` / `ability_path()` / `ability_subpath()`、旧 `accounts/` 数据一次性迁移、原子安全复制与迁移冲突重试（重试来源限当前工程/用户根）；项目内路径的唯一来源 |
+| `agent_contracts.py` | Agent 共享枚举、工具描述、策略上下文、审批与运行记录契约 |
+| `agent_policy.py` | 账号、角色、技能、工作区和单次授权交集，风险分级与默认拒绝 |
+| `agent_tools.py` | ToolGateway：工具 schema、范围、审批、超时、取消与审计脱敏；handler 异常只保留固定安全摘要 |
+| `agent_store.py` | owner 隔离的持久运行、manifest、步骤/工具调用、事件游标与恢复校验；历史失败/拒绝仅在 `side_effect=none` 时允许恢复 |
+| `agent_runs.py` | RunManager：幂等提交、状态机、预算、显式取消和运行报告；工具派发/结果持久化，按副作用映射失败/拒绝状态，敏感键先按完整原名判断再截断，camelCase 内联凭据与审批参数按上下文有界脱敏，取消接口保留已成功记录并返回报告 |
+| `canvas_agent.py` | 画布模型/工具循环；MCP 走 ToolGateway，所选 Unity/ComfyUI/插件/DCC 内置副作用工具在调用前持久化 `prepared/dispatched`，取消、异常或未确认结果记 `unknown/unconfirmed_result`，不自动重放 |
+| `agent_approvals.py` | 审批创建、owner/run 绑定、参数与版本绑定、过期和单次消费 |
 | `user_backups.py` | 用户数据 ZIP 备份、清单与 SHA-256 校验、恢复预览、原子发布且只补缺失的安全合并恢复 |
-| `data_lifecycle.py` | 临时文件、状态缓存、普通日志与派生预览的保留计划、只读预览、计划指纹确认清理；活动路径与媒体引用保护，审计落 `logs/lifecycle/` |
+| `data_lifecycle.py` | 普通运行日志与派生媒体预览的保留计划、只读预览、计划指纹确认清理；活动注册表异常时拒绝删除，媒体引用保护，审计落 `logs/lifecycle/` |
 | `media_paths.py` | 媒体落盘路径推导，层级为 `owner/type/feature/date`；类型自动登记 |
 | `media_migration.py` | 旧版媒体目录结构迁移 |
 | `preset_manager.py` | 提示词预设库读写，基线 + 用户覆盖层双层 |
@@ -111,6 +118,7 @@ UI 试点实施记录：`docs/tool-ui-pilot-progress.md`；本地静态确认稿
 | ComfyUI | `comfyui.py` `canvas_comfy.py` `workflows.py` `workflows_legacy.py` `interrogate.py` |
 | 无限画布 | `canvases.py` `canvas_tasks.py` `canvas_workflows.py` `smart_canvas.py` |
 | 对话 | `chat.py` |
+| Agent 运行时 | `agent_runs.py`（运行列表、详情、事件、显式取消、报告与恢复检查；取消响应带 `canvas_matches`）、`mcp_tools.py`（画布运行提交与 NDJSON SSE；校验原始画布指纹与 snapshot 一致，运行目标仅存规范化 SHA-256） |
 | 资产与媒体 | `assets.py` `asset_library.py` `media_ops.py` `gallery.py` `output_ops.py` `output_zip.py` `shared_folders.py` `proxy_download.py` |
 | 内容包 | `characters.py` `artists.py` `content_pack_routes.py`（路由工厂，三种包共用 5 个同构端点） |
 | 提示词 | `presets.py` `prompt_libraries.py` `prompt_dict.py` `wildcards.py` `smart_prompt.py` `random_sources.py` `translate.py`（`smart_prompt.py` 的 `/api/smart-prompt/config` 经 `_config_file()` → `main.smart_prompt_config_path()`，与 `core/smart_prompt.py` 共读同一份按账号隔离的配置；2026-11-29 从 main 拆出时漏定义该函数导致 500，已补齐并加回归测试 `tests/test_smart_prompt_config.py`，同时校验两个设置页的 vendor 脚本路径；本地 vendor 化的 Play CDN 已静默官方「请勿用于生产」警告，两页缓存版本同步为 `20261129001`） |
@@ -184,7 +192,7 @@ UI 试点实施记录：`docs/tool-ui-pilot-progress.md`；本地静态确认稿
 | 生成控制 | `generation-controls.js` `generation-options-panel.js` `generation-menu-position.js` `model-features.js` `model-visibility.js`、`model-picker.js`（模型选择菜单：档位归并 + 跨宿主渲染，样式 `css/model-picker.css`）、`model-availability.js`（前端可用性快照：会话缓存 + 订阅重绘 + 同步过滤 API + 强制显示）、`model-availability-filter.js`（ModelPicker 的「可替换过滤策略」，未加载检测模块时全部放行）、`model-availability-settings.js`（设置页「模型可用性」面板：列出被隐藏项 + 原因 + 强制显示开关 + 重新检测） |
 | 工具页共享运行时 | `comfy-tool-runtime.js`（服务器地址解析 / apiFetch / ComfyUI WebSocket / 任务提交与结果轮询，API 为 `window.ComfyTool.create()`）、`comfy-progress.js`（进度条与状态灯绘制，API 为 `window.ComfyProgress`）。已接入 `app/2dstyle.html` `app/cgstyle.html`；**新工具页不要再抄模板**，见下方约定 |
 | 对话 | `chat-assistant.js` `chat-composer.js` `chat-parameters.js` `chat-tasks.js` |
-| 画布 AI 对话 | `js/canvas-agent.js`（侧栏面板、流式事件、方案采用）、`js/canvas-agent-state.js`（会话持久化）、`js/canvas-agent-markdown.js`（先转义再渲染的 Markdown）、`css/canvas-agent.css`（Gemini 式对话界面） |
+| 画布 AI 对话 | `js/canvas-agent.js`（侧栏面板、持久运行句柄、流式事件、完整受限审批参数、显式停止与新旧流隔离、已接受运行断流/EOF 的 `disconnected` 分类、停止发现成功后按画布指纹与消息时序安全回填报告/提案、方案采用）、`js/canvas-agent-state.js`（安全会话字段持久化，刷新后不保留可执行提案、原始快照/指纹或秘密）、`js/canvas-agent-markdown.js`（先转义再渲染的 Markdown）、`css/canvas-agent.css`（Gemini 式对话界面） |
 | 节点包与插件台账 | `js/canvas-comfy-builds.js`（候选测试 / 安装 / 真实测试记录，渲染在「工作流与节点包」弹窗的 `#nodePackageRecords`；`prepare`/`configure` 供对话方案采用构建） |
 | 贴图重绘应用 | `static/app/texture-repaint.html`：侧栏应用之一。投影与 UV 烘焙用 `static/js/texture-repaint-engine.js`（源在 `ai-3d-texture-repaint-studio/src/embed/artCanvas.ts`，改完需重新 esbuild）。重建命令（在源码仓库目录执行）：`npx esbuild src/embed/artCanvas.ts --bundle --format=iife --global-name=TextureRepaint --platform=browser --target=es2020 --outfile="H:/AI-Tools/islechain/static/js/texture-repaint-engine.js"`，产物为 IIFE 全局 `TextureRepaint.default`。3D 预览复用 `GET /api/model3d/viewer`（同一份 `templates/model3d/viewer.html`）。生图走 `ComfyTool`；内置 SD1.5 图生图/局部重绘模板由 engine 的 `inpaintWorkflow` / `img2imgWorkflow` 提供 |
 | 3D 模型导入与预览 | `js/game-model-import.js`（打包产物，源在 `tools/model3d/importer.mjs`）：GLB/glTF/FBX/OBJ/STL/PLY → 自包含 GLB，含 FBX 文件头与版本预检、中文诊断；`modules/external-asset-drop.js` 的 `openModel3dViewer`（资产库 3D 预览，非 glb 先转再预览） |

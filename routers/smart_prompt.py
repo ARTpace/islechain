@@ -3,10 +3,11 @@
 前缀: /api/smart-prompt
 """
 from fastapi import HTTPException
-import json, os, urllib.error, urllib.request, uuid
+import os, urllib.error, urllib.request, uuid
 from fastapi import APIRouter
 
 import main as _main
+from prompt.config import SmartConfigError, load_smart_config, update_smart_config
 
 router = APIRouter()
 
@@ -19,43 +20,33 @@ def _config_file():
 @router.get("/api/smart-prompt/config")
 async def get_smart_prompt_config():
     """获取智能提示词的 provider 选择"""
-    config_file = _config_file()
     try:
-        if os.path.exists(config_file):
-            with open(config_file, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                # [2026-07-28] 返回 channel + provider_id + comfyui 工作流/模型
-                return {
-                    "provider_id": data.get("provider_id", ""),
-                    "channel": data.get("channel", "api"),
-                    "comfyui_workflow": data.get("comfyui_workflow", "提示词/文生提示词.json"),
-                    "comfyui_model": data.get("comfyui_model", ""),
-                }
-    except Exception:
-        pass
-    return {"provider_id": "", "channel": "api", "comfyui_workflow": "提示词/文生提示词.json", "comfyui_model": ""}
+        data = load_smart_config()
+    except (OSError, SmartConfigError):
+        raise HTTPException(status_code=503, detail="智能提示词配置无法读取，请保留原文件后恢复") from None
+    return {
+        "provider_id": data.get("provider_id", ""),
+        "channel": data.get("channel", "api"),
+        "comfyui_workflow": data.get("comfyui_workflow", "提示词/文生提示词.json"),
+        "comfyui_model": data.get("comfyui_model", ""),
+    }
 
 @router.post("/api/smart-prompt/config")
 async def save_smart_prompt_config(payload: dict):
     """保存智能提示词的 provider 选择"""
-    config_file = _config_file()
-    os.makedirs(os.path.dirname(config_file), exist_ok=True)
-    data = {}
-    if os.path.exists(config_file):
-        try:
-            with open(config_file, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-        except Exception:
-            pass
-    # [2026-07-28] 存 channel + provider_id + comfyui 工作流/模型
-    data["provider_id"] = payload.get("provider_id", "")
     channel = payload.get("channel", "api")
     if channel not in ("api", "comfyui"):
         channel = "api"
-    data["channel"] = channel
-    data["comfyui_workflow"] = payload.get("comfyui_workflow", "提示词/文生提示词.json") or "提示词/文生提示词.json"
-    data["comfyui_model"] = payload.get("comfyui_model", "") or ""
-    _main.atomic_write_json(config_file, data, ensure_ascii=False, indent=2)
+    updates = {
+        "provider_id": payload.get("provider_id", ""),
+        "channel": channel,
+        "comfyui_workflow": payload.get("comfyui_workflow", "提示词/文生提示词.json") or "提示词/文生提示词.json",
+        "comfyui_model": payload.get("comfyui_model", "") or "",
+    }
+    try:
+        data = update_smart_config(updates)
+    except (OSError, SmartConfigError):
+        raise HTTPException(status_code=503, detail="智能提示词配置保存失败，请检查用户目录权限") from None
     return {"success": True, "channel": channel, "provider_id": data["provider_id"], "comfyui_workflow": data["comfyui_workflow"], "comfyui_model": data["comfyui_model"]}
 
 @router.post("/api/smart-prompt/test")

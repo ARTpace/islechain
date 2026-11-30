@@ -24,8 +24,10 @@
     <script src="/static/vendor/js/tailwindcss-cdn.js?v=afcaed2fc43993b2"></script>
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
-    <script src="/static/i18n.js?v=3ac3bd7bf666f9ad"></script>
+    <script src="/static/i18n.js?v=c535b5800181c871"></script>
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <style>
         /* 语义 token 统一映射到 studio-ui.css 契约（chrome 自动随深浅主题切换） */
         :root { --bg:var(--ui-bg); --panel:var(--ui-panel); --soft:var(--ui-soft); --line:var(--ui-line); --line-strong:var(--ui-line-strong); --text:var(--ui-text); --muted:var(--ui-muted); --faint:var(--ui-faint); --accent:var(--ui-accent); --accent-glow:var(--ui-accent-glow); --neon-cyan:var(--ui-accent); --neon-blue:var(--ui-accent-glow); }
@@ -325,7 +327,7 @@
     </style>
     <link rel="stylesheet" href="/static/setting/settings-kit.css?v=6387f5774a58dfc6">
 </head>
-<body class="sk-settings-page">
+<body class="sk-settings-page" data-ui-kit="1">
     <div class="page">
         <div class="wrap">
             <header class="page-head">
@@ -452,6 +454,80 @@
     </div>
 
     <script>
+/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
+   语义与原生 prompt 对齐：
+     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
+     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
+     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
+   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
+   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
+function askText(o) {
+  o = o || {};
+  return new Promise(function (resolve) {
+    var opener = document.activeElement;
+    var dlg = document.createElement('dialog');
+    dlg.className = 'ui-modal';
+
+    var card = document.createElement('div');
+    card.className = 'ui-modal-card';
+
+    var head = document.createElement('div');
+    head.className = 'ui-modal-head';
+    head.textContent = o.title || '请输入';
+
+    var body = document.createElement('div');
+    body.className = 'ui-modal-body';
+    var input = document.createElement('input');
+    input.className = 'ui-input';
+    input.type = 'text';
+    input.style.width = '100%';
+    input.value = (o.value == null) ? '' : String(o.value);
+    if (o.placeholder) input.placeholder = o.placeholder;
+    body.appendChild(input);
+
+    var foot = document.createElement('div');
+    foot.className = 'ui-modal-foot';
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ui-btn ui-btn-ghost';
+    cancel.textContent = o.cancelText || '取消';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'ui-btn ui-btn-primary';
+    ok.textContent = o.okText || '确定';
+    foot.appendChild(cancel);
+    foot.appendChild(ok);
+
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(foot);
+    dlg.appendChild(card);
+    document.body.appendChild(dlg);
+
+    var settled = false;
+    function close(v) {
+      if (settled) return;
+      settled = true;
+      try { dlg.close(); } catch (e) {}
+      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
+      resolve(v);
+    }
+
+    cancel.addEventListener('click', function () { close(null); });
+    ok.addEventListener('click', function () { close(input.value); });
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
+    });
+
+    dlg.showModal();
+    input.focus();
+    try { input.select(); } catch (e) {}
+  });
+}
         function tr(key){ return window.StudioI18n ? window.StudioI18n.t(key) : key; }
         function tf(key, vars={}){
             return Object.entries(vars).reduce((text, [k,v]) => text.replaceAll(`{${k}}`, v), tr(key));
@@ -648,7 +724,7 @@
                 if (!res.ok) throw new Error((await res.json()).detail || '保存失败');
                 setStatus('ComfyUI 路径已保存');
             } catch(e){
-                alert(e.message || '保存失败');
+                UIKit.toast(e.message || '保存失败', { type: 'error' });
                 setStatus('保存失败');
             }
         }
@@ -677,7 +753,7 @@
         }
         async function saveComfyInstances(){
             const cleaned = comfyInstances.map(s => String(s||'').trim()).filter(Boolean);
-            if(!cleaned.length){ alert('请至少填一个 ComfyUI 后端地址'); return; }
+            if(!cleaned.length){ UIKit.toast('请至少填一个 ComfyUI 后端地址', { type: 'info' }); return; }
             setStatus('保存中...');
             try {
                 const res = await fetch('/api/comfyui/instances', {
@@ -691,7 +767,7 @@
                 renderComfyInstances();
                 setStatus('ComfyUI 后端地址已保存');
             } catch(e){
-                alert(e.message || '保存失败');
+                UIKit.toast(e.message || '保存失败', { type: 'error' });
                 setStatus('保存失败');
             }
         }
@@ -731,7 +807,7 @@
                 setStatus(data.message || '缓存已清理');
                 loadCacheInfo();
             } catch(e){
-                alert(e.message || '清理失败');
+                UIKit.toast(e.message || '清理失败', { type: 'error' });
                 setStatus('清理失败');
             }
         }
@@ -1584,7 +1660,7 @@
                 try {
                     const data = await fetch('/api/upload', { method:'POST', body:form }).then(r=>r.json());
                     node.value = data.files?.[0]?.comfy_name || data.files?.[0]?.filename || file.name;
-                } catch(e){ alert(tr('comfy.imageUploadFailed')); }
+                } catch(e){ UIKit.toast(tr('comfy.imageUploadFailed'), { type: 'error' }); }
             };
             input.click();
         }
@@ -1669,7 +1745,7 @@
                     const data = await fetch('/api/upload', { method:'POST', body:form }).then(r=>r.json());
                     const filename = data.files?.[0]?.comfy_name || data.files?.[0]?.filename || file.name;
                     previewValues[fieldId] = filename;
-                } catch(e){ alert(tr('comfy.imageUploadFailed')); }
+                } catch(e){ UIKit.toast(tr('comfy.imageUploadFailed'), { type: 'error' }); }
             };
             input.click();
         }
@@ -1693,7 +1769,7 @@
                 renderWorkspaceView();
                 setStatus(tr('comfy.runSuccess'));
             } catch(e){
-                alert(e.message || tr('comfy.runFailed'));
+                UIKit.toast(e.message || tr('comfy.runFailed'), { type: 'error' });
                 setStatus(tr('comfy.runFailed'));
             } finally {
                 if(btn){ btn.disabled = false; btn.querySelector('span').textContent = tr('comfy.runTest'); }
@@ -1723,9 +1799,9 @@
                 const text = await file.text();
                 let workflow;
                 try { workflow = JSON.parse(text); }
-                catch { alert(tr('comfy.invalidJson')); return; }
+                catch { UIKit.toast(tr('comfy.invalidJson'), { type: 'error' }); return; }
                 const baseName = file.name.replace(/\.json$/i, '');
-                const inputName = prompt(tr('comfy.namePrompt'), baseName);
+                const inputName = await askText({ title: tr('comfy.namePrompt'), value: baseName });
                 if(!inputName) return;
                 const data = await fetch('/api/workflows', {
                     method:'POST',
@@ -1738,7 +1814,7 @@
                 selectWorkflow(result.name);
                 setStatus(tr('comfy.uploaded') + result.name);
                 new BroadcastChannel('studio-api').postMessage({ type: 'workflows-changed' });
-            } catch(e){ alert(e.message || tr('comfy.uploadFailed')); }
+            } catch(e){ UIKit.toast(e.message || tr('comfy.uploadFailed'), { type: 'error' }); }
         }
 
         async function onSave(){
@@ -1746,7 +1822,7 @@
             // 校验
             for(const f of currentConfig.fields){
                 if(!f.name || !f.name.trim()){
-                    alert(tf('comfy.saveMissingName', {field:f.input})); return;
+                    UIKit.toast(tf('comfy.saveMissingName', {field:f.input}), { type: 'info' }); return;
                 }
             }
             setStatus(tr('comfy.saving'));
@@ -1760,7 +1836,7 @@
                 setStatus(tr('comfy.saved'));
                 await loadList();
                 new BroadcastChannel('studio-api').postMessage({ type: 'workflows-changed' });
-            } catch(e){ alert(e.message || tr('comfy.saveFailed')); setStatus(tr('comfy.saveFailed')); }
+            } catch(e){ UIKit.toast(e.message || tr('comfy.saveFailed'), { type: 'error' }); setStatus(tr('comfy.saveFailed')); }
         }
 
         async function onDelete(){
@@ -1777,7 +1853,7 @@
                 renderWorkspaceView();
                 await loadList();
                 new BroadcastChannel('studio-api').postMessage({ type: 'workflows-changed' });
-            } catch(e){ alert(e.message || tr('comfy.deleteFailed')); }
+            } catch(e){ UIKit.toast(e.message || tr('comfy.deleteFailed'), { type: 'error' }); }
         }
 
         window.addEventListener('message', event => {

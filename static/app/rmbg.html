@@ -140,27 +140,21 @@
         .param-toggle.on::after { left: 18px; }
         .theme-dark .param-toggle.on { background: var(--ui-accent); }
         .adv-toggle {
-            background: var(--ui-soft, rgba(127, 127, 127, .08));
-            border: 1px solid var(--ui-line, rgba(127, 127, 127, .22));
-            border-radius: 8px;
-            font-size: 10px;
+            background: none;
+            border: none;
+            font-size: 9px;
             font-weight: 700;
-            color: var(--ui-muted);
+            color: var(--ui-faint);
             text-transform: uppercase;
             letter-spacing: 0.05em;
             cursor: pointer;
-            padding: 0 9px 0 7px;
-            min-height: 30px;
-            display: inline-flex;
+            padding: 4px 0;
+            display: flex;
             align-items: center;
-            gap: 5px;
-            transition: color .2s, border-color .2s, background-color .2s, transform .12s ease;
+            gap: 4px;
+            transition: color 0.2s;
         }
-        .adv-toggle:hover {
-            color: var(--ui-text);
-            border-color: var(--ui-line-strong, rgba(127, 127, 127, .42));
-        }
-        .adv-toggle:active { transform: translateY(1px); }
+        .adv-toggle:hover { color: var(--ui-muted); }
         .adv-toggle svg { width: 12px; height: 12px; transition: transform 0.2s; }
         .adv-toggle.open svg { transform: rotate(90deg); }
         .adv-panel {
@@ -239,6 +233,10 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+
+
 <style id="ui-responsive">
 /* 响应式底座：避免横向溢出；flex/grid 子项允许收缩 */
 body { overflow-x: hidden; }
@@ -270,103 +268,40 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
     <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
+<link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
+<script defer src="/static/modules/tool-ui.js?v=30ad7964fbac3762"></script>
 </head>
 <body class="antialiased">
-    <header class="pt-20 pb-12">
-        <div class="layout-container">
-            <div class="console-card rounded-3xl p-1.5">
-                <div class="bg-gray-50/50 rounded-[22px] p-8">
-                    <div class="flex justify-between items-center mb-6">
-                        <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">一键抠图</span>
-                        <div id="statusDot" class="flex items-center gap-2">
-                            <span id="statusText" class="text-[9px] font-bold text-gray-500 uppercase">System Ready</span>
-                            <div id="dotColor" class="w-1.5 h-1.5 bg-black rounded-full"></div>
-                        </div>
-                    </div>
-                    <p class="text-lg text-gray-600 dark:text-gray-300">AI 智能去除背景，支持多种抠图模型</p>
-                </div>
-                <div class="flex flex-col md:flex-row items-center justify-between p-4 px-6 gap-6">
-                    <div class="flex items-center gap-8 flex-wrap">
-                        <div class="flex flex-col">
-                            <span class="text-[9px] font-bold text-gray-400 uppercase mb-1">上传图像</span>
-                            <div class="upload-zone group" id="uploadZone">
-                                <div class="text-3xl mb-2">📷</div>
-                                <div class="text-[11px] font-bold text-gray-400 uppercase">点击、拖拽或 Ctrl+V 上传</div>
-                                <input type="file" id="fileInput" accept="image/*" style="display: none;">
-                                <img class="preview-image" id="preview" alt="图像预览">
-                                <button type="button" onclick="clearImage(event)" id="clearImgBtn" class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-red-500 transition-all z-10 opacity-0 group-hover:opacity-100" title="清除图片" style="display:none">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="h-8 w-px bg-gray-100"></div>
-                        <div class="flex flex-col gap-4">
-                            <div class="flex flex-col">
-                                <span class="text-[9px] font-bold text-gray-400 uppercase mb-2">抠图模型</span>
-                                <select id="modelSelect" class="model-select">
-                                    <option value="">加载模型...</option>
-                                </select>
-                                <div id="modelDescription" class="text-[10px] text-gray-500 mt-1 leading-tight"></div>
-                                <label id="cutoutTargetLabel" hidden class="text-xs mt-2">保留目标（英文）
-                                    <input id="cutoutTarget" class="model-select w-full mt-1" maxlength="2000" placeholder="例如 person、cat、product">
-                                </label>
-                            </div>
-                            <div class="flex flex-col">
-                                <span class="text-[9px] font-bold text-gray-400 uppercase mb-1">背景选项</span>
-                                <select id="bgSelect" class="model-select">
-                                    <option value="Alpha">透明背景</option>
-                                    <option value="White">白色背景</option>
-                                    <option value="Black">黑色背景</option>
-                                </select>
-                            </div>
-                            <button type="button" class="adv-toggle" onclick="toggleAdvParams()" id="advToggle">
-                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                高级参数
-                            </button>
-                            <div class="adv-panel" id="advPanel">
-                                <div class="param-slider-row">
-                                    <label>遮罩模糊</label>
-                                    <div class="param-stepper">
-                                        <button type="button" onclick="adjustParam('maskBlur', -1)">−</button>
-                                        <span id="maskBlurVal">0</span>
-                                        <button type="button" onclick="adjustParam('maskBlur', 1)">+</button>
-                                    </div>
-                                </div>
-                                <div class="param-slider-row">
-                                    <label>遮罩偏移</label>
-                                    <div class="param-stepper">
-                                        <button type="button" onclick="adjustParam('maskOffset', -1)">−</button>
-                                        <span id="maskOffsetVal">0</span>
-                                        <button type="button" onclick="adjustParam('maskOffset', 1)">+</button>
-                                    </div>
-                                </div>
-                                <div class="param-slider-row">
-                                    <label>反转输出</label>
-                                    <button type="button" class="param-toggle" id="invertOutputBtn" onclick="toggleParam(this, 'invertOutput')"></button>
-                                </div>
-                                <div class="param-slider-row">
-                                    <label>精细前景</label>
-                                    <button type="button" class="param-toggle" id="refineFgBtn" onclick="toggleParam(this, 'refineFg')"></button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <button type="button" id="mainGenBtn" onclick="handleRender()" class="w-full md:w-56 h-12 btn-rmbg-glow rounded-xl font-bold text-[13px] flex items-center justify-center" disabled>
-                        <span id="btnText">一键抠图</span>
-                    </button>
-                    <div id="progressInline" class="progress-inline">
-                        <div class="progress-bar-wrap">
-                            <div class="progress-bar-track">
-                                <div id="progressFill" class="progress-bar-fill"></div>
-                            </div>
-                            <span id="progressPercent" class="progress-bar-percent">0%</span>
-                        </div>
-                        <div id="progressStatus" class="progress-bar-status">准备中...</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </header>
+<header class="tool-page"><div class="layout-container"><section class="ui-card tool-workspace"><div class="tool-status"><div class="flex items-center gap-2" id="statusDot">
+<span class="text-[9px] font-bold text-gray-500 uppercase" id="statusText">System Ready</span>
+<div class="w-1.5 h-1.5 bg-black rounded-full" id="dotColor"></div>
+</div></div><div class="tool-columns"><div class="tool-input"><div class="upload-zone group" id="uploadZone">
+<div class="tool-upload-icon"><i data-lucide="image-plus"></i></div>
+<div class="text-[11px] font-bold text-gray-400 uppercase">点击、拖拽或 Ctrl+V 上传</div>
+<input accept="image/*" id="fileInput" style="display: none;" type="file"/>
+<img alt="图像预览" class="preview-image" id="preview"/>
+<button class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 backdrop-blur text-white flex items-center justify-center hover:bg-red-500 transition-all z-10 " id="clearImgBtn" onclick="clearImage(event)" style="display:none" title="清除图片">
+<svg fill="none" height="14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" viewbox="0 0 24 24" width="14"><line x1="18" x2="6" y1="6" y2="18"></line><line x1="6" x2="18" y1="6" y2="18"></line></svg>
+</button>
+</div></div><div class="tool-parameters"><div class="tool-field"><span>抠图模型</span><select class="ui-input" id="modelSelect">
+<option value="">加载模型...</option>
+</select></div><div class="tool-help"><div class="text-[10px] text-gray-500 mt-1 leading-tight" id="modelDescription"></div></div><label class="text-xs mt-2" hidden="" id="cutoutTargetLabel">保留目标（英文）
+                                    <input class="ui-input" id="cutoutTarget" maxlength="2000" placeholder="例如 person、cat、product"/>
+</label><div class="tool-field"><span>背景</span><select class="ui-input" id="bgSelect">
+<option value="Alpha">透明背景</option>
+<option value="White">白色背景</option>
+<option value="Black">黑色背景</option>
+</select></div><div class="tool-field"><span>遮罩模糊</span><div class="tool-range"><input aria-label="遮罩模糊" data-value="maskBlurVal" max="64" min="0" type="range" value="0"/><span id="maskBlurVal">0</span></div></div><div class="tool-field"><span>遮罩偏移</span><div class="tool-range"><input aria-label="遮罩偏移" data-value="maskOffsetVal" max="64" min="-64" type="range" value="0"/><span id="maskOffsetVal">0</span></div></div><div class="tool-advanced" id="advPanel"><div class="tool-actions"><button aria-pressed="false" class="ui-btn tool-toggle" id="invertOutputBtn" onclick="toggleParam(this, 'invertOutput')"><i data-lucide="contrast"></i><span>反转输出</span></button><button aria-pressed="false" class="ui-btn tool-toggle" id="refineFgBtn" onclick="toggleParam(this, 'refineFg')"><i data-lucide="scan-line"></i><span>精细前景</span></button><button class="ui-btn tool-generate" disabled="" id="mainGenBtn" onclick="handleRender()">
+<i data-lucide="scissors"></i><span id="btnText">一键抠图</span>
+</button></div></div><button hidden="" id="advToggle"></button><div class="tool-execution-status"><div class="progress-inline" id="progressInline">
+<div class="progress-bar-wrap">
+<div class="progress-bar-track">
+<div class="progress-bar-fill" id="progressFill"></div>
+</div>
+<span class="progress-bar-percent" id="progressPercent">0%</span>
+</div>
+<div class="progress-bar-status" id="progressStatus">准备中...</div>
+</div></div></div></div></section></div></header>
     <main class="pb-24">
         <div class="layout-container">
             <div id="masonry" class="masonry-grid"></div>
@@ -486,6 +421,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 const workflowModel = cutoutWorkflowModels.has(selectedModel);
                 document.getElementById('bgSelect').disabled = workflowModel;
                 document.getElementById('advToggle').disabled = workflowModel;
+                document.querySelectorAll('#advPanel .tool-toggle, [data-value]').forEach(el => el.disabled = workflowModel);
                 if (workflowModel) {
                     document.getElementById('bgSelect').value = 'Alpha';
                     document.getElementById('advPanel').classList.remove('open');
@@ -520,21 +456,35 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
         UploadZone.bind(uploadZone, fileInput, handleFileUpload);
 
+        let uploadVersion = 0;
+        let uploadController = null;
+        let uploadReader = null;
+
         async function handleFileUpload(file) {
-            if (!file.type.startsWith('image/')) return alert('请上传图片文件');
+            if (!file.type.startsWith('image/')) { UIKit.toast('请上传图片文件', { type: 'info' }); return; };
+            const version = ++uploadVersion;
+            uploadController?.abort();
+            uploadReader?.abort();
+            const controller = uploadController = new AbortController();
+            document.getElementById('clearImgBtn').style.display = 'flex';
             // 先清除旧图片状态，防止拖拽覆盖时用旧文件
             uploadedImageName = null;
             updateGenButtonState();
             setStatus('上传中...');
-            const reader = new FileReader();
-            reader.onload = (e) => { preview.src = e.target.result; preview.classList.add('active'); };
+            const reader = uploadReader = new FileReader();
+            reader.onload = (e) => {
+                if (version !== uploadVersion) return;
+                preview.src = e.target.result;
+                preview.classList.add('active');
+            };
             reader.readAsDataURL(file);
             const formData = new FormData();
             formData.append('files', file);
             try {
-                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const res = await fetch('/api/upload', { method: 'POST', body: formData, signal: controller.signal });
                 if (!res.ok) throw new Error('上传失败: ' + res.status);
                 const data = await res.json();
+                if (version !== uploadVersion) return;
                 if (data.files?.length > 0) {
                     uploadedImageName = data.files[0].comfy_name;
                     setStatus('已上传: ' + uploadedImageName);
@@ -543,7 +493,8 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                     throw new Error('上传返回空结果');
                 }
             } catch (e) {
-                alert('上传失败: ' + e.message);
+                if (version !== uploadVersion || e.name === 'AbortError') return;
+                UIKit.toast('上传失败: ' + e.message, { type: 'error' });
                 setStatus('上传失败');
             }
             updateGenButtonState();
@@ -557,6 +508,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
         function clearImage(e) {
             e.stopPropagation();
+            ++uploadVersion;
+            uploadController?.abort();
+            uploadReader?.abort();
             uploadedImageName = null;
             document.getElementById('preview').classList.remove('active');
             document.getElementById('preview').src = '';
@@ -599,9 +553,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 }
             }
             if (removed > 0) {
-                alert(`已清理 ${removed} 张失效图片`);
+                UIKit.toast(`已清理 ${removed} 张失效图片`, { type: 'ok' });
             } else {
-                alert('没有找到失效图片');
+                UIKit.toast('没有找到失效图片', { type: 'info' });
             }
         }
 
@@ -613,7 +567,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 if (!res.ok) throw new Error('扫描失败');
                 const data = await res.json();
                 if (!data.images?.length) {
-                    if (!silent) alert('未找到本地图片');
+                    if (!silent) UIKit.toast('未找到本地图片', { type: 'info' });
                     return;
                 }
                 const allHistory = window.GalleryList.allHistory;
@@ -632,9 +586,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                     window.GalleryList.allHistory = [...window.GalleryList.allHistory, record];
                     added++;
                 }
-                if (!silent) alert(`扫描完成，新增 ${added} 张本地图片`);
+                if (!silent) UIKit.toast(`扫描完成，新增 ${added} 张本地图片`, { type: 'ok' });
             } catch (e) {
-                if (!silent) alert('扫描失败: ' + e.message);
+                if (!silent) UIKit.toast('扫描失败: ' + e.message, { type: 'error' });
             } finally {
                 if (!silent) { btn.textContent = '扫描本地'; btn.disabled = false; }
             }
@@ -654,7 +608,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         }
 
         async function handleRender() {
-            if (!uploadedImageName) return alert("请先上传图像");
+            if (!uploadedImageName) { UIKit.toast("请先上传图像", { type: 'info' }); return; };
             isGenerating = true;
             startProgress();
             setLoading(true);
@@ -712,7 +666,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 ok = true;
             } catch (e) {
                 placeholder.remove();
-                alert(e.message || "抠图失败");
+                UIKit.toast(e.message || "抠图失败", { type: 'error' });
             } finally {
                 isGenerating = false;
                 // 失败时不再显示「生成完成」，直接收起进度条
@@ -727,9 +681,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             const btnText = document.getElementById('btnText');
             if (!btnText) return;
             if (isLoading) {
-                btnText.innerHTML = `<i data-lucide="scissors" class="w-4 h-4" style="display: inline; vertical-align: middle; margin-right: 8px;"></i>处理中...`;
+                btnText.innerHTML = `<i data-lucide="scissors" class="w-4 h-4" style=""></i>处理中`;
             } else {
-                btnText.innerHTML = `<i data-lucide="scissors" class="w-4 h-4" style="display: inline; vertical-align: middle; margin-right: 8px;"></i>一键抠图`;
+                btnText.innerHTML = `<i data-lucide="scissors" class="w-4 h-4" style=""></i>一键抠图`;
             }
             lucide.createIcons();
         }

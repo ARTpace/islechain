@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
 
-from core.user_paths import temp_dir, user_cache_dir, user_data_dir
+from core.user_paths import user_data_dir
 
 DAY = 24 * 60 * 60
 MAX_SCAN_ENTRIES = 250_000
@@ -22,10 +22,14 @@ MAX_CANDIDATES = 10_000
 MAX_REFERENCE_FILE_BYTES = 64 * 1024**2
 CONFIRMATION = "CLEAN"
 NEVER_DELETE = (
-    "output", "input", "history.json", "conversations", "canvases", "projects",
-    "game-projects", "generation-data.sqlite3", "ability-library", "workflows",
-    "backups", "logs/migrations", "logs/lifecycle", "api.env", "users.json",
-    "api_providers.json", "global_config.json",
+    "accounts", "assets", "output", "input", "history.json", "conversations", "canvases",
+    "canvas-projects.json", "projects", "game-projects", "generation-data.sqlite3",
+    "generation-data.sqlite3-wal", "generation-data.sqlite3-shm", "ability-library",
+    "workflows", "thumbnails", "backups", "temp", "cache", "logs/migrations",
+    "logs/lifecycle", "logs/image-model-deployment", "logs/cli/cli_state.json",
+    "logs/cli/cli_status_cache.json", "mcp-logs", "unity-cli-logs", "uloop-cli-logs",
+    "node-plugins", "rodin3d", "api.env", "users.json", "api_providers.json",
+    "global_config.json", "agent-runs",
 )
 
 
@@ -44,11 +48,8 @@ class Policy:
 
 
 POLICIES = (
-    Policy("temp", "应用临时文件", "temp", DAY),
-    Policy("cli-status-cache", "CLI 状态缓存", "cli-status-cache", DAY),
     Policy("logs", "普通运行日志", "logs", 14 * DAY, 200 * 1024**2, 20),
     Policy("previews", "派生媒体预览", "previews", 7 * DAY, 2 * 1024**3),
-    Policy("cache", "可重建缓存", "cache", 7 * DAY, 2 * 1024**3),
 )
 _POLICY_BY_ID = {policy.id: policy for policy in POLICIES}
 _LOCK = threading.Lock()
@@ -71,19 +72,15 @@ def _inside(path: Path, parent: Path) -> bool:
 
 
 def _root_for(policy: Policy, home: Path) -> Path:
-    if policy.root == "temp":
-        return _absolute(temp_dir())
-    if policy.root == "cache":
-        return _absolute(user_cache_dir())
     if policy.root == "logs":
         return home / "logs"
     if policy.root == "previews":
         return home / "media_previews"
-    return home / "logs" / "cli" / "cli_status_cache.json"
+    raise LifecycleError("未知清理根路径")
 
 
 def _validate_root(root: Path, home: Path) -> None:
-    if not root.is_absolute() or root == Path(root.anchor) or root == home:
+    if not root.is_absolute() or root == Path(root.anchor) or root == home or not _inside(root, home):
         raise LifecycleError("清理根路径无效")
     if _is_link(root):
         raise LifecycleError("清理根路径不能是符号链接或目录联接")
@@ -93,20 +90,13 @@ def _validate_root(root: Path, home: Path) -> None:
         raise LifecycleError("无法解析清理根路径") from exc
     if os.path.normcase(str(resolved)) != os.path.normcase(str(root)):
         raise LifecycleError("清理根路径包含链接或未规范化组件")
-    if _inside(root, home) and (resolved == home or not _inside(resolved, home)):
+    if resolved == home or not _inside(resolved, home):
         raise LifecycleError("清理根路径越出用户数据目录")
 
 
 def _iter_files(policy: Policy, root: Path, home: Path, warnings: list[str]):
     _validate_root(root, home)
     if not root.exists():
-        return
-    if policy.root == "cli-status-cache":
-        state = root.lstat()
-        if stat.S_ISREG(state.st_mode):
-            yield root, state
-        elif not stat.S_ISDIR(state.st_mode):
-            warnings.append("CLI 状态缓存不是普通文件，已跳过")
         return
     if not root.is_dir():
         raise LifecycleError("清理根路径不是目录")
@@ -143,10 +133,19 @@ def _iter_files(policy: Policy, root: Path, home: Path, warnings: list[str]):
                     warnings.append(f"跳过特殊文件：{path}")
                     continue
                 if policy.root == "logs":
-                    if current != root and current.name not in {"cli", "comfyui"}:
+                    if current == root:
+                        if not entry.name.endswith(".log"):
+                            continue
+                    elif current.name == "cli":
+                        if not (entry.name.startswith("cli-") and entry.name.endswith(".log")):
+                            continue
+                    elif current.name == "comfyui":
+                        if not (entry.name.startswith("comfyui-") and entry.name.endswith(".log")):
+                            continue
+                    else:
                         continue
-                    if not entry.name.endswith(".log"):
-                        continue
+                elif path.suffix.lower() not in {".png", ".webp"}:
+                    continue
                 yield path, state
 
 
@@ -233,9 +232,12 @@ def _normalize_categories(categories: list[str] | tuple[str, ...] | None) -> lis
 def _normalize_protected(paths) -> set[Path]:
     if paths is None:
         return set()
-    if callable(paths):
-        paths = paths()
-    return {_absolute(path) for path in paths if path}
+    try:
+        if callable(paths):
+            paths = paths()
+        return {_absolute(path) for path in paths if path}
+    except Exception as exc:
+        raise LifecycleError("无法确认活动任务状态，已拒绝清理") from exc
 
 
 def _is_protected(path: Path, protected: set[Path]) -> bool:
@@ -340,7 +342,7 @@ def _build_plan(categories=None, protected_paths=None, home: str | Path | None =
     if truncated:
         warnings.append(f"候选文件超过单次上限，本次仅计划最早的 {MAX_CANDIDATES} 个")
     fingerprint = hashlib.sha256(json.dumps({
-        "version": 1,
+        "version": 2,
         "items": [[item["category"], item["path"], item["identity"], item["bytes"], item["mtimeNs"]]
                   for item in candidates],
     }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -377,8 +379,6 @@ def _safe_to_delete(item: dict, policy: Policy, home: Path) -> bool:
     try:
         _validate_root(root, home)
         relative = path.relative_to(root)
-        if policy.root == "cli-status-cache":
-            return path == root and not _is_link(path)
         if not relative.parts or _is_link(path):
             return False
         current = root

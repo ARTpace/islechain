@@ -434,13 +434,10 @@ def reorder_presets(preset_ids: List[str]):
 def get_selected_preset_id() -> str:
     """获取当前账号选中的预设 ID"""
     try:
-        import main as _m
-        path = _m.smart_prompt_config_path()
-        if os.path.isfile(path):
-            with open(path, "r", encoding="utf-8") as handle:
-                chosen = json.load(handle).get("preset_id") or ""
-            if chosen:
-                return chosen
+        from prompt.config import load_smart_config
+        chosen = load_smart_config().get("preset_id") or ""
+        if chosen:
+            return chosen
     except Exception:
         pass
     index = _read_index()
@@ -448,24 +445,9 @@ def get_selected_preset_id() -> str:
 
 
 def set_selected_preset_id(preset_id: str):
-    """把当前选中的预设记在账号自己的配置里"""
-    try:
-        import main as _m
-        path = _m.smart_prompt_config_path()
-        data = {}
-        if os.path.isfile(path):
-            with open(path, "r", encoding="utf-8") as handle:
-                loaded = json.load(handle)
-                if isinstance(loaded, dict):
-                    data = loaded
-        data["preset_id"] = preset_id
-        _m.atomic_write_json(path, data, ensure_ascii=False, indent=2)
-        return
-    except Exception:
-        pass
-    index = _read_index()
-    index["selected_preset_id"] = preset_id
-    _write_index(index)
+    """把当前选中的预设记在统一配置里"""
+    from prompt.config import update_smart_config
+    update_smart_config({"preset_id": preset_id})
 
 
 def create_group(group_id: str, group_name: str):

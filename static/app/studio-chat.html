@@ -11,6 +11,8 @@
 
 <script src="/static/js/ui-refine.js?v=a6c685e06d790a0f"></script>
 <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
 <style>
 :root { --bg: var(--ui-bg); --card: var(--ui-panel); --line: var(--ui-line); --text: var(--ui-text); --muted: var(--ui-muted); --accent: var(--ui-accent); }
 html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
@@ -48,7 +50,7 @@ body { overflow-x: hidden; }
 </style>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
 </head>
-<body>
+<body data-ui-kit="1">
 <div class="page">
     <div class="top">
         <div><div class="title" id="chatTitle">新对话</div><div class="sub">先理解你的需求，需要时再生成图片</div></div>
@@ -58,7 +60,7 @@ body { overflow-x: hidden; }
     <div class="dock">
         <form id="composer" class="composer">
             <textarea id="input" placeholder="输入消息，Enter 发送"></textarea>
-            <div class="bar"><button id="send" class="send" type="submit">↑</button></div>
+            <div class="bar"><button id="send" class="send" type="submit"><svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
         </form>
     </div>
 </div>

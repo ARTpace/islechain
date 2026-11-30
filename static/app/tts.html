@@ -22,6 +22,8 @@
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
@@ -666,7 +668,7 @@
     </style>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
 </head>
-<body class="antialiased">
+<body class="antialiased" data-ui-kit="1">
     <header class="pt-5 pb-4" style="flex-shrink:1; min-height:0; overflow-y:auto;">
         <div class="layout-container">
             <div class="console-card rounded-3xl p-1.5">
@@ -1436,6 +1438,80 @@
     </div>
 
     <script>
+/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
+   语义与原生 prompt 对齐：
+     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
+     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
+     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
+   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
+   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
+function askText(o) {
+  o = o || {};
+  return new Promise(function (resolve) {
+    var opener = document.activeElement;
+    var dlg = document.createElement('dialog');
+    dlg.className = 'ui-modal';
+
+    var card = document.createElement('div');
+    card.className = 'ui-modal-card';
+
+    var head = document.createElement('div');
+    head.className = 'ui-modal-head';
+    head.textContent = o.title || '请输入';
+
+    var body = document.createElement('div');
+    body.className = 'ui-modal-body';
+    var input = document.createElement('input');
+    input.className = 'ui-input';
+    input.type = 'text';
+    input.style.width = '100%';
+    input.value = (o.value == null) ? '' : String(o.value);
+    if (o.placeholder) input.placeholder = o.placeholder;
+    body.appendChild(input);
+
+    var foot = document.createElement('div');
+    foot.className = 'ui-modal-foot';
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ui-btn ui-btn-ghost';
+    cancel.textContent = o.cancelText || '取消';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'ui-btn ui-btn-primary';
+    ok.textContent = o.okText || '确定';
+    foot.appendChild(cancel);
+    foot.appendChild(ok);
+
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(foot);
+    dlg.appendChild(card);
+    document.body.appendChild(dlg);
+
+    var settled = false;
+    function close(v) {
+      if (settled) return;
+      settled = true;
+      try { dlg.close(); } catch (e) {}
+      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
+      resolve(v);
+    }
+
+    cancel.addEventListener('click', function () { close(null); });
+    ok.addEventListener('click', function () { close(input.value); });
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
+    });
+
+    dlg.showModal();
+    input.focus();
+    try { input.select(); } catch (e) {}
+  });
+}
     // ==================== 状态 ====================
     let currentMode = 'clone';
     let currentRefAudio = null;
@@ -1825,7 +1901,7 @@
             document.getElementById('recordingUI').style.display = 'flex';
             document.getElementById('recordBtn').classList.add('recording', 'recording-active');
         } catch(e) {
-            alert('无法访问麦克风: ' + e.message);
+            UIKit.toast('无法访问麦克风: ' + e.message, { type: 'error' });
         }
     }
 
@@ -2392,7 +2468,7 @@
     async function randomVoice() {
         const voices = Object.entries(voiceLibrary);
         if (voices.length === 0) {
-            alert('音色库为空，请先导入音色');
+            UIKit.toast('音色库为空，请先导入音色', { type: 'info' });
             return;
         }
 
@@ -2410,7 +2486,7 @@
     async function randomVoicesForSpeakers() {
         const voices = Object.entries(voiceLibrary);
         if (voices.length === 0) {
-            alert('音色库为空，请先导入音色');
+            UIKit.toast('音色库为空，请先导入音色', { type: 'info' });
             return;
         }
 
@@ -2496,7 +2572,7 @@
             closeVoicePicker();
         } catch(e) {
             console.error('加载音色到说话人失败:', e);
-            alert('加载音色失败: ' + e.message);
+            UIKit.toast('加载音色失败: ' + e.message, { type: 'error' });
         }
     }
 
@@ -2560,7 +2636,7 @@
                 closeVoicePicker();
             } catch(e) {
                 console.error('加载音色音频失败:', e);
-                alert('加载音色失败: ' + e.message);
+                UIKit.toast('加载音色失败: ' + e.message, { type: 'error' });
             }
         } else {
             closeVoicePicker();
@@ -2579,16 +2655,16 @@
             selectedVoiceName = '';
             renderVoiceGrid();
         } catch(e) {
-            alert('删除失败: ' + e.message);
+            UIKit.toast('删除失败: ' + e.message, { type: 'error' });
         }
     }
 
     async function saveCurrentAsVoice() {
         if (!currentRefAudioFile) {
-            alert('请先上传参考音频');
+            UIKit.toast('请先上传参考音频', { type: 'info' });
             return;
         }
-        const name = prompt('请输入音色名称:');
+        const name = await askText({ title: '请输入音色名称:' });
         if (!name) return;
 
         const instruct = document.getElementById('instructInput').value;
@@ -2605,10 +2681,10 @@
             const data = await res.json();
             if (data.success) {
                 voiceLibrary[name] = { file: data.filename, instruct };
-                alert('收藏成功');
+                UIKit.toast('收藏成功', { type: 'ok' });
             }
         } catch(e) {
-            alert('保存失败: ' + e.message);
+            UIKit.toast('保存失败: ' + e.message, { type: 'error' });
         }
     }
 
@@ -2652,11 +2728,11 @@
     async function submitImportVoice() {
         const name = document.getElementById('importVoiceName').value.trim();
         if (!name) {
-            alert('请输入音色名称');
+            UIKit.toast('请输入音色名称', { type: 'info' });
             return;
         }
         if (!importAudioFile) {
-            alert('请上传参考音频');
+            UIKit.toast('请上传参考音频', { type: 'info' });
             return;
         }
 
@@ -2684,17 +2760,17 @@
                 await loadVoiceLibrary();
                 renderSidebar();
                 renderVoiceGrid();
-                alert('导入成功！');
+                UIKit.toast('导入成功！', { type: 'ok' });
             } else {
-                alert('导入失败: ' + (data.detail || '未知错误'));
+                UIKit.toast('导入失败: ' + (data.detail || '未知错误'), { type: 'error' });
             }
         } catch(e) {
-            alert('导入失败: ' + e.message);
+            UIKit.toast('导入失败: ' + e.message, { type: 'error' });
         }
     }
 
     async function importGenshinVoices() {
-        const sourceDir = prompt('请输入原神音色库目录路径:\n例如: H:\\AI-Tools\\mys-voice-genshin\\res\\audio');
+        const sourceDir = await askText({ title: '请输入原神音色库目录路径:', placeholder: '例如: H:\\AI-Tools\\mys-voice-genshin\\res\\audio' });
         if (!sourceDir) return;
 
         if (!(await window.StudioConfirm.ask('确定要导入原神角色音色吗？\n每个角色将选择一个代表性音频文件。'))) return;
@@ -2712,12 +2788,12 @@
             if (data.success) {
                 // 重新加载音色库
                 await loadVoiceLibrary();
-                alert(`导入完成！\n成功: ${data.imported} 条\n跳过: ${data.skipped} 条\n${data.errors.length > 0 ? '错误: ' + data.errors.join('\n') : ''}`);
+                UIKit.toast(`导入完成！\n成功: ${data.imported} 条\n跳过: ${data.skipped} 条\n${data.errors.length > 0 ? '错误: ' + data.errors.join('\n') : ''}`, { type: 'ok' });
             } else {
-                alert('导入失败: ' + (data.detail || '未知错误'));
+                UIKit.toast('导入失败: ' + (data.detail || '未知错误'), { type: 'error' });
             }
         } catch(e) {
-            alert('导入失败: ' + e.message);
+            UIKit.toast('导入失败: ' + e.message, { type: 'error' });
         }
     }
 
@@ -2833,7 +2909,7 @@
     async function executeGenreConvert() {
         const textarea = document.getElementById('synthText');
         const text = textarea.value.trim();
-        if (!text) { alert('请先输入要转换的内容'); return; }
+        if (!text) { UIKit.toast('请先输入要转换的内容', { type: 'info' }); return; }
 
         // 关闭菜单
         document.getElementById('genreMenu').classList.remove('is-open');
@@ -2917,7 +2993,7 @@
                 throw new Error(data.detail || data.error || '转换失败');
             }
         } catch(e) {
-            alert('转换失败: ' + e.message);
+            UIKit.toast('转换失败: ' + e.message, { type: 'error' });
         } finally {
             btnText.textContent = originalText;
             btn.disabled = false;
@@ -3148,21 +3224,21 @@
 
         const text = document.getElementById('synthText').value.trim();
         if (!text) {
-            alert('请输入合成文本');
+            UIKit.toast('请输入合成文本', { type: 'info' });
             return;
         }
 
         // design 和 auto 模式不需要参考音频
         const noRefModes = ['design'];
         if (!noRefModes.includes(currentMode) && currentMode !== 'multi' && !currentRefAudioFile) {
-            alert('请先上传参考音频');
+            UIKit.toast('请先上传参考音频', { type: 'info' });
             return;
         }
         // multi 模式：检查说话人音频
         if (currentMode === 'multi') {
             const hasAnyAudio = speakerData.slice(0, speakerCount).some(s => s.audioFile);
             if (!hasAnyAudio) {
-                alert('请至少为一个说话人上传参考音频');
+                UIKit.toast('请至少为一个说话人上传参考音频', { type: 'info' });
                 return;
             }
         }
@@ -3247,7 +3323,7 @@
                 }
             }
         } catch(e) {
-            alert('生成失败: ' + e.message);
+            UIKit.toast('生成失败: ' + e.message, { type: 'error' });
         } finally {
             isGenerating = false;
             updateGeneratingUI(false);
@@ -3786,7 +3862,7 @@
 
     async function deleteSelectedTts() {
         if (ttsSelectedCards.size === 0) {
-            alert('请先选择要删除的记录');
+            UIKit.toast('请先选择要删除的记录', { type: 'info' });
             return;
         }
         if (!(await window.StudioConfirm.ask(`确定删除选中的 ${ttsSelectedCards.size} 条记录吗？`))) return;
@@ -4411,7 +4487,7 @@
 
     // ==================== 保存生成结果为音色 ====================
     async function saveResultAsVoice(cardId, audioUrl) {
-        const name = prompt('请输入音色名称，将此音频保存到音色库:');
+        const name = await askText({ title: '请输入音色名称，将此音频保存到音色库:' });
         if (!name || !name.trim()) return;
 
         // 获取当前 instruct 作为音色描述
@@ -4450,12 +4526,12 @@
                     const footer = card.querySelector('.audio-result-footer');
                     if (footer) footer.appendChild(badge);
                 }
-                alert(`音色「${name.trim()}」已保存到音色库！`);
+                UIKit.toast(`音色「${name.trim()}」已保存到音色库！`, { type: 'ok' });
             } else {
                 throw new Error(data.detail || '保存失败');
             }
         } catch(e) {
-            alert('保存音色失败: ' + e.message);
+            UIKit.toast('保存音色失败: ' + e.message, { type: 'error' });
         }
     }
 
@@ -4477,7 +4553,7 @@
     async function editVoiceNote(name) {
         const info = voiceLibrary[name];
         if (!info) return;
-        const note = prompt('编辑备注:', info.note || '');
+        const note = await askText({ title: '编辑备注:', value: info.note || '' });
         if (note === null) return;
         info.note = note;
         try {

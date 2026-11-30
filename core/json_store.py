@@ -5,6 +5,26 @@ import tempfile
 from contextlib import suppress
 
 
+def _atomic_write(path, writer, suffix, encoding):
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=suffix, dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding=encoding) as f:
+            writer(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp_path)
+        raise
+
+
+def atomic_write_text(path, text, encoding="utf-8"):
+    return _atomic_write(path, lambda f: f.write(text), ".tmp", encoding)
+
+
 def atomic_write_json(path, data, encoding="utf-8", **json_kwargs):
     """原子化 JSON 落盘：同目录临时文件写入 + fsync + os.replace 原地替换。
 
@@ -15,17 +35,10 @@ def atomic_write_json(path, data, encoding="utf-8", **json_kwargs):
     """
     json_kwargs.setdefault("ensure_ascii", False)
     json_kwargs.setdefault("indent", 2)
-    directory = os.path.dirname(os.path.abspath(path)) or "."
-    os.makedirs(directory, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=directory)
-    try:
-        with os.fdopen(fd, "w", encoding=encoding) as f:
-            json.dump(data, f, **json_kwargs)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, path)
-    except BaseException:
-        with suppress(OSError):
-            os.unlink(tmp_path)
-        raise
+    return _atomic_write(
+        path,
+        lambda f: json.dump(data, f, **json_kwargs),
+        ".json",
+        encoding,
+    )
 

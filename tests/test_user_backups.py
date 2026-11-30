@@ -60,6 +60,10 @@ class UserBackupTests(unittest.TestCase):
         (self.home / "logs" / "migrations").mkdir(parents=True)
         (self.home / "logs" / "migrations" / "probe.json").write_text("{}", encoding="utf-8")
         (self.home / "logs" / "app.log").write_text("private log", encoding="utf-8")
+        run_root = self.home / "agent-runs" / "owner" / "run"
+        run_root.mkdir(parents=True)
+        (run_root / "run.json").write_text('{"status":"completed"}', encoding="utf-8")
+        (run_root / "manifest.json").write_text('{"runId":"run"}', encoding="utf-8")
         link = self.home / "linked"
         try:
             link.symlink_to(self.root, target_is_directory=True)
@@ -69,7 +73,7 @@ class UserBackupTests(unittest.TestCase):
         created = user_backups.create_backup(self.home)
         self.assertTrue(created["valid"])
         self.assertTrue(created["containsSecrets"])
-        self.assertEqual(created["fileCount"], 4)
+        self.assertEqual(created["fileCount"], 6)
         self.assertIn("cache", created["excluded"])
         self.assertIn("logs/app.log", created["excluded"])
         listed = user_backups.list_backups(self.home)
@@ -80,14 +84,15 @@ class UserBackupTests(unittest.TestCase):
         (restored_home / "backups").mkdir()
         shutil.copy2(self.home / "backups" / created["name"], restored_home / "backups" / created["name"])
         plan = user_backups.plan_restore(created["name"], restored_home)
-        self.assertEqual(plan["counts"]["new"], 4)
+        self.assertEqual(plan["counts"]["new"], 6)
         result = user_backups.restore_backup(created["name"], restored_home)
-        self.assertEqual(result["restored"], 4)
+        self.assertEqual(result["restored"], 6)
         self.assertEqual((restored_home / "output" / "image.txt").read_bytes(), b"image")
+        self.assertEqual((restored_home / "agent-runs" / "owner" / "run" / "run.json").read_text(encoding="utf-8"), '{"status":"completed"}')
         self.assertFalse((restored_home / "cache").exists())
         self.assertFalse((restored_home / "linked").exists())
         again = user_backups.restore_backup(created["name"], restored_home)
-        self.assertEqual(again["unchanged"], 4)
+        self.assertEqual(again["unchanged"], 6)
 
     def test_merge_preserves_conflicts_and_adds_missing(self):
         (self.home / "config.json").write_text("old", encoding="utf-8")

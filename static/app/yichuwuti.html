@@ -14,6 +14,8 @@
 
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <script src="/static/modules/yichuwuti-image-viewer.js?v=5a2bcfbbed7b2992"></script>
     <link rel="stylesheet" href="/static/css/generation-ui.css?v=c087c7e3d6edfe81">
     <style>
@@ -352,7 +354,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
     <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
 </head>
-<body class="antialiased">
+<body class="antialiased" data-ui-kit="1">
     <header class="pt-20 pb-12">
         <div class="layout-container">
             <div class="console-card rounded-3xl p-1.5">
@@ -720,12 +722,12 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
         async function handleRender() {
             if (!backgroundImage) {
-                alert("请先上传图片");
+                UIKit.toast("请先上传图片",{type:'info'});
                 return;
             }
 
             if (!hasMaskDrawn) {
-                alert("请先用画笔绘制需要移除的物体区域");
+                UIKit.toast("请先用画笔绘制需要移除的物体区域",{type:'info'});
                 return;
             }
 
@@ -841,7 +843,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 }
 
             } catch (e) {
-                alert(e.message || "生成失败");
+                UIKit.toast(e.message || "生成失败",{type:'error'});
             } finally {
                 hideProgress();
                 setLoading(false);

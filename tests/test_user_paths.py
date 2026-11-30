@@ -31,9 +31,11 @@ lib = root / 'ability-library'
 # 1. 所有角色域键都收敛到 ability-library 下
 for key in ('personas', 'schedules', 'party_runs', 'template_packs',
             'smart_prompt_config', 'smart_prompt_presets', 'auto_memory',
-            'knowledge', 'prompt_templates'):
+            'knowledge', 'prompt_templates', 'provider_credentials'):
     assert user_paths.ability_path(root, key).startswith(str(lib)), key
 assert user_paths.ability_subpath(lib, 'schedules') == str(lib / 'schedules')
+from core.provider_credentials import provider_credentials_path
+assert provider_credentials_path(root) == lib / 'credentials' / 'api-provider-keys.json'
 
 # 2. 构造旧 accounts 数据
 admin = root / 'accounts' / 'admin'
@@ -245,7 +247,7 @@ print('PERSONA_LAYOUT_OK')
 class UserPathsLayoutTest(unittest.TestCase):
     def test_unified_layout_and_legacy_migration(self):
         with tempfile.TemporaryDirectory(prefix='persona-layout-test-') as tmp:
-            env = dict(os.environ, ART_CANVAS_HOME=tmp)
+            env = dict(os.environ, ART_CANVAS_HOME=tmp, ISLECHAIN_HOME=tmp)
             result = subprocess.run(
                 [sys.executable, '-c', SCRIPT], cwd=str(ROOT), env=env,
                 capture_output=True, text=True, timeout=180,

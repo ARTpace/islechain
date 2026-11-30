@@ -25,10 +25,12 @@
     <script src="/static/vendor/js/tailwindcss-cdn.js?v=afcaed2fc43993b2"></script>
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
-    <script src="/static/i18n.js?v=3ac3bd7bf666f9ad"></script>
+    <script src="/static/i18n.js?v=c535b5800181c871"></script>
     <script src="/static/modules/model-availability.js?v=5f825fd5993f2e33"></script>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <style>
         /* 语义 token 统一映射到 studio-ui.css 契约（chrome 自动随深浅主题切换） */
         :root { --bg:var(--ui-bg); --panel:var(--ui-panel); --soft:var(--ui-soft); --line:var(--ui-line); --line-strong:var(--ui-line-strong); --text:var(--ui-text); --muted:var(--ui-muted); --faint:var(--ui-faint); --accent:var(--ui-accent); --accent-glow:var(--ui-accent-glow); --neon-cyan:var(--ui-accent); --neon-blue:var(--ui-accent-glow); }
@@ -726,7 +728,7 @@
     </style>
     <link rel="stylesheet" href="/static/setting/settings-kit.css?v=6387f5774a58dfc6">
 </head>
-<body class="sk-settings-page">
+<body class="sk-settings-page" data-ui-kit="1">
     <form id="apiForm" style="display:contents" onsubmit="return false">
     <div class="page">
         <div class="wrap">
@@ -734,7 +736,7 @@
                 <div>
                     <button id="providerBackBtn" type="button" hidden onclick="showProviderHome()">‹ 返回平台</button>
                     <div class="title" data-i18n="api.title">API 设置</div>
-                    <div class="sub" data-i18n="api.subtitle">管理平台地址、模型列表和 Key。Key 写入后端 env，页面不会回显完整内容。</div>
+                    <div class="sub" data-i18n="api.subtitle">管理平台地址、模型列表和 Key。Key 写入系统凭据保护，页面不会回显完整内容。</div>
                 </div>
                 <div id="status" class="status"></div>
             </header>
@@ -1211,6 +1213,80 @@
     </div>
 
     <script>
+/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
+   语义与原生 prompt 对齐：
+     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
+     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
+     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
+   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
+   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
+function askText(o) {
+  o = o || {};
+  return new Promise(function (resolve) {
+    var opener = document.activeElement;
+    var dlg = document.createElement('dialog');
+    dlg.className = 'ui-modal';
+
+    var card = document.createElement('div');
+    card.className = 'ui-modal-card';
+
+    var head = document.createElement('div');
+    head.className = 'ui-modal-head';
+    head.textContent = o.title || '请输入';
+
+    var body = document.createElement('div');
+    body.className = 'ui-modal-body';
+    var input = document.createElement('input');
+    input.className = 'ui-input';
+    input.type = 'text';
+    input.style.width = '100%';
+    input.value = (o.value == null) ? '' : String(o.value);
+    if (o.placeholder) input.placeholder = o.placeholder;
+    body.appendChild(input);
+
+    var foot = document.createElement('div');
+    foot.className = 'ui-modal-foot';
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'ui-btn ui-btn-ghost';
+    cancel.textContent = o.cancelText || '取消';
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'ui-btn ui-btn-primary';
+    ok.textContent = o.okText || '确定';
+    foot.appendChild(cancel);
+    foot.appendChild(ok);
+
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(foot);
+    dlg.appendChild(card);
+    document.body.appendChild(dlg);
+
+    var settled = false;
+    function close(v) {
+      if (settled) return;
+      settled = true;
+      try { dlg.close(); } catch (e) {}
+      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
+      resolve(v);
+    }
+
+    cancel.addEventListener('click', function () { close(null); });
+    ok.addEventListener('click', function () { close(input.value); });
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
+    });
+
+    dlg.showModal();
+    input.focus();
+    try { input.select(); } catch (e) {}
+  });
+}
         let providers = [];
         let selectedId = '';
         let selectedTranslate = false;
@@ -1497,20 +1573,31 @@
             }).join('');
             refreshIcons();
         }
+        function clearCredentialInputs(){
+            ['keyInput','rhFreeKeyInput','rhWalletKeyInput','volcAkInput','volcSkInput'].forEach(id => {
+                const input = document.getElementById(id);
+                if(input) input.value = '';
+            });
+        }
         function renderEditor(){
             const item = provider();
             if(!item) return;
+            clearCredentialInputs();
             editorTitle.textContent = item.name || item.id;
             nameInput.value = item.name || '';
             idInput.value = item.id || '';
             updateIdPreview();
             clearVerifyResult();
             baseInput.value = item.base_url || '';
+            const volcProjectInput = document.getElementById('volcProjectInput');
+            const volcRegionInput = document.getElementById('volcRegionInput');
+            if(volcProjectInput) volcProjectInput.value = item.volc_project_name || 'default';
+            if(volcRegionInput) volcRegionInput.value = item.volc_region || 'cn-beijing';
             if(protocolInput) protocolInput.value = item.protocol || 'openai';
             if(item.has_key) {
                 keyInput.type = 'password';
                 keyInput.value = '';
-                keyInput.placeholder = tr('api.keepCurrentKey') + ' ' + (item.key_preview || '');
+                keyInput.placeholder = tr('api.keepCurrentKey');
                 keyInput.style.letterSpacing = '3px';
             } else {
                 keyInput.type = 'text';
@@ -1574,7 +1661,7 @@
             if(!item) return;
             const btn = document.getElementById('probeAsyncBtn');
             const baseUrl = baseInput.value.trim();
-            if(!baseUrl){ alert('请先填写请求地址'); return; }
+            if(!baseUrl){ UIKit.toast('请先填写请求地址', { type: 'info' }); return; }
             if(btn){ btn.disabled = true; btn.querySelector('span').textContent = '检测中...'; }
             showVerifyResult(`<span style="color:var(--muted);font-size:11px;font-weight:700">正在检测协议类型...</span>`);
             try {
@@ -1614,7 +1701,7 @@
         }
 
         function openWebaiManager(){
-            if(!baseInput.value.trim()){ alert('请先填写网关地址'); return; }
+            if(!baseInput.value.trim()){ UIKit.toast('请先填写网关地址', { type: 'info' }); return; }
             const url = new URL(baseInput.value);
             if(!['http:', 'https:'].includes(url.protocol)) return;
             url.pathname = url.pathname.replace(/\/v1\/?$/, '/');
@@ -1643,7 +1730,7 @@
             if(!item) return;
             const btn = document.getElementById('testUrlBtn');
             const baseUrl = baseInput.value.trim();
-            if(!baseUrl){ alert('请先填写请求地址'); return; }
+            if(!baseUrl){ UIKit.toast('请先填写请求地址', { type: 'info' }); return; }
             if(btn){ btn.disabled = true; btn.querySelector('span').textContent = tr('api.testingUrl') || '验证中...'; }
             showVerifyResult(`<span style="color:var(--muted);font-size:11px;font-weight:700">验证中...</span>`);
             try {
@@ -1687,7 +1774,7 @@
             const btn = document.getElementById('fetchModelsBtn');
             const baseUrl = baseInput.value.trim();
             const apiKey = keyInput.value.trim();
-            if(!baseUrl){ alert('请先填写请求地址'); return; }
+            if(!baseUrl){ UIKit.toast('请先填写请求地址', { type: 'info' }); return; }
             if(btn){ btn.disabled = true; btn.querySelector('span').textContent = tr('api.fetchingModels') || '拉取中...'; }
             setStatus(tr('api.fetchingModels') || '正在从上游拉取模型列表...');
             try {
@@ -1711,7 +1798,7 @@
                 setStatus(`已拉取 ${data.total} 个模型 · 点「选择模型」勾选要导入的`);
                 openModelPicker();
             } catch(e){
-                alert('拉取失败：' + (e.message || e));
+                UIKit.toast('拉取失败：' + (e.message || e), { type: 'error' });
                 setStatus('拉取失败');
             } finally {
                 if(btn){ btn.disabled = false; btn.querySelector('span').textContent = tr('api.fetchModels') || '拉取模型'; }
@@ -1723,7 +1810,7 @@
         let pickerState = { category: {}, selected: {} };
         function openModelPicker(){
             const item = provider();
-            if(!item || !lastFetchedAll.length){ alert('没有拉取到模型'); return; }
+            if(!item || !lastFetchedAll.length){ UIKit.toast('没有拉取到模型', { type: 'error' }); return; }
             const existing = { image: new Set(item.image_models||[]), chat: new Set(item.chat_models||[]), video: new Set(item.video_models||[]) };
             const allIds = new Set([...lastFetchedAll, ...(item.image_models||[]), ...(item.chat_models||[]), ...(item.video_models||[])]);
             pickerState = { category: {}, selected: {} };
@@ -1822,25 +1909,22 @@
             const item = provider();
             if(!item) return;
             const key = keyInput.value.trim();
-            if(!key){ alert(tr('api.enterKeyAlert') || '请输入 Key'); return; }
+            if(!key){ UIKit.toast(tr('api.enterKeyAlert') || '请输入 Key', { type: 'info' }); return; }
             item.api_key = key;
-            const savedKey = key;
+            item._clearKey = false;
             const btn = document.querySelector('.key-btn[onclick="saveKeyOnly()"]');
             if(btn) btn.style.cssText = 'width:44px;height:44px;border-radius:11px;display:flex;align-items:center;justify-content:center;border:1px solid #22c55e;background:rgba(34, 197, 94, 0.15);color:#22c55e;transition:all .15s ease;';
-            await saveProviders();
+            if(!await saveProviders()) return;
+            keyInput.value = '';
             setStatus(tr('api.saved') || '已保存');
-            // 保存后把输入框改成 password 类型，显示为密文点
             keyInput.type = 'password';
-            keyInput.value = savedKey;
-            keyInput.style.opacity = '0.7';
-            keyInput.style.letterSpacing = '2px';
-            keyHint.textContent = (tr('api.keySaved') || '当前 Key 已保存：') + (item.key_env || 'API/.env');
+            keyInput.placeholder = tr('api.keepCurrentKey') || '留空保持当前 Key';
+            keyHint.textContent = (tr('api.keySaved') || '当前 Key 已保存：') + (item.key_env || '系统凭据库');
             keyHint.style.color = '#22c55e';
             setTimeout(() => {
                 keyInput.style.opacity = '';
                 keyInput.style.letterSpacing = '';
                 keyInput.type = 'password';
-                keyInput.placeholder = (tr('api.keepCurrentKey') || '留空保持当前 Key') + ' ' + (item.key_preview || '');
                 keyHint.style.color = '';
                 if(btn) btn.style.cssText = '';
             }, 2000);
@@ -1851,7 +1935,9 @@
             if(!item.has_key && !keyInput.value){ return; }
             if(!(await window.StudioConfirm.ask(tr('api.confirmClearKey') || '确认清除当前 Key？'))) return;
             item._clearKey = true;
-            await saveProviders();
+            if(!await saveProviders()) return;
+            item._clearKey = false;
+            item.has_key = false;
             keyInput.value = '';
         }
         function renderModels(kind){
@@ -2063,7 +2149,7 @@
                 button.textContent = '已复制';
                 setTimeout(() => { button.textContent = '复制地址'; }, 1800);
             } catch (_) {
-                window.prompt('请复制访问地址', url);
+                await askText({ title: '请复制访问地址', value: url });
             }
         }
         async function loadLanClients(){
@@ -2085,13 +2171,13 @@
             } catch (_) { box.textContent = '设备列表读取失败，请点击刷新重试。'; }
         }
         async function renameLanClient(button){
-            const note = window.prompt('设备备注（最多 60 字，可清空）', button.dataset.note);
+            const note = await askText({ title: '设备备注（最多 60 字，可清空）', value: button.dataset.note });
             if (note === null) return;
             try {
                 const response = await fetch('/api/lan/clients', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ip:button.dataset.ip, note})});
                 if (!response.ok) throw new Error((await response.json()).detail || '保存失败');
                 await loadLanClients();
-            } catch (error) { window.alert(error.message); }
+            } catch (error) { UIKit.toast(error.message, { type: 'error' }); }
         }
         async function diagnoseLan(button){
             const box = document.getElementById('lanDiagnostics');
@@ -2134,7 +2220,7 @@
             let id = 'custom-api';
             let index = 2;
             while(providers.some(item => item.id === id)) id = `custom-api-${index++}`;
-            providers.push({id, name:tr('api.newProvider'), base_url:'https://', protocol:'openai', enabled:true, primary:false, image_models:[], chat_models:[], video_models:[], has_key:false, key_preview:''});
+            providers.push({id, name:tr('api.newProvider'), base_url:'https://', protocol:'openai', enabled:true, primary:false, image_models:[], chat_models:[], video_models:[], has_key:false});
             selectedTranslate = false;
             selectedLan = false;
             selectedRecommend = false;
@@ -2281,8 +2367,8 @@
                 })).filter(lora => lora.id && lora.target_model);
             });
             if(new Set(providers.map(item => item.id)).size !== providers.length){
-                alert(tr('api.duplicateId'));
-                return;
+                UIKit.toast(tr('api.duplicateId'), { type: 'error' });
+                return false;
             }
             setStatus(tr('api.saving'));
             try {
@@ -2302,20 +2388,31 @@
                         model_labels:item.model_labels || {},
                         ms_loras:item.id === 'modelscope' ? (item.ms_loras || []) : [],
                         ms_defaults_version:item.id === 'modelscope' ? (item.ms_defaults_version || 1) : 0,
-                        api_key:item._clearKey ? '' : (item.api_key || undefined)
+                        api_key:item._clearKey ? '' : (item.api_key || undefined),
+                        rh_free_key:item._clearRhFreeKey ? '' : (item.rh_free_key || undefined),
+                        rh_wallet_key:item._clearRhWalletKey ? '' : (item.rh_wallet_key || undefined),
+                        volc_ak:item._clearVolcAk ? '' : (item.volc_ak || undefined),
+                        volc_sk:item._clearVolcSk ? '' : (item.volc_sk || undefined),
+                        volc_project_name:item.volc_project_name || '',
+                        volc_region:item.volc_region || ''
                     })))
                 });
                 if(!res.ok) throw new Error((await res.json()).detail || tr('api.saveFailed'));
                 const data = await res.json();
-                if(editVersion === providerEditVersion) providers = data.providers || providers;
+                if(editVersion === providerEditVersion) {
+                    providers = data.providers || providers;
+                    clearCredentialInputs();
+                }
                 selectedId = providers.some(item => item.id === selectedId) ? selectedId : '';
                 if(selectedId && !automatic && editVersion === providerEditVersion) renderEditor();
                 updatePickerMode();
                 setStatus(tr('api.saved'));
                 // 广播变更，画布等其他 iframe 立即重新拉取最新平台/模型列表
                 try { new BroadcastChannel('studio-api').postMessage({ type:'providers-changed' }); } catch(e) {}
+                return true;
             } catch(err) {
                 setStatus(err.message || tr('api.saveFailed'));
+                return false;
             }
         }
         function escapeHtml(str){
@@ -2337,14 +2434,16 @@
         // --- 翻译模型配置 ---
         async function loadTranslateConfig(){
             try {
-                const cfg = await fetch('/api/translate/config').then(r=>r.json());
+                const response = await fetch('/api/translate/config');
+                if(!response.ok) throw new Error('翻译配置读取失败');
+                const cfg = await response.json();
                 const typeEl = document.getElementById('trProviderType');
                 const baiduFields = document.getElementById('trBaiduFields');
                 const aiFields = document.getElementById('trAiFields');
                 typeEl.value = cfg.provider_type || 'ai';
                 document.getElementById('trBaiduAppId').value = cfg.baidu_app_id || '';
                 document.getElementById('trBaiduSecret').value = '';
-                document.getElementById('trBaiduSecret').placeholder = cfg.baidu_secret_key_preview || '百度翻译 Secret Key';
+                document.getElementById('trBaiduSecret').placeholder = cfg.baidu_secret_key_configured ? '已保存，留空保持不变' : '百度翻译 Secret Key';
                 document.getElementById('trTemplate').value = cfg.ai_prompt_template || '';
                 onTrProviderTypeChange();
                 // 加载 AI provider 列表
@@ -2409,10 +2508,12 @@
             const data = translateFormData();
             const resEl = document.getElementById('trTestResult');
             try {
-                await fetch('/api/translate/config', {
+                const response = await fetch('/api/translate/config', {
                     method:'POST', headers:{'Content-Type':'application/json'},
                     body:JSON.stringify(data)
                 });
+                if(!response.ok) throw new Error('翻译配置保存失败');
+                document.getElementById('trBaiduSecret').value = '';
                 resEl.innerHTML = '<span style="color:#15803d">✓ 已保存</span>';
             } catch(e){
                 resEl.innerHTML = '<span style="color:#dc2626">保存失败</span>';
@@ -2722,7 +2823,7 @@
         async function saveRecommendedApi(id, name, baseUrl, protocol, category){
             const input = document.querySelector(`[data-recommend-id="${CSS.escape(id)}"]`);
             const apiKey = (input?.value || '').trim();
-            if(!apiKey){ alert(`请先填写 ${name} 的 Key`); return; }
+            if(!apiKey){ UIKit.toast(`请先填写 ${name} 的 Key`, { type: 'info' }); return; }
             syncEditor();
             // 找到或创建 provider
             const normalizedId = id || normalizeId(name);
@@ -2735,7 +2836,7 @@
                     id: newId, name, base_url: baseUrl, protocol,
                     enabled: true, primary: false,
                     image_models: [], chat_models: [], video_models: [],
-                    has_key: false, key_preview: ''
+                    has_key: false
                 };
                 providers.push(item);
             } else {
@@ -2749,7 +2850,7 @@
             // 临时保存 key 让 syncEditor 拿到
             item.api_key = apiKey;
             if(keyInput) keyInput.value = apiKey;
-            await saveProviders();
+            if(!await saveProviders()) return;
             setStatus(`已保存「${name}」配置`);
             if(input) input.value = '';
             closeRecommendApi();
@@ -2767,7 +2868,7 @@
                 let newId = id || normalizeId(name);
                 let idx = 2;
                 while(providers.some(p => p.id === newId)) newId = `${newId || 'api'}-${idx++}`;
-                providers.push({id:newId, name, base_url:url, protocol:proto, enabled:true, primary:false, image_models:[], chat_models:[], video_models:[], has_key:false, key_preview:''});
+                providers.push({id:newId, name, base_url:url, protocol:proto, enabled:true, primary:false, image_models:[], chat_models:[], video_models:[], has_key:false});
                 item = providers[providers.length-1];
             }
             const recommended = RECOMMEND_PROVIDERS.find(api => api.id === id);
@@ -2791,9 +2892,9 @@
         // ====== MS 新手引导 ======
         async function saveMsOnboardingToken(){
             const input = document.getElementById('msOnboardingTokenInput');
-            if(!input || !input.value.trim()){ alert('请先粘贴 ModelScope Token'); return; }
+            if(!input || !input.value.trim()){ UIKit.toast('请先粘贴 ModelScope Token', { type: 'info' }); return; }
             const item = providers.find(p => p.id === 'modelscope');
-            if(!item){ alert('未找到 ModelScope 平台'); return; }
+            if(!item){ UIKit.toast('未找到 ModelScope 平台', { type: 'error' }); return; }
             const key = input.value.trim();
             item.api_key = key;
             // 同步到编辑器的 keyInput
@@ -2801,7 +2902,7 @@
                 keyInput.value = key;
                 keyInput.type = 'password';
             }
-            await saveProviders();
+            if(!await saveProviders()) return;
             setStatus('ModelScope Token 已保存');
             input.value = '';
         }
@@ -2869,11 +2970,11 @@
         }
         async function saveOnboardingRunningHubKey(){
             const freeKey = document.getElementById('rhFreeKeyInput')?.value.trim() || '';
-            if(!freeKey){ alert('请先填写 RH币 API Key'); return; }
+            if(!freeKey){ UIKit.toast('请先填写 RH币 API Key', { type: 'info' }); return; }
             const item = providers.find(p => p.id === 'runninghub');
             if(!item) return;
             syncEditor();
-            await saveProviders();
+            if(!await saveProviders()) return;
             document.getElementById('rhFreeKeyInput').value = '';
             document.getElementById('rhWalletKeyInput').value = '';
         }
@@ -2882,11 +2983,13 @@
         // ====== RH Key 管理 ======
         async function saveRhKeyOnly(kind){
             const key = document.getElementById(kind === 'free' ? 'rhFreeKeyInput' : 'rhWalletKeyInput')?.value.trim();
-            if(!key){ alert('请输入 Key'); return; }
+            if(!key){ UIKit.toast('请输入 Key', { type: 'info' }); return; }
             const item = provider();
             if(!item) return;
             item[`rh_${kind}_key`] = key;
-            await saveProviders();
+            if(kind === 'free') delete item._clearRhFreeKey;
+            else delete item._clearRhWalletKey;
+            if(!await saveProviders()) return;
             setStatus('RH Key 已保存');
         }
         async function clearRhKeyOnly(kind){
@@ -2894,8 +2997,9 @@
             const item = provider();
             if(!item) return;
             item[`rh_${kind}_key`] = '';
-            item._clearKey = true;
-            await saveProviders();
+            if(kind === 'free') item._clearRhFreeKey = true;
+            else item._clearRhWalletKey = true;
+            if(!await saveProviders()) return;
             document.getElementById(kind === 'free' ? 'rhFreeKeyInput' : 'rhWalletKeyInput').value = '';
             setStatus('RH Key 已清除');
         }
@@ -2906,14 +3010,16 @@
             const sk = document.getElementById('volcSkInput')?.value.trim();
             const project = document.getElementById('volcProjectInput')?.value.trim() || 'default';
             const region = document.getElementById('volcRegionInput')?.value.trim() || 'cn-beijing';
-            if(!ak || !sk){ alert('请填写 Access Key 和 Secret Key'); return; }
+            if(!ak || !sk){ UIKit.toast('请填写 Access Key 和 Secret Key', { type: 'info' }); return; }
             const item = provider();
             if(!item) return;
             item.volc_ak = ak;
             item.volc_sk = sk;
-            item.volc_project = project;
+            item.volc_project_name = project;
             item.volc_region = region;
-            await saveProviders();
+            delete item._clearVolcAk;
+            delete item._clearVolcSk;
+            if(!await saveProviders()) return;
             setStatus('火山引擎素材库密钥已保存');
         }
         async function clearVolcengineAssetKeys(){
@@ -2922,7 +3028,9 @@
             if(!item) return;
             item.volc_ak = '';
             item.volc_sk = '';
-            await saveProviders();
+            item._clearVolcAk = true;
+            item._clearVolcSk = true;
+            if(!await saveProviders()) return;
             document.getElementById('volcAkInput').value = '';
             document.getElementById('volcSkInput').value = '';
             setStatus('火山引擎素材库密钥已清除');
@@ -2931,8 +3039,8 @@
         // ====== RunningHub 应用/工作流卡片 ======
         function createRhEntryFromPaste(){
             const input = document.getElementById('rhPasteInput');
-            if(!input || !input.value.trim()){ alert('请粘贴运行路径'); return; }
-            alert('已创建 RunningHub 条目（TS 实现待补全）');
+            if(!input || !input.value.trim()){ UIKit.toast('请粘贴运行路径', { type: 'info' }); return; }
+            UIKit.toast('已创建 RunningHub 条目（TS 实现待补全）', { type: 'ok' });
         }
 
         // ====== RH 工作流编辑器 ======
@@ -2977,17 +3085,17 @@
             // RH Key 回显
             ['rhFreeKeyInput','rhWalletKeyInput'].forEach(id => {
                 const el = document.getElementById(id);
-                if(el && item[`rh_${id === 'rhFreeKeyInput' ? 'free' : 'wallet'}_key`]){
+                if(el && (id === 'rhFreeKeyInput' ? item.has_rh_free_key : item.has_rh_wallet_key)){
                     el.placeholder = '当前 Key 已保存';
+                } else if(el) {
+                    el.placeholder = '';
                 }
             });
             // 火山引擎回显
-            ['volcAkInput','volcSkInput','volcProjectInput','volcRegionInput'].forEach(id => {
-                const el = document.getElementById(id);
-                if(el && item[id.replace('volc','volc_').replace('Input','')]){
-                    el.placeholder = '已保存';
-                }
-            });
+            const volcAkInput = document.getElementById('volcAkInput');
+            const volcSkInput = document.getElementById('volcSkInput');
+            if(volcAkInput) volcAkInput.placeholder = item.has_volc_ak ? '已保存' : 'Access Key ID';
+            if(volcSkInput) volcSkInput.placeholder = item.has_volc_sk ? '已保存' : 'Secret Access Key';
             // image_request_mode 下拉同步
             const imgModeEl = document.getElementById('imageRequestModeInput');
             if(imgModeEl && item.image_request_mode){

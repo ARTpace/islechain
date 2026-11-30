@@ -71,6 +71,8 @@
     <link rel="stylesheet" href="/static/css/zimage.css?v=435df9ff6a912e0f">
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
+    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
     <link rel="stylesheet" href="/static/css/prompt-translate.css?v=b791158e4d113a4f">
 
     <!-- ===== studio-ui 统一响应式 + 双主题（轻量处理：仅外层 chrome token + 移动兜底，不重写内部） ===== -->
@@ -87,7 +89,7 @@
     </style>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
 </head>
-<body id="zimagePage" class="antialiased">
+<body id="zimagePage" class="antialiased" data-ui-kit="1">
     <script>
         try {
             if (document.documentElement.classList.contains('studio-theme-dark')) {
@@ -1705,7 +1707,7 @@
                 var file = new File([blob], name || ('asset.' + ext), { type: blob.type || 'image/' + ext });
                 mgr.addFiles([file]);
             }).catch(function () {
-                alert('无法加载资产图片');
+                UIKit.toast('无法加载资产图片', { type: 'error' });
             });
         }
 
@@ -2121,7 +2123,7 @@
             chatTask?.check();
             if ((chatTask?.snapshot?.engine || currentEngine) === 'local') {
                 if (!chatTask?.snapshot?.lockedWorkflow) syncVisibleModels();
-                if (!(chatTask?.snapshot?.lockedWorkflow || currentWorkflow)) { if (chatTask) throw new Error('请先启用一个 ComfyUI 模型'); return alert('请先在设置 → ComfyUI → 模型中启用要显示的模型'); }
+                if (!(chatTask?.snapshot?.lockedWorkflow || currentWorkflow)) { if (chatTask) throw new Error('请先启用一个 ComfyUI 模型'); UIKit.toast('请先在设置 → ComfyUI → 模型中启用要显示的模型', { type: 'info' }); return; }
             }
             const queuedPrompt = String(window.__chatRenderPrompt || '');
             window.__chatRenderPrompt = '';
@@ -2145,7 +2147,7 @@
             }
 
             const prompt = (queuedPrompt || document.getElementById('prompt').value).trim();
-            if (!prompt) return alert("请输入提示词");
+            if (!prompt) { UIKit.toast("请输入提示词", { type: "info" }); return; }
             // 在线API 引擎：走多协议在线分发器（/api/online-image）
             if ((chatTask?.snapshot?.engine || currentEngine) === 'cloud') return handleRenderCloud(prompt);
             const taskRefs = window.__chatRenderRefs;
@@ -2391,7 +2393,7 @@
                 if (window.__autoGenNotifyError) {
                     window.__autoGenNotifyError(e.message || '生成失败');
                 } else {
-                if (!document.body.classList.contains('chat-layout')) alert(e.message || "生成失败");
+                if (!document.body.classList.contains('chat-layout')) UIKit.toast(e.message || "生成失败", { type: 'error' });
                 window.dispatchEvent(new CustomEvent('studio-gen-failed', { detail: { message: String(e.message || '生成失败').replace(/\s+/g, ' ').slice(0, 80) } }));
                 }
             } finally {
@@ -3151,8 +3153,8 @@
             chatTask?.check();
             const promptEl = document.getElementById('prompt');
             const prompt = String(explicitPrompt || ((promptEl && promptEl.value) || '')).trim();
-            if (!prompt) { alert('请输入提示词'); return; }
-            if (!_cloudProviderId && !chatTask?.snapshot?.body) { if (chatTask) throw new Error('请先选择在线平台'); alert('请先选择在线平台'); return; }
+            if (!prompt) { UIKit.toast('请输入提示词', { type: 'info' }); return; }
+            if (!_cloudProviderId && !chatTask?.snapshot?.body) { if (chatTask) throw new Error('请先选择在线平台'); UIKit.toast('请先选择在线平台', { type: 'info' }); return; }
             const chatResultTarget = window.__chatResultTarget;
             const generationStartedAt = Date.now();
             startProgress();
@@ -3292,7 +3294,7 @@
                 if (placeholder.parentNode) placeholder.remove();
                 if (btn) setLoading(false);
                 hideProgress();
-                if (!document.body.classList.contains('chat-layout')) alert(e.message || '生成失败');
+                if (!document.body.classList.contains('chat-layout')) UIKit.toast(e.message || '生成失败', { type: 'error' });
                 window.dispatchEvent(new CustomEvent('studio-gen-failed', { detail: { message: String(e.message || '生成失败').replace(/\s+/g, ' ').slice(0, 80) } }));
             }
         }
@@ -4150,8 +4152,8 @@
     <script src="/static/modules/reverse-image.js?v=71b8af242225ea93"></script>
     <script src="/static/modules/prompt-history.js?v=3efbf2e657b89045" defer></script>
     <script src="/static/modules/chat-tasks.js?v=f66f376300e53eef" defer></script>
-    <link rel="stylesheet" href="/static/css/chat-preset-guide.css?v=218094d83c5fab8d">
-    <script src="/static/modules/chat-preset-guide.js?v=590701a786418758" defer></script>
+    <link rel="stylesheet" href="/static/css/chat-preset-guide.css?v=9c47c18081073496">
+    <script src="/static/modules/chat-preset-guide.js?v=dcfb049151aec089" defer></script>
     <script src="/static/modules/chat-composer.js?v=af4a1544ecf55f84" defer></script>
     <script src="/static/modules/chat-video.js?v=b1b1a8d560db2a03" defer></script>
     <style>
@@ -4344,10 +4346,10 @@
                         const uploads = selectedChatImage ? [] : await cloudCollectRefs();
                         const latest = Array.from(thread.querySelectorAll('.chat-image-content')).at(-1);
                         const src = selectedChatImage || uploads[0]?.url || latest?.dataset.originalSrc || latest?.src;
-                        if (!src) { alert('请先添加参考图，或在生成图片上右键选择“局部修改图片”'); return; }
+                        if (!src) { UIKit.toast('请先添加参考图，或在生成图片上右键选择“局部修改图片”', { type: 'info' }); return; }
                         const selection = await ChatAssistant.chooseRegion(src, selectedChatRegion);
                         if (selection) { selectChatImage(src); selectedChatRegion = selection; selectChatImage(src); promptBox.focus(); }
-                    } catch (error) { alert(error.message); }
+                    } catch (error) { UIKit.toast(error.message, { type: 'error' }); }
                 };
                 panel.appendChild(regionButton);
             });
@@ -4885,10 +4887,10 @@
                             try {
                                 const selection = await ChatAssistant.chooseRegion(src);
                                 if (selection) { selectChatImage(src, card); selectedChatRegion = selection; selectChatImage(src, card); promptBox.focus(); }
-                            } catch (error) { alert(error.message); }
+                            } catch (error) { UIKit.toast(error.message, { type: 'error' }); }
                         },
                         extractPrompt: () => {
-                            if (chatBusy) { alert('请等待当前回复完成后再提取图片提示词'); return; }
+                            if (chatBusy) { UIKit.toast('请等待当前回复完成后再提取图片提示词', { type: 'info' }); return; }
                             sendChat({ text:'请提取这张图片的详细提示词', refs:[{ url:src, name:'待描述图片' }] });
                         }
                     });
@@ -4926,7 +4928,7 @@
                 });
                 add('复制', async () => {
                     try { await navigator.clipboard.writeText(visibleReply(text).trim()); }
-                    catch (_) { alert('复制失败，请手动选择文字复制'); }
+                    catch (_) { UIKit.toast('复制失败，请手动选择文字复制', { type: 'error' }); }
                 });
                 add('用此生图', async () => {
                     if (chatBusy) return;
@@ -5053,7 +5055,7 @@
                 return String(text || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
             }
             function startNewChat() {
-                if (chatBusy) { alert('请先停止当前任务'); return; }
+                if (chatBusy) { UIKit.toast('请先停止当前任务', { type: 'info' }); return; }
                 conversationLoader.cancel();
                 selectChatImage(null);
                 conversationId = '';
@@ -5074,9 +5076,9 @@
                 document, fetch: (...args) => fetch(...args),
                 getOwner: chatUserId, getHeaders: chatHeaders,
                 getConversationId: () => conversationId,
-                onLoad: id => loadConversation(id).catch(error => alert(error.message || '对话读取失败')),
+                onLoad: id => loadConversation(id).catch(error => { UIKit.toast(error.message || '对话读取失败', { type: 'error' }); }),
                 onNew: startNewChat, confirm: text => window.StudioConfirm.ask(text),
-                onError: alert, escapeChat,
+                onError: msg => UIKit.toast(msg, { type: 'error' }), escapeChat,
                 preview: text => splitChatReply(text).reply || visibleReply(text)
             });
             const conversationPersistence = window.ChatConversations.createPersistence({

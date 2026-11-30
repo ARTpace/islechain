@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -38,6 +39,9 @@ class PersonaTrialTests(unittest.IsolatedAsyncioTestCase):
                   patch.object(main, "resolve_chat_provider", return_value=("http://model", {}, "test")),
                   patch.object(ability_packs, "read_persona", return_value={"id": "one", "server_ids": ["role-equipment"]}),
                   patch.object(ability_packs, "trial_context", return_value=["Role"]),
+                  patch.object(chat.mcp_tools, "servers", return_value=[
+                      SimpleNamespace(id="role-equipment", enabled=True),
+                  ]),
                   patch.object(chat, "enabled_server_ids", side_effect=AssertionError("global equipment must not be loaded")),
                   patch.object(chat.canvas_agent, "run_model", side_effect=run_model)):
                 url = "/api/packs/personas/one/trial"
@@ -288,6 +292,9 @@ class PersonaTrialTests(unittest.IsolatedAsyncioTestCase):
                   patch.object(ability_packs, "_find_persona", side_effect=lambda name, **_: (
                       persona if name == "one" else {"id": "two", "prompt": "ROLE_TWO"}
                   )),
+                  patch.object(chat.mcp_tools, "servers", return_value=[
+                      SimpleNamespace(id="role-equipment", enabled=True),
+                  ]),
                   patch.object(httpx.AsyncClient, "stream", fake_stream)):
                 memory_base = "/api/packs/personas/one/memory"
                 desk = "/api/packs/personas/one/desk"
