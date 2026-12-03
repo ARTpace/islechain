@@ -294,3 +294,19 @@ node_modules/
 
 # 本机开发快捷方式（内含绝对路径，不跨机器可移植；入口用 dev-desktop.bat）
 /*.lnk
+
+# --- 仓库卫生 2026-12-03 ---
+# 根目录临时验证截图（UI 尺寸检查用，可重跑生成）
+/narrow*.png
+/topbar*.png
+/wide*.png
+# 设置面板静态抽取预览（供 UI 优化的临时产物）
+/settings-panel-standalone.html
+# 桌面安装包构建产物
+desktop/IsleChain.exe
+# 一次性试验脚本与批量数据
+/tools/_*.py
+/tools/_*.json
+
+# 本地 UI 检查截图与重启日志（Playwright 产物，可重跑生成）
+/.cache/
