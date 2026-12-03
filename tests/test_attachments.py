@@ -163,7 +163,7 @@ def test_upstream_message_includes_docs_and_images():
         'attachments': [{'url': 'data:image/png;base64,iVBORw0KGgo=', 'name': 'p.png'}],
         'documents': [{'name': 'a.docx', 'text': '正文', 'meta': '2 段'}],
     }
-    msg = app_main.upstream_message_from_record(record)
+    msg = app_main.upstream_message_from_record(record, full_docs=True, keep_media=True)
     parts = msg['content']
     assert parts[0]['type'] == 'text'
     assert any('a.docx' in p['text'] for p in parts if p['type'] == 'text')
@@ -176,10 +176,26 @@ def test_upstream_message_limits_doc_budget():
         'content': '很长的附件',
         'documents': [{'name': 'long.txt', 'text': 'X' * 50000, 'meta': ''}],
     }
-    parts = app_main.upstream_message_from_record(record)['content']
+    parts = app_main.upstream_message_from_record(record, full_docs=True)['content']
     body = ''.join(p['text'] for p in parts[1:])
     assert '已省略' in body
     assert len(body) < 30000
+
+
+def test_upstream_history_uses_digest_and_skips_media():
+    """历史轮次只留附件摘要与图片占位，避免每条旧消息都把全文和图片重发一遍。"""
+    record = {
+        'role': 'user',
+        'content': '看文档',
+        'attachments': [{'url': 'data:image/png;base64,iVBORw0KGgo=', 'name': 'p.png'}],
+        'documents': [{'name': 'long.txt', 'text': 'X' * 50000, 'meta': ''}],
+    }
+    parts = app_main.upstream_message_from_record(record)['content']
+    assert all(part['type'] == 'text' for part in parts)
+    body = ''.join(part['text'] for part in parts)
+    assert '历史附件' in body and '共 50000 字' in body
+    assert '1 张图' in body
+    assert len(body) < 600
 
 
 def test_upstream_message_plain_text_when_no_attachments():

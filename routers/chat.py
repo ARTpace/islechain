@@ -244,7 +244,10 @@ async def chat(payload: _main.ChatRequest, request: Request, x_user_id: str = He
         }
     else:
         chat_base, chat_hdrs, model = _main.resolve_chat_provider(payload.provider, payload.model, payload.ms_model)
-        history = solo_history(conversation)[-_main.MAX_HISTORY_MESSAGES:]
+        from core import context_window
+
+        plan = context_window.plan_history(solo_history(conversation), model=model)
+        history = plan['recent']
         system_prompt = (payload.system_prompt or "").strip() or _main.SYSTEM_PROMPT
         if persona_id:
             # 角色会话：人设 + 出图协议叠加，和流式那条路保持同一套装配
@@ -260,7 +263,9 @@ async def chat(payload: _main.ChatRequest, request: Request, x_user_id: str = He
                 system_prompt = '\n\n'.join([system_prompt] + [part for part in sections if part])
         upstream_messages = [{"role": "system", "content": system_prompt}]
         for item in history:
-            msg = _main.upstream_message_from_record(item)
+            msg = _main.upstream_message_from_record(
+                item, full_docs=item.get('id') == user_message.get('id'),
+                keep_media=item.get('id') == user_message.get('id'))
             if msg:
                 upstream_messages.append(msg)
         if persona_id and persona and asks_own_look(payload.message):
@@ -485,7 +490,11 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
     _main.save_conversation(user_id, conversation)
 
     messages = solo_history(conversation)
-    history = messages[-_main.MAX_HISTORY_MESSAGES:]
+    from core import context_window
+
+    plan = context_window.plan_history(messages, model=model, pair_aligned=bool(persona_id))
+    history = plan['recent']
+    older = plan['older']
     system_prompt = (payload.system_prompt or "").strip() or _main.SYSTEM_PROMPT
     if context_sections is not None:
         # 角色会话：人设来自角色库，出图协议来自前端，两段叠加而不是互相覆盖
@@ -498,29 +507,9 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
         system_prompt = '\n\n'.join([system_prompt] + [part for part in extra_sections if part])
     upstream_messages = [{"role": "system", "content": system_prompt}]
     summary = None
-    older = []
-    if persona_id:
-        # Consecutive user messages can occur after a failure, cancellation or restart.
-        completed = []
-        for user, assistant in zip(messages, messages[1:]):
-            if user.get("role") == "user" and assistant.get("role") == "assistant":
-                completed.extend((user, assistant))
-        # Keep the current request intact and bound the text carried from prior turns.
-        remaining = 24000
-        cursor = len(completed)
-        slots = max(0, _main.MAX_HISTORY_MESSAGES - 1)
-        while cursor >= 2 and slots >= 2:
-            cost = sum(len(str(item.get("content") or "")) + len((item.get("quote") or {}).get("text", ""))
-                       for item in completed[cursor - 2:cursor])
-            if cost > remaining:
-                break
-            remaining -= cost
-            slots -= 2
-            cursor -= 2
-        history = completed[cursor:] + [user_message]
-        older = completed[:cursor]
     for item in history:
-        msg = _main.upstream_message_from_record(item)
+        current = item.get('id') == user_message.get('id')
+        msg = _main.upstream_message_from_record(item, full_docs=current, keep_media=current)
         if msg:
             quote = item.get("quote")
             if persona_id and quote and item["role"] == "user" and isinstance(msg.get("content"), str):
@@ -578,7 +567,8 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             tracked = {value for item in older if item.get('memory_turn')
                        for value in (item.get('id'), item.get('memory_user_id')) if value}
             compressible = [item for item in older if item.get('id') not in tracked]
-        if len(compressible) >= 8 and not use_codex:
+        if compressible and not use_codex and context_window.needs_compaction(
+                compressible, tokens=context_window.estimate_messages_tokens(compressible)):
             from routers.canvas_tasks import canvas_llm
 
             cached = conversation.get("history_summary") or {}
@@ -588,8 +578,8 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             if not (0 < count <= len(compressible) and cached.get("digest") == history_digest(compressible[:count])):
                 cached, count = {}, 0
             summary = cached or None
-            if len(compressible) - count >= 8:
-                batch = compressible[count:count + 32]
+            if len(compressible) - count >= context_window.MIN_COMPRESS_MESSAGES:
+                batch = compressible[count:count + context_window.BATCH_MESSAGES]
                 material = "\n".join(f"{item['role']}: {str(item.get('content') or '')[:350]}" for item in batch)
                 try:
                     result = await asyncio.wait_for(canvas_llm(_main.CanvasLLMRequest(
@@ -598,7 +588,9 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
                         message=(cached.get("text", "") + "\n\n" + material).strip(),
                     )), timeout=12)
                     count += len(batch)
-                    summary = {"count": count, "digest": history_digest(compressible[:count]), "text": result["text"][:1800]}
+                    summary = {"count": count, "digest": history_digest(compressible[:count]),
+                               "text": result["text"][:context_window.SUMMARY_CHARS],
+                               "at": _main.now_ms()}
                 except (HTTPException, TimeoutError, ValueError):
                     pass
             if summary:
@@ -607,7 +599,7 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
                 older = [item for item in older if id(item) not in summarized]
         excerpts = [
             ("用户" if item["role"] == "user" else "角色") + "：" + item["content"].strip()[:240]
-            for item in older[-8:]
+            for item in older[-context_window.EXCERPT_COUNT:]
             if item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str)
             and item["content"].strip()
         ]
@@ -628,6 +620,7 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
         if summary:
             conversation["history_summary"] = summary
         elif persona_id:
+            # 试聊会话不留旧摘要；普通会话的摘要（含手动压缩出来的）原样保留
             conversation.pop("history_summary", None)
         memory_user_id = (
             user_message['id'] if persona and persona.get('memory_auto') is not False and file_command is None else '')

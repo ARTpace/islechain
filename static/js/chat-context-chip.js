@@ -1,5 +1,6 @@
-/* 对话上下文入口：与画布侧「上下文环」同一语义，但只读展示工作台会话的轮数与自动压缩摘要。
- * 纯增量模块：不接管发送、不改动对话流程，失败时静默不显示。 */
+/* 对话上下文入口：一个环显示「已用 token / 模型窗口」，点开能看细账、手动压缩、看摘要。
+ * 数字来自 GET /api/conversations/{id}/context（后端按 token 估算），
+ * 压缩走 POST .../context/compact，和自动压缩共用同一份 history_summary。 */
 (() => {
     'use strict';
 
@@ -9,47 +10,96 @@
     const RING = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">'
         + '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity=".28" stroke-width="2.4"/>'
         + '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"'
-        + ' stroke-dasharray="1.2 60" data-ring></circle></svg>';
+        + ' stroke-dasharray="56.5 60" data-ring transform="rotate(-90 12 12)"></circle></svg>';
 
-    let btn = null, menu = null, modal = null, state = null, timer = 0, requestId = 0;
+    const ARC = 56.5;
+    let btn = null, menu = null, modal = null, state = null, requestId = 0, busy = false;
 
-    function api(path) {
-        return fetch(path, {credentials: 'same-origin', headers: {'X-Art-MCP': '1'}})
-            .then(response => response.ok ? response.json() : null)
-            .catch(() => null);
+    function api(path, options) {
+        return fetch(path, {...(options || {}), credentials: 'same-origin', headers: {'X-Art-MCP': '1'}})
+            .then(async response => {
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    const detail = data && data.detail;
+                    throw new Error(typeof detail === 'string' ? detail : '请求失败');
+                }
+                return data;
+            });
     }
 
-    function counts(conversation) {
-        const messages = conversation.messages || [];
-        const turns = messages.filter(item => item.role === 'assistant').length;
-        const summary = conversation.history_summary || null;
-        return {messages: messages.length, turns, compressed: Number(summary && summary.count || 0), summary};
+    function toast(message, type) {
+        if (typeof window.toast === 'function') return window.toast(message, type ? {type} : undefined);
+        if (window.UIKit && typeof window.UIKit.toast === 'function') return window.UIKit.toast(message, {type: type || 'info'});
+        console.log('[ChatContext]', message);
+    }
+
+    function k(value) {
+        const number = Number(value || 0);
+        if (number >= 1000000) return (number / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+        if (number >= 1000) return (number / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+        return String(Math.round(number));
     }
 
     function paint() {
-        if (!btn || !state) return;
+        if (!btn) return;
         const arc = btn.querySelector('[data-ring]');
         const label = btn.querySelector('[data-count]');
-        const ratio = state.compressed ? 1 : Math.min(0.95, state.turns / 40);
-        if (arc) arc.setAttribute('stroke-dasharray', (ratio * 56.5).toFixed(1) + ' 60');
-        if (label) label.textContent = String(state.turns);
-        btn.classList.toggle('is-hot', state.compressed > 0);
-        btn.title = `上下文：${state.turns} 轮 / ${state.messages} 条消息`
-            + (state.compressed ? ` · 已压缩 ${state.compressed} 轮` : '');
+        const percent = state ? Math.max(0, Math.min(100, Number(state.percent || 0))) : 0;
+        if (arc) arc.setAttribute('stroke-dasharray', (ARC * percent / 100).toFixed(1) + ' 60');
+        if (label) label.textContent = state ? String(Math.round(percent)) : '0';
+        btn.classList.toggle('is-warm', percent >= 70 && percent < 85);
+        btn.classList.toggle('is-hot', percent >= 85);
+        btn.classList.toggle('is-busy', busy);
+        btn.title = state
+            ? `上下文：${state.tokens.toLocaleString('zh-CN')} / ${state.window.toLocaleString('zh-CN')} tokens（${percent}%）`
+                + (state.summary && state.summary.count ? ` · 已压缩 ${state.summary.count} 条` : '')
+            : '上下文与压缩';
+        if (menu && !menu.hidden) paintMenu();
     }
 
     async function refresh(force) {
         const id = window.chatCurrentConversationId || '';
-        if (!id) { state = {messages: 0, turns: 0, compressed: 0, summary: null}; paint(); return; }
+        if (!id) {
+            state = null;
+            paint();
+            return;
+        }
         const now = Date.now();
-        if (!force && now - (refresh.last || 0) < 1500) return;
+        if (!force && now - (refresh.last || 0) < 1200) return;
         refresh.last = now;
         const ticket = ++requestId;
-        const data = await api('/api/conversations/' + encodeURIComponent(id));
-        if (ticket !== requestId || !data || !data.conversation) return;
-        if ((window.chatCurrentConversationId || '') !== id) return;   // 期间已切换会话
-        state = counts(data.conversation);
+        const chars = Number(window.chatContextSystemChars || 0);
+        try {
+            const data = await api('/api/conversations/' + encodeURIComponent(id) + '/context'
+                + '?system_chars=' + encodeURIComponent(chars));
+            if (ticket !== requestId) return;
+            if ((window.chatCurrentConversationId || '') !== id) return;   // 期间已切换会话
+            state = data;
+        } catch (error) {
+            state = null;
+        }
         paint();
+    }
+
+    async function compact() {
+        const id = window.chatCurrentConversationId || '';
+        if (!id || busy) return false;
+        busy = true;
+        paint();
+        closeMenu();
+        try {
+            const data = await api('/api/conversations/' + encodeURIComponent(id) + '/context/compact',
+                {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Art-MCP': '1'}, body: JSON.stringify({})});
+            await refresh(true);
+            toast(`已把较早的 ${data.compacted} 条压成摘要`, 'success');
+            return true;
+        } catch (error) {
+            toast(error.message || '压缩失败', 'error');
+            return false;
+        } finally {
+            busy = false;
+            paint();
+        }
     }
 
     function closeMenu() {
@@ -71,12 +121,18 @@
         menu = document.createElement('div');
         menu.className = 'chat-ctx-menu';
         menu.hidden = true;
-        menu.innerHTML = '<div class="chat-ctx-row" data-line></div>'
+        menu.innerHTML = '<div class="chat-ctx-head"><span data-percent>0%</span><span data-cap>0 / 0</span></div>'
+            + '<div class="chat-ctx-bar"><i data-bar></i></div>'
+            + '<div class="chat-ctx-row" data-line></div>'
             + '<div class="chat-ctx-row" data-sub></div>'
+            + '<div class="chat-ctx-actions">'
+            + '<button type="button" class="chat-ctx-item" data-compact>立即压缩</button>'
             + '<button type="button" class="chat-ctx-item" data-view-summary hidden>查看摘要</button>'
-            + '<div class="chat-ctx-note">对话变长时会自动把较早轮次压成摘要，原文仍保留在会话记录里。</div>';
+            + '</div>'
+            + '<div class="chat-ctx-note">超过窗口 85% 会自动压缩较早轮次；手动压缩同样只留摘要，原文仍在会话记录里。</div>';
         document.body.append(menu);
         menu.querySelector('[data-view-summary]').onclick = () => { closeMenu(); openSummary(); };
+        menu.querySelector('[data-compact]').onclick = () => compact();
         document.addEventListener('click', event => {
             if (menu.hidden) return;
             if (menu.contains(event.target) || btn.contains(event.target)) return;
@@ -87,20 +143,36 @@
 
     function paintMenu() {
         if (!menu) return;
+        const percent = menu.querySelector('[data-percent]');
+        const cap = menu.querySelector('[data-cap]');
+        const bar = menu.querySelector('[data-bar]');
         const line = menu.querySelector('[data-line]');
         const sub = menu.querySelector('[data-sub]');
         const view = menu.querySelector('[data-view-summary]');
+        const compactBtn = menu.querySelector('[data-compact]');
         if (!state || !window.chatCurrentConversationId) {
-            line.textContent = '当前还没有对话';
-            sub.textContent = '发一句之后这里会显示轮数。';
+            percent.textContent = '0%';
+            cap.textContent = '当前还没有对话';
+            if (bar) bar.style.width = '0%';
+            line.textContent = '发一句之后这里会显示 token 占用。';
+            sub.textContent = '';
             view.hidden = true;
+            compactBtn.disabled = true;
             return;
         }
+        percent.textContent = Math.round(state.percent) + '%';
+        cap.textContent = `${k(state.tokens)} / ${k(state.window)} tokens`;
+        if (bar) {
+            bar.style.width = Math.max(2, Math.min(100, state.percent)) + '%';
+            bar.dataset.level = state.percent >= 85 ? 'hot' : state.percent >= 70 ? 'warm' : 'ok';
+        }
         line.textContent = `${state.turns} 轮 · ${state.messages} 条消息`;
-        sub.textContent = state.compressed
-            ? `较早的 ${state.compressed} 轮已压缩成摘要`
-            : '尚未触发压缩';
+        sub.textContent = state.summary && state.summary.count
+            ? `较早的 ${state.summary.count} 条已压成 ${state.summary.chars} 字摘要`
+            : `还没压缩过；到 ${k(state.compact_at)} tokens 自动压缩`;
         view.hidden = !state.summary?.text;
+        compactBtn.disabled = busy;
+        compactBtn.textContent = busy ? '压缩中…' : '立即压缩';
     }
 
     function buildModal() {
@@ -132,7 +204,7 @@
             await refresh(true);
             paintMenu();
             const rect = btn.getBoundingClientRect();
-            menu.style.left = Math.max(8, Math.min(window.innerWidth - 248, rect.right - 240)) + 'px';
+            menu.style.left = Math.max(8, Math.min(window.innerWidth - 268, rect.right - 260)) + 'px';
             menu.style.top = Math.round(rect.bottom + 8) + 'px';
             menu.hidden = false;
             btn.setAttribute('aria-expanded', 'true');
@@ -140,23 +212,30 @@
         if (!window.ChatShell || !window.ChatShell.mount(btn)) return;
         buildMenu();
         buildModal();
+        paint();
         refresh(true);
-        // 会话切换或新消息落进列表时立刻刷新一次，轮询只做兜底
+        // 会话切换或新消息落进列表时立刻刷新一次；接口只算统计，比拉整段会话便宜
         const thread = document.getElementById('chatThread');
         if (thread && window.MutationObserver) {
             let queued = 0;
             new MutationObserver(() => {
                 if (queued) return;
-                queued = setTimeout(() => { queued = 0; refresh(false); }, 1500);
+                queued = setTimeout(() => { queued = 0; refresh(false); }, 1200);
             }).observe(thread, {childList: true});
         }
-        // 不做定时轮询：会话接口返回整段对话，长会话轮询会把页面拖慢。
-        // 只在消息列表变化、标签页回到前台、以及点开菜单时刷新。
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') refresh(true);
         });
-        window.addEventListener('beforeunload', () => clearInterval(timer), {once: true});
+        // 一轮对话结束后紧接着刷新：此时会话刚存好，数字最准
+        document.addEventListener('xy:chat-done', () => refresh(true));
     }
+
+    window.ChatContext = {
+        refresh: () => refresh(true),
+        compact,
+        stats: () => state,
+        percent: () => (state ? state.percent : 0),
+    };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build, {once: true});
     else build();

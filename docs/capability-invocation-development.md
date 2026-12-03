@@ -2070,3 +2070,39 @@ Cursor / Claude 那种「已编辑 xxx.md +10 -5 ← 撤销 ↳ 查看变更」�
 - 回归：`_ui_check_dock_layout`、`_ui_check_chat_run_cards`、`_ui_check_ui_consolidation`、`_ui_check_chat_attachments_ui` 全绿。
 - 已知边界：同一文件超 2MB 不备份（卡片标「跳过」）；diff 超 6000 行只给统计；卡片只挂对话页，画布页仍是顶栏那个撤销面板。
 
+## 73. 上下文预算与压缩：历史不再每轮重发全文
+
+原来对话页的上下文是「假的」：`history = messages[-MAX_HISTORY_MESSAGES:]` 硬截最近 30 条；`older` 只有角色会话才填，普通对话**永不压缩**；而且 `upstream_message_from_record` 对每条历史 user 消息都重新展开附件正文（每条 ≤24000 字）和图片 data URL —— 几轮带 PDF 就几十万字。这一轮按 openhanako 那套闭环补齐。
+
+### 73.1 token 估算与预算：`core/context_window.py`
+
+- `estimate_text_tokens`：中文 1 字 1 token、其余 4 字符 1 token（保守取高）；`estimate_message_tokens` 把图片算 850 token，附件按正文计。
+- `model_window`：gemini 1M / claude 200k / gpt-4o 128k / qwen 131072 / 默认 128k；`budgets()` 扣掉 `OUTPUT_RESERVE=8000` 得可用窗口，`COMPACT_AT=0.85` 是自动压缩线。
+- `plan_history(messages, model, pair_aligned)`：按预算从新往旧塞，返回 `recent` / `older` / `dropped`；`pair_aligned=True`（角色会话）时 user/assistant 成对保留，不把半轮塞进去；当轮那条消息永远留在 `recent`。
+- `needs_compaction`、`digest_messages`、`build_summary_material`（每条取前 350 字）、`context_stats` 供压缩与统计使用。
+
+### 73.2 历史「消脂」：`main.upstream_message_from_record`
+
+- 新增 `full_docs` / `keep_media` 两个开关，默认关：历史附件变「【历史附件 · 名字（meta）· 共 N 字】+ 前 200 字」，历史图片变一句「本轮附了 N 张图，历史上下文里不再重复发送图片内容」。
+- `routers/chat.py` 里逐条判断 `item['id'] == user_message['id']`（当轮那条）才传 `full_docs=True, keep_media=True` —— 当轮看全文，历史只看摘要。
+
+### 73.3 压缩通用化：`routers/chat.py`
+
+- `plan = context_window.plan_history(...)` 取代 `messages[-30:]`，`history/older` 都来自预算切分。
+- `prepare_history` 的压缩门槛改成 `needs_compaction(compressible, tokens=estimate_messages_tokens(...))`，不再只在 persona 分支；批大小 `BATCH_MESSAGES=32`、摘要 `SUMMARY_CHARS=1800`，并写 `at` 时间戳。
+- `finish()` 里非角色会话不再 `pop('history_summary')`，手动压缩结果能留住（角色会话仍 pop，走自己的记忆链）。
+
+### 73.4 接口与前端
+
+- `GET /api/conversations/{cid}/context?model=&system_chars=` → `{tokens, window, usable, percent, messages, turns, compact_at, keep_recent, summary, model}`；`system_chars` 按 0.75 token/字折进去。
+- `POST /api/conversations/{cid}/context/compact` `{provider, model, ms_model, keep_ratio}` → `{ok, compacted, kept, summary, context}`。手动压缩按消息数比例 `kept = max(2, min(40, len*keep_ratio))`（默认 0.25），再用 token 上限反复收窄；`len(older) < 4` 回 422「至少要有两轮旧对话才能压缩」，模型失败回 502。
+- `js/chat-context-chip.js` 整文件重写：环形按真实 `percent` 画弧（`RING` 旋转 -90°、`ARC=56.5`），菜单里给 `53.8k / 128k tokens`、轮次与条数、已压缩条数与摘要字数、进度条（`ok/warm/hot` 三档配色，85% 以上标红）、「立即压缩」「查看摘要」；压缩中 `is-busy` 转圈。监听 `xy:chat-done`、`visibilitychange` 和线程 DOM 变化（去抖 1200ms）自动刷新。
+- `chat-controller.js` 请求前把 `systemPrompt.length` 写进 `window.chatContextSystemChars`，SSE 结束派发 `xy:chat-done`。
+- ⌘K 命令面板新增「压缩上下文」「上下文占用」两条命令。
+
+### 73.5 验收
+
+- `tests/test_context_window.py` 17 项：估算、窗口表、预算、成对切分、当轮必留、压缩门槛、历史消脂、context/compact 接口（含 404/422/502）。
+- `tests/test_attachments.py` 两条老断言改为按 `full_docs=True/keep_media=True` 验当轮，新增「历史用摘要且不带图片」。
+- `scripts/_ui_check_context_ring.py` 23 项（浏览器，接口打桩）：环显示 42%、弧长按比例、悬停提示带 token、菜单各字段、进度条位置、摘要弹层开关、压缩请求真发出、压缩后刷新到 8%、91% 变 `is-hot`、命令面板回车真的触发压缩、无 JS 报错。
+- 回归：`_ui_check_dock_layout`、`_ui_check_chat_run_cards`、`_ui_check_ui_consolidation`、`_ui_check_chat_attachments_ui`、`_ui_check_file_edits`、`_ui_check_file_edits_stream` 全绿。

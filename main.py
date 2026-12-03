@@ -3993,7 +3993,12 @@ async def generate_ai_image(prompt, size, quality, model, reference_images=None,
                 return await _gen_openai_sync(client, prov["base_url"], prov["api_key"], model, prompt, size, q, refs)
 
 
-def upstream_message_from_record(item):
+def upstream_message_from_record(item, *, full_docs=False, keep_media=False):
+    """把一条会话记录转成上游 message。
+
+    历史里每轮都挂全文和图片会把上下文吃干（附件正文一条就上万字），所以默认只给
+    「消脂版」：附件留名字和字数、图片留一句占位。只有本轮提问传 full_docs/keep_media。
+    """
     role = item.get("role")
     if role not in {"user", "assistant"} or item.get("type") == "image":
         return None
@@ -4001,24 +4006,29 @@ def upstream_message_from_record(item):
     docs = item.get("documents") or []
     if role == "user" and (refs or docs):
         content = [{"type": "text", "text": item.get("content", "")}]
-        for doc in documents_text_blocks(docs):
+        for doc in documents_text_blocks(docs, full=full_docs):
             content.append({"type": "text", "text": doc})
-        for ref in refs:
-            url = reference_to_data_url(ref)
-            if url:
-                content.append({"type": "image_url", "image_url": {"url": url}})
+        if refs and not keep_media:
+            content.append({"type": "text", "text": "【本轮附了 %d 张图，历史上下文里不再重复发送图片内容】" % len(refs)})
+        else:
+            for ref in refs:
+                url = reference_to_data_url(ref)
+                if url:
+                    content.append({"type": "image_url", "image_url": {"url": url}})
         return {"role": role, "content": content}
     return {"role": role, "content": item.get("content", "")}
 
 
 DOC_TOTAL_CHARS = 24000
 DOC_ONE_CHARS = 12000
+DOC_DIGEST_CHARS = 200
 
-def documents_text_blocks(docs):
+
+def documents_text_blocks(docs, *, full=True):
     """把附件正文摊成若干 text part。
 
-    历史消息里也存着正文，所以这里必须限流：单篇 12000 字、整轮 24000 字，
-    超出部分明确写「已省略」，避免几十页 PDF 把上下文吃干。
+    full=True 用于本轮提问：单篇 12000 字、整轮 24000 字，超出部分写明省略；
+    full=False 用于历史：只留文件名 + 长度 + 前 200 字，避免几十页 PDF 每轮重发。
     """
     blocks = []
     budget = DOC_TOTAL_CHARS
@@ -4030,6 +4040,11 @@ def documents_text_blocks(docs):
             continue
         name = str(doc.get("name") or "附件")
         meta = str(doc.get("meta") or "")
+        if not full:
+            head = "【历史附件 · %s%s · 共 %d 字】" % (name, ("（%s）" % meta) if meta else "", len(text))
+            blocks.append(head + "\n" + text[:DOC_DIGEST_CHARS] + ("…" if len(text) > DOC_DIGEST_CHARS else ""))
+            budget -= DOC_DIGEST_CHARS
+            continue
         limit = min(DOC_ONE_CHARS, budget)
         body = text[:limit]
         if len(text) > len(body):

@@ -1306,6 +1306,8 @@
                     const systemPrompt = readOnlyTurn
                         ? '根据请求给出文字结果。读取参考图时只分析图像内容。' + ChatTasks.referenceGuide(refs)
                         : chatSystemPrompt(refs.length > 0) + ChatParameters.guide(parameterContext) + ChatAssistant.guide(parameterContext, refs, regionSelection, lastChatError) + ChatTasks.referenceGuide(refs) + (descriptionOnly ? '\n\n' + ChatComposer.descriptionGuide() : (refs.length ? '\n仅上传图片且未说明用途时，询问用户用途，不自动生图。' : '')) + ChatVideo.guide(videoRequested);
+                    // 上下文环要算上系统提示：它不进会话记录，但也占窗口
+                    window.chatContextSystemChars = systemPrompt.length;
                     // 对话模型不可用（无可用渠道/未配置 Key）时不再报错，交给下面的 catch 走「直接出图」降级
                     const blocked = typed ? chatUnavailableReason() : '';
                     if (blocked) throw chatUnavailableError(blocked);
@@ -1396,6 +1398,7 @@
                     }
                     // SSE 结束（后面可能进入生图阶段），撤掉等待监控，避免误中断出图任务。
                     waitMonitor.stop();
+                    document.dispatchEvent(new CustomEvent('xy:chat-done'));
                     responseTask.check();
                     if (thinking) paintThinking(bubble, thinking);
                     if (innerVoice) paintInner(bubble, innerTag, innerVoice);

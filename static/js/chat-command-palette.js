@@ -13,6 +13,8 @@
         { id: 'notify', label: '通知', hint: '系统通知中心', keys: 'tongzhi notify', run: () => click('#notifyBtn') },
         { id: 'schedule', label: '计划任务', hint: '定时任务与提醒', keys: 'jihua schedule cron', run: () => click('#scheduleBtn') },
         { id: 'usage', label: '用量账本', hint: 'token 与费用', keys: 'yongliang usage cost', run: () => click('#usageBtn') },
+        { id: 'compact', label: '压缩上下文', hint: '把较早对话压成摘要', keys: 'yasuo compact context', run: () => window.ChatContext && window.ChatContext.compact() },
+        { id: 'context', label: '上下文占用', hint: 'token / 窗口 / 摘要', keys: 'shangxiawen context tokens', run: () => click('#chatContextBtn') },
         { id: 'channels', label: '通道会话', hint: 'Telegram 等外部渠道', keys: 'tongdao channels telegram', run: () => click('#channelsBtn') },
         { id: 'pair', label: '手机配对', hint: '用配对码在手机上继续', keys: 'shouji pair phone', run: () => click('#pairBtn') },
         { id: 'undo', label: '撤销 AI 的文件改动', hint: '回滚 agent 写入', keys: 'chexiao undo', run: () => click('#chatUndoBtn') },
