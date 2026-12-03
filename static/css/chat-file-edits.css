@@ -1,0 +1,244 @@
+/* 本轮改动卡片：贴在回答正文下面，一行一个文件，右侧撤销与查看变更。 */
+
+.chat-stack > .chat-file-edits {
+    /* 对话列是 fit-content：卡片给个舒服的固定宽度，别缩成一条 */
+    width: 520px;
+    max-width: calc(100vw - 200px);
+    margin: 10px 0 0 70px;
+}
+
+.chat-file-edits {
+    margin: 10px 0 0;
+    max-width: 100%;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 12px;
+    background: var(--ui-soft, rgba(255, 255, 255, .04));
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ui-text, inherit);
+    overflow: hidden;
+}
+
+.chat-file-edits.is-busy {
+    opacity: .72;
+    pointer-events: none;
+}
+
+.fel-more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px 6px;
+    font-size: 12px;
+    color: var(--ui-muted, #9aa4b8);
+    border-bottom: 1px solid var(--ui-line, #343b4c);
+}
+
+.fel-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+}
+
+.fel-row + .fel-row {
+    border-top: 1px solid var(--ui-line, #343b4c);
+}
+
+.fel-row.is-undone {
+    opacity: .58;
+}
+
+.fel-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid var(--ui-line, #343b4c);
+    background: rgba(255, 255, 255, .04);
+    color: var(--ui-muted, #9aa4b8);
+}
+
+.fel-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.fel-title {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
+.fel-lead {
+    color: var(--ui-muted, #9aa4b8);
+    font-size: 12px;
+    flex: 0 0 auto;
+}
+
+.fel-name {
+    font-weight: 600;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fel-stat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.fel-add { color: #4fbf7a; }
+.fel-del { color: #e46767; }
+.fel-undone { color: var(--ui-muted, #9aa4b8); }
+.fel-note { color: var(--ui-muted, #9aa4b8); }
+
+.fel-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.fel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ui-text, inherit);
+    font-size: 12px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.fel-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .07);
+}
+
+.fel-btn:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.fel-btn-primary {
+    border-color: rgba(255, 255, 255, .32);
+    background: rgba(255, 255, 255, .09);
+    font-weight: 500;
+}
+
+.fel-btn-quiet {
+    border-color: transparent;
+    padding: 3px 8px;
+    color: var(--ui-muted, #9aa4b8);
+}
+
+.fel-btn-quiet:hover {
+    color: var(--ui-text, inherit);
+}
+
+.fel-diff {
+    border-top: 1px solid var(--ui-line, #343b4c);
+    background: rgba(0, 0, 0, .18);
+    padding: 8px 12px 10px;
+    max-height: 360px;
+    overflow: auto;
+}
+
+.fel-diff-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px dashed var(--ui-line, #343b4c);
+    font-size: 12px;
+    color: var(--ui-muted, #9aa4b8);
+}
+
+.fel-diff-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--ui-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.fel-diff-empty {
+    font-size: 12px;
+    color: var(--ui-muted, #9aa4b8);
+    padding: 4px 0;
+}
+
+.fel-hunk + .fel-hunk {
+    margin-top: 8px;
+}
+
+.fel-hunk-head {
+    font-family: var(--ui-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 11px;
+    color: var(--ui-muted, #9aa4b8);
+    padding: 2px 0;
+}
+
+.fel-line {
+    display: flex;
+    gap: 6px;
+    font-family: var(--ui-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.fel-sign {
+    flex: 0 0 10px;
+    text-align: center;
+    opacity: .7;
+}
+
+.fel-line.fel-add {
+    background: rgba(79, 191, 122, .12);
+    color: #86d9a6;
+}
+
+.fel-line.fel-del {
+    background: rgba(228, 103, 103, .12);
+    color: #f0a1a1;
+}
+
+.fel-line.fel-ctx {
+    color: var(--ui-muted, #9aa4b8);
+}
+
+@media (max-width: 720px) {
+    .chat-stack > .chat-file-edits {
+        width: auto;
+        max-width: 100%;
+        margin-left: 0;
+    }
+
+    .fel-row {
+        flex-wrap: wrap;
+    }
+
+    .fel-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}

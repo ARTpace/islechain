@@ -1633,10 +1633,42 @@ revisions/    整理、删除前的快照
 
 `app/mobile.html` 顶栏下加了一行角色下拉（`#personaPick`），`loadPersonas()` 读 `GET /api/packs/personas` 填选项；发送时只有**新会话**才带 `persona_id`（老会话已绑定角色，中途换人会和人设/历史打架，后端 `resolve_persona_id()` 本来就会 409）。拉不到角色列表时保留「默认角色」，不挡对话。
 
+### 72.4 长任务会话（自己的一版，不借 dsh 的宿主依赖）
+
+对标 `dsh-prime-memory 0.29.5` 的 `longTask`，但不照搬它的触发源：它靠宿主的 `todo/write` 事件和官方 `usage`，我们两样都没有，所以三个信号全部自取。
+
+- `core/long_task.py`（新建）：`window_for()` 按模型名认窗口（gpt-5/6 → 922k、claude → 200k、gemini → 1M、qwen → 131k、deepseek/glm/豆包等 → 128k，认不出按 128k 估并标 `estimated_window`）；`input_tokens()` 只认上游 `prompt_tokens/input_tokens` 并扣掉缓存命中，没真实 usage 就不报占比；`percent()` 过 70 warn、85 high；`drift()` 用两次 `todo` 快照的 Jaccard，低于 0.4 判「任务换了一批」，状态变化不算漂移、少于两条不判；`tail_records()` 取最近 6 轮，`due_for_flush()` 判断离上次提炼是否够 6 轮。
+- 状态只存会话 JSON 的 `long_task` 字段：`enabled / auto_compress / turns / last_pct / todos / flushed_turn / flushed_at / flushed_written`，不新建目录、不落额外文件。
+- `routers/chat.py`：三条流（普通、工具、Codex）在 `finish` 前都会 `yield` 一条 `{"type": "long_task", ...}`；工具流收到 `todo` 事件时顺手 `record_todos()`。开着长任务且满 6 轮时用 `asyncio.create_task(flush_long_task)` 在后台跑 `summarize_persona_memory(..., limit=2)`，只喂最近 6 轮，写完把 `flushed_turn` 回填到会话，不阻塞本轮回复。角色 `memory_auto: false` 时不提炼。
+- `routers/canvas_tasks.py`：新增 `POST /api/conversations/{id}/long-task`（`{enabled, auto_compress}`），关掉时强制清 `auto_compress`。
+- 前端 `static/modules/chat-long-task.js` + `css/chat-long-task.css`：宿主 `#chatLongTaskHost`（待办卡下面一行）。未开启且占 70%+ → 提示「上下文已占 X%，压缩后较早细节会丢」并给「开长任务」；漂移 → 提示「步骤清单换了一批」；开启后一行「长任务运行中 · 上下文 X%」+ 关闭按钮。`window.ChatLongTask = {apply, switchTo, toggle}`，`chat-controller.js` 接 `event.type === 'long_task'`，切换/加载会话时 `switchTo(conversation)` 读回开关。
+- `should_flush()` 是唯一触发口径：未开启 → False；满 6 轮 `due_for_flush()` → True；`auto_compress` 开着且上下文到 `high`（85%）→ True。`long_task_event()` 先算 `advice()` 再 `mark_turn()`，把当轮的 `info` 传给 `should_flush()`，所以「到 high 档」这一轮就会提炼，不用等凑满 6 轮。
+- 验收：`tests/test_long_task.py` 9 项（窗口/缓存扣减、漂移忽略状态、无 usage 不报占比、快照滚动、满 6 轮才提炼、`auto_compress` 只在 high 触发、尾巴条数、开关落库、关闭清 auto）；真机 `POST .../long-task` 开关成功且 `auto_compress` 落库、SSE 里能看到 `long_task` 事件（`tokens: 9, pct: 0, estimated_window: true`，freeapi 报的 usage 很小，属上游口径）。
+- **还没做**：没有「长任务助手浮动球」，提示只出现在输入框上方；尾巴提炼复用角色记忆链路，`persona_id` 为空的普通对话不会提炼（也就没有存储）；`flush_long_task` 用 `asyncio.create_task`，进程在提炼中退出会丢这一轮（无重试登记）。
+
+### 72.5 dsh-prime-memory 0.29.5 可参考清单（暂缓项，别丢）
+
+仓库公开页已 404（私有），本机装的是 `0.29.5`（`~/.dsh/profiles/tauri/node_modules/dsh-prime-memory`），数据在 `~/.dsh/memory`。下面按「值不值得搬」排序，均已核对真实文件。
+
+值得借、但没排进当前迭代：
+
+1. **`priority` + `usageScenario` 字段**：它的每条记忆是 `memories/<type>/<名字>.memory.md`，YAML 头带 `priority: 85` 和适用场景。可用于「教训不进保底位」和「按条件召回」，比现在的 `scope` 枚举细。
+2. **L3 画像 → 团队作业准则**：它有 `persona-work.md`（Operating Thesis / Core Principles / Reusable SOPs / Decision Logic），是把散记忆合成一份可读准则；对应我们的「小组教训每人 2 条」可以升级成一份准则文件。
+3. **矛盾冻结三件套**：`conflictFreeze.enabled` 默认关、`maxPending 100` 满了就不收新的（留痕 `resolution=auto`）、`timeoutDays 30` 超时自动了结。正好补我们 P0 的冲突保护参数策略。
+4. **决策凭证 receipts**：每次 L1 去重留「候选池输入摘要 + 结论」，且必须在事件前落盘。我们 revision 里有 `before/plan/report`，缺候选池快照。
+5. **会话级档位 + 同会话注入去重 + occupancy**：`auto/chat/work/off/只写` 五档、`session-recalled.json` 防重复注入、`occupancy.json` 记 `stockTokens/recallTokens/profileTokens/lastInjectTokens`。我们的「五段预算」缺实际占用统计。
+6. **退场/找回/清理三档**：软删（`retired` + `valid_to`）、`records-restore`、物理清理默认 dry-run + 全库快照 + 内容哈希校验。
+7. **蒸馏节流**：`extract.minMessages 6` + `idleSeconds 300` 静默落袋 + 分块 + `extractTimeBudgetMs` 墙钟预算；比我们现在「条目数 5 就跑一轮」稳。
+8. **按层路由/回退链/空输出判失败**：`llm.layerRoutes`（l1/l2/l3 各一条完整链）、每条路由各享全额超时、空输出算失败。可用于整理与教训提炼的失败兜底（现在单路由失败三次就 skipped）。
+9. **md ↔ db 账本**：`mem-md-ledger.json` 记 `dbDigest / fileDigest / fileMtimeMs`，用于手改文件后增量对账。我们的 `facts.md ↔ facts.db` 可照此做。
+10. **语义检索三态**：关闭/远程/本地，本地 ONNX 在独立 worker、切换时降级 keyword、维度变化重建向量表。若做 P1 混合检索，按这个设计走，别自研。
+
+不建议搬：19 类 `type` 全量（我们记忆规模只有个位数到 80 条，留「事实/约定/教训/偏好」四类够）、知识图谱、成本看板、bench、TUI 命令面、12 个记忆工具全量。
+
 ## 73. 还没做的
 
 - 单轮 130–190s（两次模型调用），面板只给「整理中」toast，没有进度条。
-- 自动整理门槛是 10 条，顾临现在 7 条，自动那一趟实际不会触发，只能手动。
+- 自动整理门槛已从 10 条降到 5 条（`MIN_AUTO_ENTRIES`），顾临 7 条会真正触发每日巡检。
 - 43668274「角色为AI助手，不具备真实情感与意识」与 02740c87「角色禁止产生真实情感与意识」仍并存：一条是描述、一条是规则，模型判 `distinct`，没强合。
 
 ---
@@ -1999,3 +2031,42 @@ openhanako 的 `components/desk/*` 是一整套文件桌面（树 + 编辑器 + 
 - `scripts/_ui_check_chat_attachments_ui.py`（浏览器）15 项：模块加载、accept 覆盖、`+` 菜单改名、docx/md 入库、chip 数量、图片进参考图链路、请求带 `documents` 与 `reference_images`、发送后清空、气泡附件列表、✕ 移除、无报错。
 - 回归：`_ui_check_ui_consolidation`、`_ui_check_dock_layout`、`_ui_check_composer_assist`、`_ui_check_desk_control`、`_ui_check_chat_run_cards` 全绿。
 - 已知边界：画布页与手机端未接；HEIC 依赖 `pillow-heif`；扫描件 PDF 不出 OCR；附件正文只进当前轮（历史里也存，但按预算截断）。
+
+## 72. 本轮改动卡片：改了哪些文件 + 撤销 + 查看变更
+
+Cursor / Claude 那种「已编辑 xxx.md +10 -5 ← 撤销 ↳ 查看变更」贴在回答下面。底座（`core/checkpoints.py` 的快照 + `POST /api/packs/workspace/undo`）原本就有，缺的是**按轮归属**、**行级 diff** 和**卡片**。
+
+### 72.1 按轮归属：一轮 = 一段运行
+
+- 原来按「15 分钟窗口」聚合运行段，卡片挂不到具体那一条回答上。现在 `checkpoints` 加了一个 `ContextVar` 轮次绑定：
+  - `new_turn_id()` 生成 `turn-20261203-170102-abc12e`（能当目录名）；
+  - `bind_turn()/unbind_turn()` 在 `routers/chat.py` 的 `agent_stream()` 开头绑、`work()` 的 `finally` 里解；
+  - `snapshot()` 没显式传 `run_id` 时回落到这个值 —— **`fs_write` / `fs_edit` 一行不用改**；`asyncio.to_thread` 会复制 context，工具里跑的线程也拿得到。
+  - `current_run()` 遇到不存在的 `run_id` 就直接用该 id 建段，不再另生成一个。
+- 效果：一段 run = 一轮回答，撤销和 diff 都按轮算，不会把前后两轮混一起。
+
+### 72.2 行级 diff：`core/checkpoints.py`
+
+- `diff_text(before, after)` → `{added, removed, hunks[], binary, truncated}`，hunks 是 `@@` 头 + `[{kind, text}]`，上限 6000 行（超了只回统计）。
+- `turn(owner, run_id)` → 这一轮的文件清单：**同一文件改多次合成一条**，行数拿「第一次改动前的快照」比「当前内容」，`steps` 是撤销要回退的步数；二进制/读不出标 `binary`，已撤销标 `undone`。
+- `detail()` 补上 `added/removed/hunks`，老接口形状不破。
+- 新接口 `GET /api/packs/workspace/turn?run_id=`（`routers/ability_packs.py`）；`/workspace/undo` 补传 `owner`，跨账号不再扫全库。
+
+### 72.3 对话流与前端
+
+- `agent_stream()` 循环结束后 `checkpoints.turn(owner=user_id, run_id=turn_id)`，有改动就推 `{"type":"file_edits","run_id","items"}`，同时写进 `assistant_message['file_edits']` —— **历史回放不靠重新查库，消息自带**。
+- `js/chat-file-edits.js` + `css/chat-file-edits.css`，`ChatFileEdits.attach(row, data)` 把卡片插进 `.chat-stack`、`.chat-asst-foot` 之前：
+  - 单文件：「已编辑 文件名」+ `+N -M` + 撤销 / 查看变更，形态对齐参考截图；多文件多行，顶部多一条「这一轮改了 N 个文件 / 全部撤销」；
+  - 查看变更就地展开 unified diff（绿增红删，`@@` 头 + 等宽字体，最高 360px 可滚）；
+  - 撤销走真实 `POST /api/packs/workspace/undo`（带 `path`、`steps`、`run_id`），成功后行置灰、按钮禁用、写「已撤销」；
+  - 卡片渲染后会 `GET /workspace/turn` 拉一次最新状态，别处撤销过也能对上；快照被 7 天清理后静默沿用消息里那份。
+- 挂载点：`chat-controller.js` 的流式循环处理 `file_edits`，`renderSavedMessages` 处理 `msg.file_edits`。
+
+### 72.4 验收
+
+- `tests/test_file_edits.py` 9 项：按绑定分组、多次编辑合并且行数按第一次快照算、hunk 带行、撤销后 undone 且文件还原、未知 run 空、二进制不出 hunk、detail 带 diff、跨轮隔离、**create_task 后绑定仍生效**（对话流就是这么跑的）。
+- `scripts/_ui_check_file_edits_stream.py` 9 项：把 `agent_runtime.run_model` 换成直接写文件，验证流里真推 `file_edits`、`steps=2`、`+3 -0`、`done` 消息里存了 `file_edits`、文件真的落盘；跑完清理文件/快照段/会话。
+- `scripts/_ui_check_file_edits.py` 26 项（浏览器）：接口数据 + 渲染、+N 显示、按钮齐全、多文件全部撤销、几何（卡片 520 宽不超列、行高 60、在时间戳上方、增行绿色）、展开 diff、单个撤销（文件还原且不连带别的文件）、全部撤销（新建文件被删）、接口状态同步、无 JS 报错。
+- 回归：`_ui_check_dock_layout`、`_ui_check_chat_run_cards`、`_ui_check_ui_consolidation`、`_ui_check_chat_attachments_ui` 全绿。
+- 已知边界：同一文件超 2MB 不备份（卡片标「跳过」）；diff 超 6000 行只给统计；卡片只挂对话页，画布页仍是顶栏那个撤销面板。
+

@@ -6,10 +6,13 @@
 
 from __future__ import annotations
 
+import contextvars
+import difflib
 import json
 import re
 import shutil
 import time
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -18,6 +21,31 @@ KEEP_DAYS = 7
 MAX_TOTAL_BYTES = 500 * 1024 * 1024
 RUN_WINDOW_SECONDS = 900
 MAX_UNDO = 20
+MAX_DIFF_LINES = 6000
+
+# 对话一轮 = 一段运行：请求开头绑一次，工具里的快照自动落进这一段。
+_TURN: contextvars.ContextVar[str] = contextvars.ContextVar('checkpoints_turn', default='')
+
+
+def new_turn_id() -> str:
+    """给对话的一轮生成运行段 id：时间 + 短随机，能当目录名。"""
+    return 'turn-%s-%s' % (_now().strftime('%Y%m%d-%H%M%S'), uuid.uuid4().hex[:6])
+
+
+def bind_turn(run_id: str):
+    """在一轮对话里绑定运行段；返回值交给 unbind_turn 复原。"""
+    return _TURN.set(str(run_id or ''))
+
+
+def unbind_turn(token) -> None:
+    try:
+        _TURN.reset(token)
+    except (ValueError, RuntimeError):
+        pass
+
+
+def current_turn() -> str:
+    return _TURN.get()
 
 
 def _now() -> datetime:
@@ -88,12 +116,17 @@ def _owner_runs(owner: str, *, all_owners: bool = False) -> list[dict]:
 
 
 def current_run(owner: str = '', *, run_id: str = '') -> tuple[Path, dict]:
-    """拿到当前运行段：15 分钟内还有写入就接着用，否则新开一段。"""
+    """拿到当前运行段：指定 run_id 就用那一段（没有就现建），否则 15 分钟内接着用。"""
     base = root()
     if run_id:
         for run in _owner_runs(owner):
             if run.get('run_id') == run_id:
                 return Path(run['dir']), run
+        stamp = _now()
+        slug = re.sub(r'[^0-9A-Za-z_\-]+', '-', str(run_id)).strip('-')[:80] or 'run'
+        run_dir = base / _owner_slug(owner) / stamp.strftime('%Y%m%d') / slug
+        return run_dir, {'run_id': str(run_id), 'owner': str(owner or ''), 'created_at': _stamp(stamp),
+                         'updated_at': _stamp(stamp), 'pinned': False, 'base': '', 'entries': []}
     runs = _owner_runs(owner)
     if runs:
         latest = runs[0]
@@ -114,6 +147,7 @@ def current_run(owner: str = '', *, run_id: str = '') -> tuple[Path, dict]:
 def snapshot(target: Path, rel: str, tool: str, *, owner: str = '', run_id: str = '',
              base: Path | None = None) -> dict:
     """写之前调用：存在就备份，不存在就记一笔「原本没有」。"""
+    run_id = str(run_id or '') or current_turn()
     target = Path(target)
     existed = target.is_file()
     run_dir, data = current_run(owner, run_id=run_id)
@@ -192,12 +226,102 @@ def detail(path: str, *, owner: str = '', run_id: str = '', entry_id: str = '') 
             backup = run_dir / str(entry.get('backup') or '') if entry.get('backup') else None
             before, cut_before = _read_text(backup)
             after, cut_after = _read_text(_target_path(entry, run))
+            info = diff_text(before, after)
             return {'path': entry.get('path', ''), 'at': entry.get('at', ''), 'tool': entry.get('tool', ''),
                     'existed': bool(entry.get('existed')), 'undone': bool(entry.get('undone')),
                     'skipped': entry.get('skipped') or '', 'bytes': entry.get('bytes') or 0,
                     'run_id': run.get('run_id', ''), 'entry_id': entry.get('id', ''),
-                    'before': before, 'after': after, 'truncated': cut_before or cut_after}
+                    'before': before, 'after': after, 'truncated': cut_before or cut_after,
+                    'added': info['added'], 'removed': info['removed'], 'hunks': info['hunks'],
+                    'truncated_diff': info['truncated']}
     raise ValueError('找不到这条文件改动')
+
+
+def _whole_text(path: Path | None) -> tuple[str, bool]:
+    """整份读文本；二进制、超大、读不到都算「没法逐行比」。"""
+    if path is None or not path.is_file():
+        return '', False
+    try:
+        if path.stat().st_size > MAX_FILE_BYTES:
+            return '', True
+        return path.read_text(encoding='utf-8'), False
+    except (OSError, UnicodeDecodeError):
+        return '', True
+
+
+def diff_text(before: str, after: str) -> dict:
+    """两段文本的 unified diff：给前端渲染色块，也给卡片算 +N -M。"""
+    old, new = before.splitlines(), after.splitlines()
+    result = {'added': 0, 'removed': 0, 'hunks': [], 'binary': False, 'truncated': False}
+    if len(old) + len(new) > MAX_DIFF_LINES:
+        result['truncated'] = True
+        return result
+    hunk = None
+    for line in difflib.unified_diff(old, new, lineterm='', n=3):
+        if line.startswith('---') or line.startswith('+++'):
+            continue
+        if line.startswith('@@'):
+            hunk = {'header': line, 'lines': []}
+            result['hunks'].append(hunk)
+            continue
+        if hunk is None:
+            continue
+        if line.startswith('+'):
+            result['added'] += 1
+            hunk['lines'].append({'kind': '+', 'text': line[1:]})
+        elif line.startswith('-'):
+            result['removed'] += 1
+            hunk['lines'].append({'kind': '-', 'text': line[1:]})
+        else:
+            hunk['lines'].append({'kind': ' ', 'text': line[1:]})
+    return result
+
+
+def turn(owner: str = '', run_id: str = '') -> dict:
+    """一轮对话改过哪些文件：路径、行数增删、diff 片段、能不能撤销。
+
+    同一个文件在这一轮里被改多次就合成一条，行数拿第一次改动前的快照比当前内容。
+    """
+    if not run_id:
+        return {'run_id': '', 'items': []}
+    for run in _owner_runs(owner, all_owners=not owner):
+        if run.get('run_id') != run_id:
+            continue
+        run_dir = Path(run['dir'])
+        order, groups = [], {}
+        for entry in run.get('entries') or []:
+            path = str(entry.get('path') or '')
+            if not path:
+                continue
+            if path not in groups:
+                groups[path] = []
+                order.append(path)
+            groups[path].append(entry)
+        items = []
+        for path in order:
+            entries = groups[path]
+            pending = [item for item in entries if not item.get('undone')]
+            anchor = pending[0] if pending else entries[0]
+            backup = run_dir / str(anchor.get('backup') or '') if anchor.get('backup') else None
+            before, bad_before = _whole_text(backup)
+            after, bad_after = _whole_text(_target_path(entries[-1], run))
+            info = {'added': 0, 'removed': 0, 'hunks': [], 'binary': False, 'truncated': False}
+            if bad_before or bad_after:
+                info['binary'] = True
+            else:
+                info = diff_text(before, after)
+            skipped = next((item.get('skipped') for item in reversed(entries) if item.get('skipped')), '')
+            items.append({
+                'path': path, 'existed': bool(anchor.get('existed')),
+                'tool': entries[-1].get('tool', ''), 'at': entries[-1].get('at', ''),
+                'skipped': skipped, 'undone': not pending,
+                'steps': len(pending) or 1, 'entry_id': anchor.get('id', ''),
+                'run_id': run.get('run_id', ''),
+                'added': info['added'], 'removed': info['removed'],
+                'hunks': info['hunks'], 'binary': info['binary'], 'truncated': info['truncated'],
+            })
+        return {'run_id': run_id, 'items': items}
+    return {'run_id': run_id, 'items': []}
 
 
 def _target_path(entry: dict, run: dict) -> Path:

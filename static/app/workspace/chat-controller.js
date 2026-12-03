@@ -873,6 +873,7 @@
                     if (msg.party && window.ChatPartyRun) window.ChatPartyRun.renderSaved(bubble, msg, renderChatReply, mountChatImage);
                     if (msg.reasoning) paintThinking(bubble, msg.reasoning);
                     if (msg.inner) paintInner(bubble, msg.inner_tag, msg.inner);
+                    if (msg.file_edits) window.ChatFileEdits?.attach(bubble.closest('.chat-row'), msg.file_edits);
                     if (!msg.speaker && previousUser && ChatComposer.isDescription(previousUser.content)) mountDescriptionActions(bubble, msg.content || '', previousUser.attachments || []);
                     (msg.image_urls || []).forEach(src => {
                         const key = imageKey(src);
@@ -1375,6 +1376,10 @@
                             }
                             if (event.type === 'browse') {
                                 window.ChatBrowseCard?.paint(bubble.closest('.chat-row'), event);
+                                scrollThread();
+                            }
+                            if (event.type === 'file_edits') {
+                                window.ChatFileEdits?.attach(bubble.closest('.chat-row'), event);
                                 scrollThread();
                             }
                             if (event.type === 'error') throw chatUnavailableError(event.detail || '对话失败');

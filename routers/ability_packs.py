@@ -2003,6 +2003,15 @@ async def workspace_history_detail(request: Request, path: str = Query(max_lengt
         raise HTTPException(404, str(exc)) from exc
 
 
+@router.get('/workspace/turn')
+async def workspace_turn(request: Request, run_id: str = Query(default='', max_length=120)):
+    """一轮对话改过哪些文件：行数增删、diff 片段、还能不能撤销。"""
+    _username(request)
+    from core import checkpoints
+
+    return checkpoints.turn(owner=_main.account_dirname(), run_id=run_id)
+
+
 class WorkspaceUndo(BaseModel):
     path: str | None = None
     steps: int | None = None
@@ -2015,7 +2024,8 @@ async def workspace_undo(payload: WorkspaceUndo, request: Request):
     _username(request)
     from core import checkpoints
 
-    result = checkpoints.undo(payload.path or '', steps=payload.steps or 1, run_id=payload.run_id or '')
+    result = checkpoints.undo(payload.path or '', steps=payload.steps or 1, run_id=payload.run_id or '',
+                              owner=_main.account_dirname())
     if not result['undone'] and (result['skipped'] or result['failed']):
         raise HTTPException(422, result['skipped'] or result['failed'])
     return result

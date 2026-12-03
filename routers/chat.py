@@ -638,10 +638,10 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
         """一口气把「占比 / 漂移 / 要不要存记忆」算完，交前端画一条提示。"""
         from core import long_task
 
-        long_task.mark_turn(conversation, model, usage,
-                            todos=long_task.state(conversation).get('draft_todos'))
+        # 先判漂移再滚动快照：mark_turn 会把 draft_todos 收进 todos，顺序反了就永远判不出换任务
         info = long_task.advice(conversation, model, usage)
-        if persona and persona.get('memory_auto') is not False and long_task.due_for_flush(conversation):
+        long_task.mark_turn(conversation, model, usage)
+        if persona and persona.get('memory_auto') is not False and long_task.should_flush(conversation, info):
             asyncio.create_task(flush_long_task(persona))
         return {"type": "long_task", **info}
 
@@ -880,7 +880,13 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             else:
                 await push({"type": "progress", "message": f"桌面控制没启用：{reason}"})
 
+        # 这一轮的运行段：工具里的文件快照都落进这一段，结束后好按轮列出改了什么
+        from core import checkpoints
+
+        turn_id = checkpoints.new_turn_id()
+
         async def work():
+            token = checkpoints.bind_turn(turn_id)
             try:
                 if older_history:
                     await prepare_history()
@@ -898,6 +904,7 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             except Exception as exc:
                 await queue.put({"type": "error", "detail": chat_error_text(exc)})
             finally:
+                checkpoints.unbind_turn(token)
                 from core.agent_ask import close_session
                 close_session(conversation['id'])
                 if not asyncio.current_task().cancelling():
@@ -980,6 +987,15 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             with suppress(asyncio.CancelledError):
                 await task
 
+        # 这一轮改过的文件：卡片、撤销、变更面板都靠它
+        edits = {'run_id': turn_id, 'items': []}
+        try:
+            edits = checkpoints.turn(owner=user_id, run_id=turn_id)
+        except Exception:
+            edits = {'run_id': turn_id, 'items': []}
+        if edits['items']:
+            yield _main.sse_event({'type': 'file_edits', 'run_id': turn_id, 'items': edits['items']})
+
         if file_tool_failed:
             note = '\n\n一项或多项选定文件读取或搜索操作失败，请检查文件和角色权限。'
             parts.append(note)
@@ -1005,6 +1021,8 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             assistant_message["inner_tag"] = inner_tag
         if tool_runs:
             assistant_message["tool_runs"] = tool_runs
+        if edits['items']:
+            assistant_message["file_edits"] = edits
         yield _main.sse_event(long_task_event(usage))
         yield _main.sse_event(finish(assistant_message))
 
