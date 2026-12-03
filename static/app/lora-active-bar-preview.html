@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>LoRA 共享卡片交互样例</title>
+<script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+<link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+<link rel="stylesheet" href="/static/app/lora-picker.css?v=839c9c1f6cf1cc9b">
+<script src="/static/modules/lora-active-bar.js?v=54d430f7ed66ed1a"></script>
+<style>
+body { padding:32px; background:var(--ui-bg); color:var(--ui-text); font:14px sans-serif; }
+section { margin:24px 0; } .cards { display:flex; gap:8px; min-height:140px; align-items:center; }
+.lv-ref-add-tile { width:96px; height:96px; background:transparent; color:inherit; border:1px dashed var(--ui-line); border-radius:8px; }
+</style>
+<body class="studio-theme-dark">
+<h1>LoRA 共享卡片</h1>
+<p>隔离样例：使用真实组件和存量样式，只修改内存数据，不调用模型、不保存配置。</p>
+<section><h2>文生图：启停、强度、移除</h2><div id="image" class="cards" tabindex="-1"></div></section>
+<section><h2>视频：强度、移除、添加</h2><div id="video" class="cards" tabindex="-1"></div></section>
+<output id="status" aria-live="polite">等待操作</output>
+<p><button id="reset" type="button">重置样例</button></p>
+<script>
+let imageItems, videoItems;
+const status = document.getElementById('status');
+function strength(items, index, value) { items[index].strength=value; status.textContent=items[index].name+' 强度 '+value; }
+const image = LoraActiveBar.create(document.getElementById('image'), {
+    preview:item=>item.preview,
+    onStrength:(i,v)=>strength(imageItems,i,v),
+    onRemove:i=>{imageItems.splice(i,1);image.render(imageItems);status.textContent='已移除文生图卡片';},
+    onToggle:i=>{imageItems[i].disabled=!imageItems[i].disabled;image.render(imageItems);status.textContent=imageItems[i].disabled?'已禁用':'已启用';}
+});
+const video = LoraActiveBar.create(document.getElementById('video'), {
+    preview:item=>item.preview,
+    onStrength:(i,v)=>strength(videoItems,i,v),
+    onRemove:i=>{videoItems.splice(i,1);video.render(videoItems);status.textContent='已移除视频卡片';},
+    onAdd:()=>{videoItems.push({name:'新增样例',strength:0.8});video.render(videoItems);status.textContent='已添加样例';}
+});
+function reset() {
+    imageItems=[{name:'零强度样例',strength:0,preview:'/static/assets/login/layers/island-small.webp'},{name:'禁用样例',strength:0.8,disabled:true}];
+    videoItems=[{name:'视频片段样例',strength:0.8}];
+    image.render(imageItems);video.render(videoItems);status.textContent='等待操作';
+}
+document.getElementById('reset').onclick=reset;
+reset();
+</script>
+</body></html>

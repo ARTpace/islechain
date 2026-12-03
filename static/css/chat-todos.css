@@ -1,0 +1,83 @@
+/* 对话页待办卡：默认只在对话布局出现，收起时只留一行进度。 */
+#chatTodosHost { display: none; }
+body.chat-layout #chatTodosHost { display: block; margin: 0 0 10px; }
+#chatTodosHost[hidden] { display: none !important; }
+
+#chatTodosHost .ct-card {
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--ui-panel, #1c202a) 88%, transparent);
+    overflow: hidden;
+}
+#chatTodosHost .ct-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--ui-text, #e6e8ee);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+}
+#chatTodosHost .ct-title { flex: 0 0 auto; letter-spacing: .02em; }
+#chatTodosHost .ct-count {
+    flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-accent, #06b6d4);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ui-accent, #06b6d4) 14%, transparent);
+}
+#chatTodosHost .ct-chevron { margin-left: auto; flex: 0 0 auto; opacity: .55; transition: transform .16s ease; }
+#chatTodosHost .ct-bar { height: 2px; background: color-mix(in srgb, var(--ui-line, #343b4c) 70%, transparent); }
+#chatTodosHost .ct-bar > i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--ui-accent, #06b6d4);
+    transition: width .2s ease;
+}
+#chatTodosHost .ct-list {
+    margin: 0;
+    padding: 6px 12px 8px;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 168px;
+    overflow: auto;
+}
+#chatTodosHost .ct-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ui-text, #e6e8ee);
+}
+#chatTodosHost .ct-mark { flex: 0 0 14px; text-align: center; opacity: .8; }
+#chatTodosHost .ct-item.is-completed { color: var(--ui-muted, #9c9b92); }
+#chatTodosHost .ct-item.is-completed .ct-text { text-decoration: line-through; text-decoration-thickness: 1px; }
+#chatTodosHost .ct-item.is-completed .ct-mark { color: #34d399; opacity: 1; }
+#chatTodosHost .ct-item.is-in_progress .ct-mark { color: var(--ui-accent, #06b6d4); opacity: 1; }
+#chatTodosHost .ct-foot { display: flex; justify-content: flex-end; padding: 0 10px 8px; }
+#chatTodosHost .ct-foot button {
+    border: 0;
+    background: transparent;
+    color: var(--ui-muted, #9c9b92);
+    font: inherit;
+    font-size: 11px;
+    padding: 2px 4px;
+    cursor: pointer;
+    border-radius: 6px;
+}
+#chatTodosHost .ct-foot button:hover { color: var(--ui-text, #e6e8ee); background: color-mix(in srgb, var(--ui-text) 8%, transparent); }
+#chatTodosHost.is-collapsed .ct-list,
+#chatTodosHost.is-collapsed .ct-foot { display: none; }
+#chatTodosHost.is-collapsed .ct-chevron { transform: rotate(-90deg); }

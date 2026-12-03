@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MCP 工具</title>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
     <script>
         (function(){
             try {
@@ -25,8 +26,8 @@
 
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
     <style>
         :root { --bg:var(--ui-bg); --panel:var(--ui-panel); --soft:var(--ui-soft); --line:var(--ui-line); --line-strong:var(--ui-line-strong); --text:var(--ui-text); --muted:var(--ui-muted); --faint:var(--ui-faint); --accent:var(--ui-accent); --accent-glow:var(--ui-accent-glow); --neon-cyan:var(--ui-accent); }
         body.studio-theme-dark, html.studio-theme-dark body { --bg:var(--ui-bg); --panel:var(--ui-panel); --soft:var(--ui-soft); --line:var(--ui-line); --line-strong:var(--ui-line-strong); --text:var(--ui-text); --muted:var(--ui-muted); --faint:var(--ui-faint); --accent:var(--ui-accent); --accent-glow:var(--ui-accent-glow); --neon-cyan:var(--ui-accent); }
@@ -95,7 +96,7 @@
         .mcp-head { display:flex; align-items:center; gap:12px; }
         .mcp-name { font-size:15px; font-weight:850; color:var(--text); word-break:break-all; }
     </style>
-    <link rel="stylesheet" href="/static/setting/settings-kit.css?v=6387f5774a58dfc6">
+    <link rel="stylesheet" href="/static/setting/settings-kit.css?v=3f3cc4ea382ec3e6">
 </head>
 <body class="sk-settings-page" data-ui-kit="1">
     <div class="page">
@@ -144,7 +145,9 @@
             <p class="notice" id="notice" role="status" aria-live="polite"></p>
         </div>
     </div>
-    <script src="/static/js/mcp-settings.js?v=3b01456695712d45"></script>
+<script src="/static/modules/request-control.js?v=f8c1c5a9b3173774"></script>
+    <script src="/static/modules/settings-cards.js?v=b3cfdf232e73622b"></script>
+    <script src="/static/js/mcp-settings.js?v=272923a463ae6ae7"></script>
     <script src="/static/setting/settings-graphic.js?v=09de983edcb26395"></script>
 </body>
 </html>

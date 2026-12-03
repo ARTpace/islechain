@@ -186,74 +186,52 @@ const ensureSuAskStyle = function () {
     document.head.appendChild(st);
 };
 const askText = function (o) {
-    o = o || {};
     ensureSuAskStyle();
-    return new Promise(function (resolve) {
-        var opener = document.activeElement;
-        var dlg = document.createElement('dialog');
-        dlg.className = 'su-ask-dialog';
-
-        var card = document.createElement('div');
-        card.className = 'su-ask-card';
-
-        var head = document.createElement('div');
-        head.className = 'su-ask-head';
-        head.textContent = o.title || '请输入';
-
-        var body = document.createElement('div');
-        body.className = 'su-ask-body';
-        var input = document.createElement('input');
-        input.className = 'su-ask-input';
-        input.type = 'text';
-        input.style.width = '100%';
-        input.value = (o.value == null) ? '' : String(o.value);
-        if (o.placeholder) input.placeholder = o.placeholder;
-        if (o.maxlength != null) input.maxLength = o.maxlength;
-        body.appendChild(input);
-
-        var foot = document.createElement('div');
-        foot.className = 'su-ask-foot';
-        var cancel = document.createElement('button');
-        cancel.type = 'button';
-        cancel.className = 'ui-btn ui-btn-ghost';
-        cancel.textContent = o.cancelText || '取消';
-        var ok = document.createElement('button');
-        ok.type = 'button';
-        ok.className = 'ui-btn ui-btn-primary';
-        ok.textContent = o.okText || '确定';
-        foot.appendChild(cancel);
-        foot.appendChild(ok);
-
-        card.appendChild(head);
-        card.appendChild(body);
-        card.appendChild(foot);
-        dlg.appendChild(card);
-        document.body.appendChild(dlg);
-
-        var settled = false;
-        function close(v) {
-            if (settled) return;
-            settled = true;
-            try { dlg.close(); } catch (e) {}
-            if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
-            if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
-            resolve(v);
-        }
-
-        cancel.addEventListener('click', function () { close(null); });
-        ok.addEventListener('click', function () { close(input.value); });
-        dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
-        dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
-        input.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
-            else if (e.key === 'Escape') { e.preventDefault(); close(null); }
-        });
-
-        dlg.showModal();
-        input.focus();
-        try { input.select(); } catch (e) {}
-    });
+    return StudioTextDialog.ask(o, {dialog:'su-ask-dialog', card:'su-ask-card', head:'su-ask-head',
+        body:'su-ask-body', input:'su-ask-input', foot:'su-ask-foot'});
 };
+
+function createServiceRestartView() {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'ui-modal service-restart';
+    dialog.setAttribute('aria-label', '重启本地服务');
+    dialog.innerHTML = '<div class="ui-modal-card"><div class="service-restart-content">'
+        + '<div class="service-restart-spinner" aria-hidden="true"></div>'
+        + '<h3>正在重启服务</h3><p role="status" aria-live="polite"></p>'
+        + '<small></small><div class="service-restart-actions" hidden>'
+        + '<button type="button" class="ui-btn" data-check>继续等待</button>'
+        + '<button type="button" class="ui-btn" data-close>返回设置</button>'
+        + '</div></div></div>';
+    dialog.addEventListener('cancel', event => event.preventDefault());
+    const label = dialog.querySelector('[role=status]');
+    const elapsed = dialog.querySelector('small');
+    const started = Date.now();
+    const timer = setInterval(() => {
+        elapsed.textContent = '已等待 ' + Math.floor((Date.now() - started) / 1000) + ' 秒';
+    }, 1000);
+    document.body.append(dialog);
+    dialog.showModal();
+    return {
+        update(text) { label.textContent = text; },
+        async failed(message, canWait = true) {
+            clearInterval(timer);
+            dialog.classList.add('is-error');
+            dialog.querySelector('h3').textContent = '服务暂未恢复';
+            label.textContent = message;
+            dialog.querySelector('.service-restart-actions').hidden = false;
+            dialog.querySelector('[data-check]').hidden = !canWait;
+            return new Promise(resolve => {
+                dialog.querySelector('[data-check]').onclick = () => resolve(true);
+                dialog.querySelector('[data-close]').onclick = () => resolve(false);
+            });
+        },
+        close() {
+            clearInterval(timer);
+            dialog.close();
+            dialog.remove();
+        },
+    };
+}
 
 class SettingsUI {
     constructor() {
@@ -286,6 +264,11 @@ class SettingsUI {
             this.bindEvents();
             this.updateLoginState();
             this.updateSettingsButtonState();
+            try {
+                const completed = Number(sessionStorage.getItem('islechain-restart-complete'));
+                sessionStorage.removeItem('islechain-restart-complete');
+                if (completed && Date.now() - completed < 120000) this.showToast('服务重启成功');
+            } catch (_) {}
             AuthManager.verify().then(function(ok) {
                 if (window._settingsUI) {
                     window._settingsUI.updateLoginState();
@@ -294,7 +277,7 @@ class SettingsUI {
             }).catch(function() {});
 
             // 先放进最终容器再加载，避免首次打开时移动 iframe 导致文档重载。
-            const frameIds = ['frame-api-settings', 'frame-comfyui-settings', 'frame-mcp-settings', 'frame-cli-settings'];
+            const frameIds = ['frame-api-settings', 'frame-comfyui-settings', 'frame-mcp-settings', 'frame-capability-settings', 'frame-cli-settings', 'frame-webai2api-settings'];
             const detailHost = document.getElementById('settings-detail');
             frameIds.forEach(id => {
                 const frame = document.getElementById(id);
@@ -307,8 +290,21 @@ class SettingsUI {
                     return;
                 }
                 const frame = document.getElementById(frameIds[preloadIndex++]);
-                if (frame && !frame.getAttribute('src') && frame.dataset.src) frame.src = frame.dataset.src;
-                if (preloadIndex < frameIds.length) setTimeout(schedulePreload, 800);
+                if (frame && !frame.getAttribute('src') && frame.dataset.src) {
+                    // Only one settings page warms at a time, rather than starting a
+                    // new document every 800ms while the previous one is still loading.
+                    let advanced = false;
+                    const next = () => {
+                        if (advanced) return;
+                        advanced = true;
+                        clearTimeout(fallback);
+                        frame.removeEventListener('load', next);
+                        if (preloadIndex < frameIds.length) setTimeout(schedulePreload, 800);
+                    };
+                    const fallback = setTimeout(next, 15000);
+                    frame.addEventListener('load', next, {once: true});
+                    frame.src = frame.dataset.src;
+                } else if (preloadIndex < frameIds.length) setTimeout(schedulePreload, 800);
             };
             const schedulePreload = () => {
                 if (window.requestIdleCallback) requestIdleCallback(preloadNext, { timeout: 2500 });
@@ -444,19 +440,62 @@ class SettingsUI {
             #settings-comfyui-btn #comfy-log-btn, #settings-comfyui-btn #comfy-models-btn { width:32px; height:32px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--muted); cursor:pointer; display:flex; align-items:center; justify-content:center; }
             #settings-comfyui-btn #comfy-models-btn { width:40px; font-size:11px; }
             #settings-comfyui-btn #comfy-models-btn:disabled { opacity:.45; cursor:default; }
+            #settings-webai-btn .webai-card-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+            #settings-webai-btn #webai-status-dot { width:7px; height:7px; border-radius:50%; background:var(--faint); flex-shrink:0; display:inline-block; }
+            #settings-webai-btn #webai-status-dot.ok { background:#22c55e; }
+            #settings-webai-btn #webai-status-dot.bad { background:#ef4444; }
+            #settings-webai-btn #webai-restart-btn { height:32px; padding:0 12px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--muted); font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; }
+            #settings-webai-btn #webai-restart-btn:hover:not(:disabled) { color:var(--text); border-color:var(--accent); }
+            #settings-webai-btn #webai-restart-btn:disabled { opacity:.45; cursor:default; }
             #settings-detail { position:relative; flex:1; min-width:0; background:var(--stage-bg, #121211); }
             #settings-look-pane { position:absolute; inset:0; overflow:auto; padding:16px; background:var(--stage-bg, #121211); }
             #settings-look-pane[hidden] { display:none !important; }
-            #settings-look-pane .look-pane-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:14px; }
-            #settings-look-pane .look-block, #settings-look-pane .look-scale-row, #settings-look-pane .sys-tile { min-height:92px; padding:16px 18px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb, var(--text) 5%, var(--sidebar-bg, #171716)); box-shadow:none; }
-            #settings-look-pane .look-block { display:flex; flex-direction:column; justify-content:center; gap:12px; }
+            #settings-look-pane .look-pane-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap:14px; align-items:start; }
+            #settings-look-pane .look-section { border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb, var(--text) 5%, var(--sidebar-bg, #171716)); padding:14px 16px; }
+            #settings-look-pane .look-section h3 { margin:0 0 12px; font-size:13px; font-weight:800; letter-spacing:.06em; color:var(--text); }
+            #settings-look-pane .look-section-body { display:flex; flex-direction:column; gap:13px; }
+            #settings-look-pane .look-row { display:flex; align-items:center; gap:12px; min-width:0; }
+            #settings-look-pane .look-row-label { flex:0 0 84px; font-size:13px; font-weight:700; color:var(--text); }
+            #settings-look-pane .look-row-ctrl { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
             #settings-look-pane .look-label { font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
-            #settings-look-pane [data-look-theme] { flex:1; height:36px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text); font-size:13px; font-weight:800; cursor:pointer; }
+            #settings-look-pane .look-theme-row { display:flex; gap:8px; flex:1; min-width:0; }
+            #settings-look-pane .look-theme-row button { flex:1; height:34px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text); font-size:13px; font-weight:800; cursor:pointer; }
             #settings-look-pane #look-accent-row, #settings-look-pane #look-palette-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
             #settings-look-pane .look-swatch, #settings-look-pane #look-palette-custom { width:32px; height:32px; border-radius:50%; border:2px solid transparent; padding:0; cursor:pointer; background:transparent; }
-            #settings-look-pane #look-palette-preview { display:flex; height:22px; border-radius:8px; overflow:hidden; border:1px solid var(--border); }
-            #settings-look-pane .look-scale-row { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:14px; font-weight:800; color:var(--text); }
-            #settings-look-pane #look-scale, #settings-look-pane [data-look-profile] { min-width:0; max-width:100%; height:36px; border-radius:10px; border:1px solid var(--border); background:var(--stage-bg); color:var(--text); font-size:13px; font-weight:700; padding:0 10px; }
+            #settings-look-pane #look-palette-preview { display:flex; height:20px; border-radius:8px; overflow:hidden; border:1px solid var(--border); }
+            #settings-look-pane .look-slider { display:flex; align-items:center; gap:10px; flex:1; min-width:0; max-width:260px; }
+            #settings-look-pane .look-toggle { margin-left:auto; display:flex; align-items:center; gap:10px; background:none; border:0; cursor:pointer; color:var(--text); padding:0; }
+            #settings-look-pane .look-toggle-sub { font-size:11px; color:var(--muted); }
+            #settings-look-pane .look-toggle .sys-tile-ico { width:22px; height:22px; background:none; color:var(--muted); border-radius:6px; }
+            #settings-look-pane .look-switch { position:relative; flex-shrink:0; width:38px; height:22px; border-radius:999px; border:1px solid var(--border); background:var(--stage-bg); transition:background .15s, border-color .15s; }
+            #settings-look-pane .look-switch::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--muted); transition:transform .15s ease, background .15s ease; }
+            #settings-look-pane .look-switch.is-on { background:color-mix(in srgb, var(--accent) 22%, transparent); border-color:var(--accent); }
+            #settings-look-pane .look-switch.is-on::after { transform:translateX(16px); background:var(--accent); }
+#settings-look-pane .look-figure-section { grid-column:1 / -1; }
+#settings-look-pane .look-row > .look-seg { flex:1; min-width:0; }
+#settings-look-pane .look-figure { display:flex; flex-direction:column; gap:0; }
+#settings-look-pane .fig-body { display:grid; grid-template-columns:auto minmax(0,1fr); gap:18px; align-items:center; }
+#settings-look-pane .fig-stage { display:flex; flex-direction:column; align-items:center; gap:7px; }
+#settings-look-pane .fig-preview { width:96px; height:96px; border-radius:16px; border:1px solid var(--border); background:var(--stage-bg); object-fit:cover; image-rendering:pixelated; display:block; }
+#settings-look-pane .fig-badge { font-size:11px; font-weight:800; letter-spacing:.03em; color:var(--muted); font-variant-numeric:tabular-nums; padding:2px 9px; border-radius:999px; border:1px solid var(--border); background:color-mix(in srgb, var(--text) 4%, transparent); }
+#settings-look-pane .fig-controls { display:flex; flex-direction:column; gap:10px; min-width:0; }
+#settings-look-pane .fig-controls .look-row-label { flex:0 0 58px; }
+#settings-look-pane .fig-controls .look-seg { flex:0 1 auto; justify-content:flex-start; }
+#settings-look-pane .fig-pair { flex-wrap:wrap; row-gap:10px; }
+#settings-look-pane .fig-preset { display:inline-flex; align-items:center; gap:8px; margin-left:20px; min-width:0; }
+#settings-look-pane .fig-advance .look-slider { max-width:520px; }
+#settings-look-pane [data-figure-pixel][hidden] { display:none !important; }
+#settings-look-pane .look-slider input[type=range] { flex:1; min-width:80px; accent-color:var(--ui-accent, var(--accent)); }
+#settings-look-pane .look-slider output, #settings-look-pane .look-slider #look-panel-alpha-val { font-size:12px; font-weight:800; min-width:36px; text-align:right; font-variant-numeric:tabular-nums; color:var(--text); }
+#settings-look-pane .look-figure-pixel { display:flex; flex-direction:column; gap:10px; }
+#settings-look-pane .look-figure-pixel[hidden] { display:none; }
+#settings-look-pane .look-seg { display:inline-flex; padding:3px; gap:2px; border:1px solid var(--border); border-radius:11px; background:color-mix(in srgb, var(--text) 4%, var(--stage-bg)); max-width:100%; overflow-x:auto; }
+#settings-look-pane .look-seg button { border:0; border-radius:8px; background:transparent; color:var(--muted); font-size:12.5px; font-weight:700; padding:6px 12px; cursor:pointer; white-space:nowrap; transition:color .15s, background .15s, box-shadow .15s; }
+#settings-look-pane .look-seg button:hover:not(:disabled) { color:var(--text); }
+#settings-look-pane .look-seg button.is-on { background:rgba(121,91,60,.22); background:color-mix(in srgb, var(--accent, #795b3c) 22%, transparent); color:var(--text); box-shadow:inset 0 0 0 1px rgba(121,91,60,.36); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent, #795b3c) 44%, transparent); }
+#settings-look-pane .look-seg button:disabled { opacity:.45; cursor:default; }
+#settings-look-pane select.seg-native { display:none !important; }
+            #settings-look-pane #look-portrait-precision, #settings-look-pane #look-portrait-style, #settings-look-pane #look-scale, #settings-look-pane [data-look-profile] { min-width:0; max-width:100%; height:36px; border-radius:10px; border:1px solid var(--border); background:var(--stage-bg); color:var(--text); font-size:13px; font-weight:700; padding:0 10px; }
             #settings-look-pane .look-background-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; }
             #settings-look-pane .look-background-actions button { max-width:100%; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--stage-bg); color:var(--text); cursor:pointer; }
             #settings-look-pane .look-background-actions button:disabled { opacity:.5; cursor:default; }
@@ -611,8 +650,8 @@ class SettingsUI {
                 #settings-detail { min-height:0; width:100%; }
                 #settings-look-pane { padding:12px; }
                 #settings-look-pane .look-pane-grid { grid-template-columns:minmax(0,1fr); gap:10px; }
-                #settings-look-pane .look-block, #settings-look-pane .look-scale-row, #settings-look-pane .sys-tile { min-width:0; min-height:76px; padding:12px; }
-                #settings-look-pane .look-scale-row { flex-wrap:wrap; }
+                #settings-look-pane .look-row { flex-wrap:wrap; }
+                #settings-look-pane .look-row-label { flex-basis:72px; }
                 #settings-look-pane #look-panel-alpha { width:min(148px, 38vw) !important; }
                 #settings-panel .settings-loading { padding:16px; }
                 #comfy-log-panel { flex:0 0 min(300px, 80vw); }
@@ -816,39 +855,58 @@ class SettingsUI {
         this.restarting = true;
         const buttons = [...document.querySelectorAll('#restart-server-btn, #sys-restart-btn, #sidebar-restart-btn')];
         buttons.forEach(button => { button.disabled = true; });
-        const shell = document.getElementById('workspace-loading');
-        const label = shell?.querySelector('.workspace-loading-label');
-        if (label) label.textContent = '正在重启本地服务…';
-        shell?.classList.add('is-visible');
+        let view = createServiceRestartView();
+        let navigating = false;
         try {
-            const response = await fetch('/api/restart', { method: 'POST', signal: AbortSignal.timeout(5000) });
-            if (!response.ok) throw new Error('重启请求失败，请稍后重试');
-            const previous = (await response.json()).boot_id;
-            const deadline = Date.now() + 90000;
-            while (Date.now() < deadline) {
+            view.update('正在确认当前服务状态…');
+            const baseline = await fetch('/api/ready', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+            if (!baseline.ok) throw new Error('无法确认当前服务状态，请稍后重试');
+            const { boot_id: previous } = await baseline.json();
+            if (!previous) throw new Error('无法确认当前服务状态，请稍后重试');
+            view.update('正在提交重启请求…');
+            // The server may accept the request before the connection drops.
+            const response = await fetch('/api/restart', {
+                method: 'POST', signal: AbortSignal.timeout(10000),
+            }).catch(() => null);
+            if (response && !response.ok) throw new Error('重启请求失败，请稍后重试');
+            let deadline = Date.now() + 90000;
+            let disconnected = false;
+            while (true) {
+                if (Date.now() >= deadline) {
+                    const keepWaiting = await view.failed('等待服务启动超时。继续等待会检查服务状态，当前页面会保留。');
+                    view.close();
+                    if (!keepWaiting) return;
+                    view = createServiceRestartView();
+                    deadline = Date.now() + 90000;
+                }
+                view.update(disconnected ? '服务正在启动，连接恢复后自动进入工作区…' : '正在等待旧服务退出…');
                 await new Promise(resolve => setTimeout(resolve, 500));
                 try {
-                    const ready = await fetch('/api/ready', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
+                    const ready = await fetch('/api/ready', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
                     if (!ready.ok) continue;
                     const state = await ready.json();
                     if (state.ready === true && state.boot_id && state.boot_id !== previous) {
+                        view.update('重启成功，正在恢复工作区…');
+                        try { sessionStorage.setItem('islechain-restart-complete', String(Date.now())); } catch (_) {}
+                        navigating = true;
                         location.reload();
                         return;
                     }
-                } catch (_) { /* The connection is expected to drop during restart. */ }
+                } catch (_) { disconnected = true; }
             }
-            throw new Error('本地服务重启超时，页面已保留。请检查服务日志后重试。');
         } catch (error) {
-            shell?.classList.remove('is-visible');
-            alert(error.message || '重启失败，请稍后重试');
+            await view.failed(error instanceof TypeError || error.name === 'TimeoutError'
+                ? '暂时无法连接本地服务，请稍后重试。'
+                : error.message || '重启失败，请稍后重试', false);
         } finally {
+            if (navigating) return;
+            view.close();
             this.restarting = false;
             buttons.forEach(button => {
                 button.disabled = false;
                 button.style.opacity = '';
                 button.style.pointerEvents = '';
             });
-            if (label) label.textContent = '正在打开工作区';
         }
     }
 
@@ -933,6 +991,16 @@ class SettingsUI {
                     </div>
                     <pre id="comfy-log-content" style="margin:0;padding:10px;background:#141414;color:#e1dfd6;border-radius:8px;font-size:10.5px;max-height:160px;overflow:auto;white-space:pre-wrap;">(加载中...)</pre>
                 </div>
+                <div id="settings-webai-btn" class="set-card" style="--sc:#0ea5e9;--sc2:#7dd3fc;">
+                    <span class="set-card-ico"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="4.4" width="18.4" height="15.2" rx="3.4"/><path d="M2.8 9.2h18.4M7.4 6.8h.01M11 6.8h.01"/><path d="m10.2 13.2 2.6-1.8-2.6-1.8z" fill="currentColor" stroke="none"/></svg></span>
+                    <span class="set-card-body"><span class="set-card-title">WebGate</span><span class="set-card-sub" style="display:flex;align-items:center;gap:6px;"><span id="webai-status-dot"></span><span id="webai-status-text">检查中...</span></span></span>
+                    <span class="webai-card-actions">
+                        <button id="webai-restart-btn" type="button" title="重启 WebGate 服务">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+                            <span>重启</span>
+                        </button>
+                    </span>
+                </div>
                 <button id="settings-cli-btn" class="set-card" type="button" style="--sc:#22c55e;--sc2:#86efac;display:none;">
                     <span class="set-card-ico"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg></span>
                     <span class="set-card-body"><span class="set-card-title">CLI 工具</span><span class="set-card-sub">识别、安装与验证本机 CLI</span></span>
@@ -941,6 +1009,12 @@ class SettingsUI {
                 <button id="settings-mcp-btn" class="set-card" type="button" style="--sc:#ec4899;--sc2:#f9a8d4;display:none;">
                     <span class="set-card-ico"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path><circle cx="12" cy="12" r="3"></circle></svg></span>
                     <span class="set-card-body"><span class="set-card-title">MCP 工具</span><span class="set-card-sub">管理外部工具服务与授权</span></span>
+                    <span class="set-card-arrow">›</span>
+                </button>
+
+                <button id="settings-capability-btn" class="set-card" type="button" style="--sc:#38bdf8;--sc2:#a5f3fc;">
+                    <span class="set-card-ico"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7v7H3zM14 4h7v7h-7zM14 15h7v5h-7z"/><path d="M10 10.5h4M17.5 11v4"/></svg></span>
+                    <span class="set-card-body"><span class="set-card-title">能力目录</span><span class="set-card-sub">AI 能调用的工具与参数</span></span>
                     <span class="set-card-arrow">›</span>
                 </button>
 
@@ -981,22 +1055,12 @@ class SettingsUI {
                 </div>
                 <div id="settings-look-pane" hidden>
                     <div class="look-pane-grid look-organized">
-                        <section class="look-section"><h3>主题与配色</h3><div class="look-section-body">
-                        <div class="look-block">
-                            <div class="look-label">主题</div>
-                            <div style="display:flex;gap:8px;" id="look-theme-row">
-                                <button type="button" data-look-theme="light">浅色</button>
-                                <button type="button" data-look-theme="dark">深色</button>
-                            </div>
-                        </div>
-                        </div></section>
-                        <section class="look-section look-switches"><h3>界面行为</h3><div class="look-section-body">
-                        <button id="look-scan-btn" class="sys-tile" type="button" style="--tile:#00f0ff;--tile2:#06b6d4;"><span class="sys-tile-txt"><span class="sys-tile-title">背景扫描线</span><span id="look-scan-status" class="sys-tile-sub">关闭</span></span><span class="sys-tile-trail" id="look-scan-trail">关</span></button>
-                        <button id="sys-lock-btn" class="sys-tile" type="button" style="--tile:#00f0ff;--tile2:#06b6d4;"><span class="sys-tile-ico"><svg id="sys-icon-lock-open" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg><svg id="sys-icon-lock-closed" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 019.9-1"/></svg></span><span class="sys-tile-txt"><span class="sys-tile-title">锁定侧边栏</span><span id="sys-lock-status" class="sys-tile-sub">关闭</span></span><span class="sys-tile-trail" id="sys-lock-trail">关</span></button>
-                        </div></section>
-                        <section class="look-section look-colors"><h3>色彩方案</h3><div class="look-section-body">
-                        <div class="look-block">
-                            <div class="look-label">界面底色</div>
+                        <section class="look-section"><h3>外观主题</h3><div class="look-section-body">
+                        <div class="look-row"><span class="look-row-label">主题</span><div class="look-theme-row" id="look-theme-row">
+                            <button type="button" data-look-theme="light">浅色</button>
+                            <button type="button" data-look-theme="dark">深色</button>
+                        </div></div>
+                        <div class="look-row"><span class="look-row-label">界面底色</span><div class="look-row-ctrl">
                             <div id="look-palette-row">
                                 <button type="button" class="look-swatch" data-look-palette="ink" title="墨灰" style="background:linear-gradient(135deg,#14161c 0 34%,#1c202a 34% 67%,#252b38 67% 100%);"></button>
                                 <button type="button" class="look-swatch" data-look-palette="night" title="夜蓝" style="background:linear-gradient(135deg,#0e1626 0 34%,#162238 34% 67%,#1e2d48 67% 100%);"></button>
@@ -1006,34 +1070,62 @@ class SettingsUI {
                                 <label class="look-custom-color" title="选择自定义底色"><input id="look-palette-custom" type="color" aria-label="自定义底色" value="#1a2744"><span>自选</span></label>
                             </div>
                             <div id="look-palette-preview" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-                        </div>
-                        <label class="look-scale-row look-alpha"><span>面板透明</span><span style="display:flex;align-items:center;gap:10px;"><input id="look-panel-alpha" type="range" min="0" max="40" step="1" value="20" style="width:148px;accent-color:var(--accent);"><span id="look-panel-alpha-val">20%</span></span></label>
-                        <div class="look-block">
-                            <div class="look-label">强调色</div>
-                            <div id="look-accent-row"><button type="button" data-look-accent="" title="默认" style="width:32px;height:32px;border-radius:50%;border:2px solid var(--border);background:conic-gradient(#0891b2,#7c3aed,#d97706,#059669,#e11d48,#0891b2);cursor:pointer;"></button><button type="button" data-look-accent="cyan" title="青" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#06b6d4;cursor:pointer;"></button><button type="button" data-look-accent="violet" title="紫" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#a78bfa;cursor:pointer;"></button><button type="button" data-look-accent="amber" title="琥珀" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#fbbf24;cursor:pointer;"></button><button type="button" data-look-accent="emerald" title="绿" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#34d399;cursor:pointer;"></button><button type="button" data-look-accent="rose" title="玫红" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#fb7185;cursor:pointer;"></button><label style="display:flex;align-items:center;gap:8px;">自定义<input id="look-accent-custom" type="color" title="自定义强调色" value="#c7501f"></label></div>
-                        </div>
+                        </div></div>
+                        <div class="look-row"><span class="look-row-label">强调色</span><div id="look-accent-row"><button type="button" data-look-accent="" title="默认" style="width:32px;height:32px;border-radius:50%;border:2px solid var(--border);background:conic-gradient(#0891b2,#7c3aed,#d97706,#059669,#e11d48,#0891b2);cursor:pointer;"></button><button type="button" data-look-accent="cyan" title="青" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#06b6d4;cursor:pointer;"></button><button type="button" data-look-accent="violet" title="紫" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#a78bfa;cursor:pointer;"></button><button type="button" data-look-accent="amber" title="琥珀" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#fbbf24;cursor:pointer;"></button><button type="button" data-look-accent="emerald" title="绿" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#34d399;cursor:pointer;"></button><button type="button" data-look-accent="rose" title="玫红" style="width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:#fb7185;cursor:pointer;"></button><label style="display:flex;align-items:center;gap:8px;">自定义<input id="look-accent-custom" type="color" title="自定义强调色" value="#c7501f"></label></div></div>
+                        <div class="look-row"><span class="look-row-label">面板透明</span><span class="look-slider"><input id="look-panel-alpha" type="range" min="0" max="40" step="1" value="20" style="width:148px;"><span id="look-panel-alpha-val">20%</span></span></div>
                         </div></section>
-                        <section class="look-section"><h3>布局与质感</h3><div class="look-section-body look-layout-options">
-                        <label class="look-scale-row"><span>风格预设</span><select data-look-profile="style"><option value="standard">标准 · 跟随原有质感</option><option value="cartoon">卡通 · 柔和色块</option><option value="scifi">科幻 · 低对比技术纹理</option><option value="glass">玻璃 · 半透明与磨砂高光</option></select></label>
-                        <p class="look-hint">风格仅改变公共面板的表面质感，保留默认边框、圆角和交互反馈；圆角与层次仍由下方参数控制。配色与背景保持不变。</p>
-                        <label class="look-scale-row"><span>界面缩放</span><select id="look-scale"></select></label>
-                        <label class="look-scale-row"><span>界面疏密</span><select data-look-profile="density"><option value="compact">紧凑</option><option value="standard">标准</option><option value="relaxed">宽松</option></select></label>
-                        <label class="look-scale-row"><span>圆角</span><select data-look-profile="radius"><option value="crisp">利落</option><option value="standard">标准</option><option value="soft">柔和</option></select></label>
-                        <label class="look-scale-row"><span>层次</span><select data-look-profile="depth"><option value="flat">扁平</option><option value="standard">标准</option><option value="raised">立体</option></select></label>
+                        <section class="look-section"><h3>界面手感</h3><div class="look-section-body">
+                        <div class="look-row"><span class="look-row-label">质感</span><select data-look-profile="style"><option value="standard" title="跟随原有质感">标准</option><option value="cartoon" title="柔和色块">卡通</option><option value="scifi" title="低对比技术纹理">科幻</option><option value="glass" title="半透明与磨砂高光">玻璃</option></select></div>
+                        <div class="look-row"><span class="look-row-label">界面缩放</span><span class="look-slider"><input id="look-scale-slider" type="range" min="0" max="12" step="1" value="0" aria-label="界面缩放"><output id="look-scale-val">自动</output></span><select id="look-scale" hidden></select></div>
+                        <div class="look-row"><span class="look-row-label">文字大小</span><select id="look-text-size" hidden><option value="small" title="整体 90%">小</option><option value="normal" title="跟设计稿一致">标准</option><option value="large" title="整体 115%，推荐 2K 屏">大</option><option value="xlarge" title="整体 130%，适合高分屏远看">特大</option></select></div>
+                        <div class="look-row"><span class="look-row-label">疏密</span><select data-look-profile="density"><option value="compact">紧凑</option><option value="standard">标准</option><option value="relaxed">宽松</option></select></div>
+                        <div class="look-row"><span class="look-row-label">圆角</span><select data-look-profile="radius"><option value="crisp">利落</option><option value="standard">标准</option><option value="soft">柔和</option></select></div>
+                        <div class="look-row"><span class="look-row-label">层次</span><select data-look-profile="depth"><option value="flat">扁平</option><option value="standard">标准</option><option value="raised">立体</option></select></div>
+                        <div class="look-row"><span class="look-row-label">扫描线</span><button id="look-scan-btn" class="look-toggle" type="button"><span id="look-scan-status" class="look-toggle-sub">关闭</span><span id="look-scan-trail" class="look-switch studio-switch-indicator"></span></button></div>
+                        <div class="look-row"><span class="look-row-label">锁定侧栏</span><button id="sys-lock-btn" class="look-toggle" type="button"><span class="sys-tile-ico"><svg id="sys-icon-lock-open" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg><svg id="sys-icon-lock-closed" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 019.9-1"/></svg></span><span id="sys-lock-status" class="look-toggle-sub">关闭</span><span id="sys-lock-trail" class="look-switch studio-switch-indicator"></span></button></div>
+                        </div></section>
+                        <section class="look-section look-figure-section"><h3>角色立绘</h3><div class="look-section-body">
+                        <div class="look-figure">
+                            <div class="fig-body">
+                                <div class="fig-stage">
+                                    <img class="fig-preview" data-figure-preview alt="立绘效果预览" hidden>
+                                    <div class="fig-badge" data-figure-badge>原图</div>
+                                </div>
+                                <div class="fig-controls">
+                                    <div class="look-row fig-pair">
+                                        <span class="look-row-label">风格</span>
+                                        <div class="look-seg" data-figure-seg="style"></div>
+                                        <span class="fig-preset" data-figure-pixel hidden>
+                                            <span class="look-row-label">预设</span>
+                                            <div class="look-seg" data-figure-seg="preset"></div>
+                                        </span>
+                                    </div>
+                                    <div class="look-row fig-advance" data-figure-pixel hidden>
+                                        <span class="look-row-label">精细度</span>
+                                        <span class="look-slider"><input id="look-figure-precision" type="range" min="0" max="5" step="1" value="3" aria-label="像素精细度"><output id="look-figure-precision-val" for="look-figure-precision">96</output></span>
+                                    </div>
+                                    <div class="look-row fig-advance" data-figure-pixel hidden>
+                                        <span class="look-row-label">色阶</span>
+                                        <span class="look-slider"><input id="look-portrait-palette-slider" type="range" min="0" max="3" step="1" value="0" aria-label="色阶数量"><output id="look-portrait-palette-val">原色</output></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <select id="look-portrait-style" hidden><option value="normal">普通</option><option value="pixel">像素</option></select>
+                            <select id="look-portrait-preset" hidden><option value="crisp" title="96 px · 原色">清晰</option><option value="retro" title="64 px · 32 色">复古</option><option value="fine" title="128 px · 64 色">细腻</option><option value="custom" title="已手动调整">自定义</option></select>
+                            <select id="look-portrait-precision" hidden><option value="32">32</option><option value="48">48</option><option value="64">64</option><option value="96">96</option><option value="128">128</option><option value="160">160</option></select>
+                            <select id="look-portrait-palette" hidden><option value="0">原色</option><option value="16">16</option><option value="32">32</option><option value="64">64</option></select>
+                        </div>
                         </div></section>
                         <section class="look-section look-background-section"><h3>背景图片 / 视频</h3><div class="look-section-body">
-                        <div class="look-block">
-                            <div class="look-label">为工作界面添加图片或动态背景</div>
-                            <div class="look-background-actions">
-                                <img id="look-background-preview" alt="当前背景图预览" hidden>
-                                <span id="look-background-empty" class="look-hint">尚未添加背景</span><span id="look-background-video-label" class="look-hint" hidden>已保存视频背景 · 静音循环播放</span>
-                                <input id="look-background-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" hidden>
-                                <button id="look-background-add" type="button"><span class="look-add-label">添加背景</span></button>
-                                <button id="look-background-remove" type="button" disabled>移除</button>
-                            </div>
-                            <label class="look-background-strength"><span>叠加强度</span><input id="look-background-strength" type="range" min="0" max="100" step="1" value="20"><output id="look-background-strength-value" for="look-background-strength">20%</output></label>
-                            <p class="look-hint">仅保存在当前浏览器，不上传服务器。支持 PNG、JPEG、WebP，以及 MP4 / WebM 视频（不超过 50 MB，建议短循环）。视频静音播放，页面隐藏或减少动态效果时暂停；清理浏览器数据会移除背景。</p>
+                        <div class="look-background-actions">
+                            <img id="look-background-preview" alt="当前背景图预览" hidden>
+                            <span id="look-background-empty" class="look-hint">尚未添加背景</span><span id="look-background-video-label" class="look-hint" hidden>已保存视频背景 · 静音循环播放</span>
+                            <input id="look-background-file" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" hidden>
+                            <button id="look-background-add" type="button"><span class="look-add-label">添加背景</span></button>
+                            <button id="look-background-remove" type="button" disabled>移除</button>
                         </div>
+                        <label class="look-background-strength"><span>叠加强度</span><input id="look-background-strength" type="range" min="0" max="100" step="1" value="20"><output id="look-background-strength-value" for="look-background-strength">20%</output></label>
+                        <p class="look-hint">仅保存在当前浏览器，不上传服务器。支持 PNG、JPEG、WebP，以及 MP4 / WebM 视频（不超过 50 MB，建议短循环）。视频静音播放，页面隐藏或减少动态效果时暂停；清理浏览器数据会移除背景。</p>
                         </div></section>
                         <p id="look-error" role="alert" hidden></p>
                     </div>
@@ -1121,6 +1213,52 @@ class SettingsUI {
         this.loginModalEl = modal;
     }
     
+    async pollWebAIStatus() {
+        const dot = document.getElementById('webai-status-dot');
+        const text = document.getElementById('webai-status-text');
+        if (!dot || !text || this._webaiStatusPending) return;
+        this._webaiStatusPending = true;
+        try {
+            const resp = await fetch('/api/webai2api/status');
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const data = await resp.json();
+            dot.className = data.reachable ? 'ok' : (data.running ? '' : 'bad');
+            text.textContent = data.reachable
+                ? ('运行中 · ' + data.port + (data.pid ? ' · PID ' + data.pid : ''))
+                : (data.running ? '进程存在 · 未响应' : '未运行');
+            // 网关恢复（守护自动拉起 / 重启完成）后，把停在错误页的内层页面救回来
+            if (data.reachable && this._webaiReachable === false) this.recoverWebAIFrame();
+            this._webaiReachable = !!data.reachable;
+        } catch (err) {
+            dot.className = 'bad';
+            text.textContent = '检测失败';
+        } finally {
+            this._webaiStatusPending = false;
+        }
+    }
+
+    // 内层 iframe 停在 502/404/空白时重新载入根地址，不用手动 F5
+    recoverWebAIFrame() {
+        const outer = document.getElementById('frame-webai2api-settings');
+        const inner = outer && outer.contentDocument && outer.contentDocument.getElementById('wa-frame');
+        if (!inner) return;
+        let broken = false;
+        try {
+            const doc = inner.contentDocument;
+            if (!doc || !doc.body || doc.body.childElementCount === 0) {
+                broken = true;
+            } else {
+                const head = (doc.body.innerText || '').trim().slice(0, 160);
+                if (!head || /Not Found|Bad Gateway|502|Service Unavailable|detail/i.test(head)) broken = true;
+            }
+        } catch (e) {
+            broken = true; // 跨源错误页读不到文档，说明确实是错误页
+        }
+        if (broken) {
+            try { inner.src = '/webai2api/?recover=' + Date.now(); } catch (e) {}
+        }
+    }
+
     bindEvents() {
         this.bindAccountMenu();
         this.buttonEl.onclick = (e) => {
@@ -1155,11 +1293,43 @@ class SettingsUI {
         const comfyBtn = document.getElementById('settings-comfyui-btn');
         const mcpBtn = document.getElementById('settings-mcp-btn');
         const cliBtn = document.getElementById('settings-cli-btn');
+        const webaiBtn = document.getElementById('settings-webai-btn');
         if (apiBtn) apiBtn.onclick = (e) => { e.stopPropagation(); this.showSection('api'); };
         if (lanBtn) lanBtn.onclick = (e) => { e.stopPropagation(); this.showSection('lan'); };
         if (comfyBtn) comfyBtn.onclick = (e) => { e.stopPropagation(); this.showSection('comfy'); };
         if (mcpBtn) mcpBtn.onclick = (e) => { e.stopPropagation(); this.showSection('mcp'); };
+        const capabilityBtn = document.getElementById('settings-capability-btn');
+        if (capabilityBtn) capabilityBtn.onclick = (e) => { e.stopPropagation(); this.showSection('capability'); };
         if (cliBtn) cliBtn.onclick = (e) => { e.stopPropagation(); this.showSection('cli'); };
+        if (webaiBtn) webaiBtn.onclick = (e) => { e.stopPropagation(); this.showSection('webai'); };
+        const webaiRestart = document.getElementById('webai-restart-btn');
+        if (webaiRestart) {
+            webaiRestart.onclick = async (e) => {
+                e.stopPropagation();
+                webaiRestart.disabled = true;
+                const text = document.getElementById('webai-status-text');
+                if (text) text.textContent = '重启中...';
+                try {
+                    const resp = await fetch('/api/webai2api/restart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                    if (!resp.ok) throw new Error('重启失败 ' + resp.status);
+                    // 重启后把内层 WebGate 页重置到干净根地址，避免旧的 history 子路径残留导致 404
+                    const outer = document.getElementById('frame-webai2api-settings');
+                    const inner = outer && outer.contentDocument && outer.contentDocument.getElementById('wa-frame');
+                    if (inner) {
+                        setTimeout(() => { try { inner.src = '/webai2api/'; } catch (e) {} }, 2500);
+                    }
+                } catch (err) {
+                    if (text) text.textContent = err.message;
+                } finally {
+                    webaiRestart.disabled = false;
+                    this.pollWebAIStatus();
+                }
+            };
+        }
+        this.pollWebAIStatus();
+        setInterval(() => {
+            if (!document.hidden && this.panelVisible && this.currentSection === 'webai') this.pollWebAIStatus();
+        }, 15000);
         const lookBtn = document.getElementById('settings-look-btn');
         if (lookBtn) lookBtn.onclick = (e) => { e.stopPropagation(); this.showSection('look'); };
         const modulesBtn = document.getElementById('settings-modules-btn');
@@ -1486,6 +1656,7 @@ class SettingsUI {
             document.querySelectorAll('[data-look-profile]').forEach(select => {
                 select.disabled = !window.StudioLook || !window.StudioLook.setProfile;
                 select.value = profile[select.dataset.lookProfile] || 'standard';
+                if (select._lookSegPaint) select._lookSegPaint();
             });
             const background = window.StudioLook && window.StudioLook.background ? window.StudioLook.background() : { image: '', strength: 20 };
             const image = document.getElementById('look-background-preview');
@@ -1515,14 +1686,28 @@ class SettingsUI {
                 }
             }
             const scale = document.getElementById('look-scale');
-            if (scale && window.StudioScale && !scale.dataset.ready) {
+            const scaleSlider = document.getElementById('look-scale-slider');
+            const scaleVal = document.getElementById('look-scale-val');
+            if (scale && scaleSlider && window.StudioScale && Array.isArray(window.StudioScale.options) && !scale.dataset.ready) {
                 const opts = window.StudioScale.options.slice();
                 scale.innerHTML = opts.map(v => `<option value="${v}">${v === 'auto' ? '自动' : v + '%'}</option>`).join('');
                 scale.dataset.ready = '1';
-                scale.value = window.StudioScale.getMode();
-                scale.onchange = () => window.StudioScale.set(scale.value);
-            } else if (scale && window.StudioScale && document.activeElement !== scale) {
-                scale.value = window.StudioScale.getMode();
+                const paintScale = () => {
+                    const mode = window.StudioScale.getMode();
+                    const idx = Math.max(0, opts.indexOf(mode));
+                    if (document.activeElement !== scaleSlider) scaleSlider.value = String(idx);
+                    if (scaleVal) scaleVal.textContent = mode === 'auto' ? '自动' : mode + '%';
+                };
+                scaleSlider.oninput = () => {
+                    const val = opts[Number(scaleSlider.value)] || 'auto';
+                    scale.value = val;
+                    if (scaleVal) scaleVal.textContent = val === 'auto' ? '自动' : val + '%';
+                };
+                scaleSlider.onchange = () => window.StudioScale.set(opts[Number(scaleSlider.value)] || 'auto');
+                scale._paint = paintScale;
+                paintScale();
+            } else if (scale && scale._paint) {
+                scale._paint();
             }
         };
         document.querySelectorAll('[data-look-theme]').forEach(btn => {
@@ -1571,6 +1756,199 @@ class SettingsUI {
         const paletteHex = document.getElementById('look-palette-hex');
         if (paletteHex) paletteHex.oninput = () => {
             if (/^#[0-9a-fA-F]{6}$/.test(paletteHex.value)) window.StudioLook.setPaletteColor(paletteHex.value);
+        };
+        // 统一的「标签按键」分段控件：从隐藏的 select 生成按钮，点击即改值
+        function lookSeg(select, host, skip) {
+            if (!select) return null;
+            skip = skip || [];
+            if (!host) {
+                host = document.createElement('div');
+                host.className = 'look-seg';
+                select.after(host);
+            }
+            const paintSeg = () => {
+                host.querySelectorAll('button[data-value]').forEach(btn => {
+                    btn.classList.toggle('is-on', btn.dataset.value === select.value);
+                    btn.disabled = select.disabled;
+                });
+            };
+            host.innerHTML = Array.from(select.options)
+                .filter(option => !skip.includes(option.value))
+                .map(option => `<button type="button" data-value="${option.value}" title="${(option.title || option.textContent || '').replace(/"/g, '')}">${option.textContent}</button>`)
+                .join('');
+            host.onclick = event => {
+                const btn = event.target.closest('button[data-value]');
+                if (!btn || btn.disabled) return;
+                if (select.value !== btn.dataset.value) {
+                    select.value = btn.dataset.value;
+                    select.dispatchEvent(new Event('change', {bubbles: true}));
+                }
+                paintSeg();
+            };
+            select.addEventListener('change', paintSeg);
+            select._lookSegPaint = paintSeg;
+            select.classList.add('seg-native');
+            paintSeg();
+            return paintSeg;
+        };
+        document.querySelectorAll('[data-look-profile]').forEach(select => lookSeg(select));
+        const textSizeSelect = document.getElementById('look-text-size');
+        if (textSizeSelect && window.StudioText) {
+            textSizeSelect.value = window.StudioText.get();
+            lookSeg(textSizeSelect);
+            textSizeSelect.addEventListener('change', () => window.StudioText.set(textSizeSelect.value));
+        } else if (textSizeSelect) {
+            textSizeSelect.disabled = true;
+        }
+        try { paint(); } catch (error) { /* 面板尚未显示时忽略 */ }
+        const portraitStyle = document.getElementById('look-portrait-style');
+        const portraitPrecision = document.getElementById('look-portrait-precision');
+        const portraitPalette = document.getElementById('look-portrait-palette');
+        const portraitPreset = document.getElementById('look-portrait-preset');
+        const figureSizes = [32, 48, 64, 96, 128, 160];
+        const paletteCounts = [0, 16, 32, 64];
+        const styleSeg = lookSeg(portraitStyle, document.querySelector('[data-figure-seg="style"]'));
+        const presetSeg = lookSeg(portraitPreset, document.querySelector('[data-figure-seg="preset"]'), ['custom']);
+        const paletteSlider = document.getElementById('look-portrait-palette-slider');
+        const paletteVal = document.getElementById('look-portrait-palette-val');
+        const figurePreview = document.querySelector('[data-figure-preview]');
+        let figureTimer = 0;
+        let figureToken = 0;
+        const figureSource = () => {
+            const rail = document.querySelector('img[data-rail-portrait]');
+            if (rail && rail.dataset.railPortrait) return rail.dataset.railPortrait;
+            const other = document.querySelector('img[data-portrait-source]');
+            if (other && other.dataset.portraitSource) return other.dataset.portraitSource;
+            loadFigureDemo();
+            return figureDemo;
+        };
+        let figureDemo = '';
+        let figureLoading = false;
+        function loadFigureDemo() {
+            if (figureDemo || figureLoading) return;
+            figureLoading = true;
+            const script = document.createElement('script');
+            script.src = '/character-library/library-data.js';
+            script.onload = () => {
+                figureLoading = false;
+                const list = Array.isArray(window.LIBRARY) ? window.LIBRARY : [];
+                const item = list.find(entry => entry && (entry.avatar_url || entry.url));
+                figureDemo = item ? (item.avatar_url || item.url) : '';
+                paintFigure();
+            };
+            script.onerror = () => { figureLoading = false; };
+            document.head.appendChild(script);
+        }
+        const paintFigure = () => {
+            const pixel = window.PortraitAppearance.get() === 'pixel';
+            document.querySelectorAll('[data-figure-pixel]').forEach(el => { el.hidden = !pixel; });
+            const size = window.PortraitAppearance.precision();
+            const slider = document.getElementById('look-figure-precision');
+            const out = document.getElementById('look-figure-precision-val');
+            const index = figureSizes.indexOf(size);
+            if (slider && document.activeElement !== slider) slider.value = String(index < 0 ? 3 : index);
+            if (out) out.textContent = String(size);
+            const paletteCount = window.PortraitAppearance.palette();
+            const pIndex = Math.max(0, paletteCounts.indexOf(paletteCount));
+            if (paletteSlider && document.activeElement !== paletteSlider) paletteSlider.value = String(pIndex);
+            if (paletteVal) paletteVal.textContent = paletteCount === 0 ? '原色' : paletteCount + ' 色';
+            [styleSeg, presetSeg].forEach(fn => { if (fn) fn(); });
+            const badge = document.querySelector('[data-figure-badge]');
+            if (badge) badge.textContent = pixel ? size + ' px · ' + (paletteCount ? paletteCount + ' 色' : '原色') : '原图';
+            const source = figureSource();
+            if (!figurePreview || !source) return;
+            figurePreview.hidden = false;
+            if (!pixel) {
+                figurePreview.src = source;
+                return;
+            }
+            const token = ++figureToken;
+            clearTimeout(figureTimer);
+            figureTimer = setTimeout(() => {
+                window.PortraitAppearance.data(source.split('?')[0], 'pixel')
+                    .then(url => { if (token === figureToken) figurePreview.src = url; })
+                    .catch(() => { if (token === figureToken) figurePreview.hidden = true; });
+            }, 140);
+        };
+        const pixelControls = [portraitPrecision, portraitPalette, portraitPreset].filter(Boolean);
+        const syncPixelControls = () => {
+            portraitPrecision.value = String(window.PortraitAppearance.precision());
+            if (portraitPalette) portraitPalette.value = String(window.PortraitAppearance.palette());
+            if (portraitPreset) portraitPreset.value = window.PortraitAppearance.preset();
+            paintFigure();
+        };
+        const precisionSlider = document.getElementById('look-figure-precision');
+        if (precisionSlider) {
+            precisionSlider.oninput = () => {
+                const out = document.getElementById('look-figure-precision-val');
+                const size = figureSizes[Number(precisionSlider.value)];
+                if (out && size) out.textContent = String(size);
+            };
+            precisionSlider.onchange = () => {
+                const size = figureSizes[Number(precisionSlider.value)];
+                if (!size) return;
+                portraitPrecision.value = String(size);
+                portraitPrecision.dispatchEvent(new Event('change', {bubbles: true}));
+            };
+        }
+        if (paletteSlider) {
+            paletteSlider.oninput = () => {
+                const count = paletteCounts[Number(paletteSlider.value)];
+                if (paletteVal) paletteVal.textContent = count === 0 ? '原色' : count + ' 色';
+            };
+            paletteSlider.onchange = () => {
+                const count = paletteCounts[Number(paletteSlider.value)];
+                if (count === undefined) return;
+                portraitPalette.value = String(count);
+                portraitPalette.dispatchEvent(new Event('change', {bubbles: true}));
+            };
+        }
+        syncPixelControls();
+        pixelControls.forEach(select => { select.disabled = window.PortraitAppearance.get() !== 'pixel'; });
+        if (precisionSlider) precisionSlider.disabled = window.PortraitAppearance.get() !== 'pixel';
+        if (paletteSlider) paletteSlider.disabled = window.PortraitAppearance.get() !== 'pixel';
+        if (portraitPreset) {
+            portraitPreset.onchange = () => {
+                try {
+                    if (window.PortraitAppearance.applyPreset(portraitPreset.value)) syncPixelControls();
+                } catch (error) {
+                    syncPixelControls();
+                    showLookError(error);
+                }
+            };
+        }
+        if (portraitPalette) {
+            portraitPalette.onchange = () => {
+                try { window.PortraitAppearance.setPalette(portraitPalette.value); }
+                catch (error) {
+                    portraitPalette.value = String(window.PortraitAppearance.palette());
+                    showLookError(error);
+                }
+                syncPixelControls();
+            };
+        }
+        portraitPrecision.onchange = () => {
+            try { window.PortraitAppearance.setPrecision(portraitPrecision.value); }
+            catch (error) {
+                portraitPrecision.value = String(window.PortraitAppearance.precision());
+                showLookError(error);
+            }
+            syncPixelControls();
+        };
+
+        portraitStyle.value = window.PortraitAppearance.get();
+        portraitStyle.onchange = () => {
+            try {
+                window.PortraitAppearance.set(portraitStyle.value);
+                pixelControls.forEach(select => { select.disabled = portraitStyle.value !== 'pixel'; });
+                if (precisionSlider) precisionSlider.disabled = portraitStyle.value !== 'pixel';
+                if (paletteSlider) paletteSlider.disabled = portraitStyle.value !== 'pixel';
+                paintFigure();
+            }
+            catch (error) {
+                portraitStyle.value = window.PortraitAppearance.get();
+                showLookError(error);
+            }
         };
         const accentCustom = document.getElementById('look-accent-custom');
         if (accentCustom) accentCustom.oninput = () => window.StudioLook.setAccent(accentCustom.value);
@@ -1699,6 +2077,7 @@ class SettingsUI {
         this.panelEl.style.opacity = '0';
         setTimeout(() => { if (!this.panelVisible) this.panelEl.style.display = 'none'; }, 220);
         this.panelVisible = false;
+        document.getElementById('settings-detail')?.querySelectorAll('iframe').forEach(frame => window.PageLifecycle?.setFrameActive(frame, false));
     }
 
     showFrameLoading() {
@@ -1712,7 +2091,7 @@ class SettingsUI {
     }
 
     showSection(name) {
-        const adminOnly = name === 'api' || name === 'lan' || name === 'comfy' || name === 'mcp' || name === 'cli' || name === 'modules' || name === 'users' || name === 'comfy-models' || name === 'translate';
+        const adminOnly = name === 'api' || name === 'lan' || name === 'comfy' || name === 'mcp' || name === 'cli' || name === 'webai' || name === 'modules' || name === 'users' || name === 'comfy-models' || name === 'translate';
         if (adminOnly && !AuthManager.isAdmin()) name = 'look';
         if (name === 'users') name = 'lan';
         this.currentSection = name;
@@ -1722,14 +2101,16 @@ class SettingsUI {
             sharingNav.hidden = !['lan', 'users'].includes(name);
             sharingNav.querySelectorAll('[data-sharing-tab]').forEach(btn => btn.setAttribute('aria-selected', String(btn.dataset.sharingTab === name)));
         }
-        ['settings-api-btn', 'settings-lan-btn', 'settings-comfyui-btn', 'settings-mcp-btn', 'settings-cli-btn', 'settings-look-btn', 'settings-modules-btn', 'settings-users-btn'].forEach(id => {
+        ['settings-api-btn', 'settings-lan-btn', 'settings-comfyui-btn', 'settings-mcp-btn', 'settings-cli-btn', 'settings-webai-btn', 'settings-look-btn', 'settings-modules-btn', 'settings-users-btn', 'settings-capability-btn'].forEach(id => {
             const btn = document.getElementById(id);
             if (!btn) return;
             const on = (name === 'api' && id === 'settings-api-btn')
                 || (['lan', 'users'].includes(name) && id === 'settings-lan-btn')
                 || (name === 'comfy' && id === 'settings-comfyui-btn')
                 || (name === 'mcp' && id === 'settings-mcp-btn')
+                || (name === 'capability' && id === 'settings-capability-btn')
                 || (name === 'cli' && id === 'settings-cli-btn')
+                || (name === 'webai' && id === 'settings-webai-btn')
                 || (name === 'look' && id === 'settings-look-btn')
                 || (name === 'modules' && id === 'settings-modules-btn')
                 || (name === 'users' && id === 'settings-users-btn');
@@ -1742,7 +2123,10 @@ class SettingsUI {
         if (modelsPane) modelsPane.hidden = true;
         const hideEmbedded = () => {
             const host = document.getElementById('settings-detail');
-            if (host) host.querySelectorAll('iframe').forEach(frame => frame.classList.remove('settings-embedded'));
+            if (host) host.querySelectorAll('iframe').forEach(frame => {
+                frame.classList.remove('settings-embedded');
+                window.PageLifecycle?.setFrameActive(frame, false);
+            });
         };
         if (name === 'look') {
             hideEmbedded();
@@ -1769,7 +2153,9 @@ class SettingsUI {
         if (name === 'api' || name === 'lan') this.mountSettingsFrame('api-settings', name);
         if (name === 'comfy') this.mountSettingsFrame('comfyui-settings');
         if (name === 'mcp') this.mountSettingsFrame('mcp-settings');
+        if (name === 'capability') this.mountSettingsFrame('capability-settings');
         if (name === 'cli') this.mountSettingsFrame('cli-settings');
+        if (name === 'webai') this.mountSettingsFrame('webai2api-settings');
     }
 
     async showComfyModels() {
@@ -1779,7 +2165,7 @@ class SettingsUI {
         }
         this._modelsReturn = this.currentSection && this.currentSection !== 'comfy-models' ? this.currentSection : (this._modelsReturn || 'api');
         this.currentSection = 'comfy-models';
-        ['settings-api-btn', 'settings-lan-btn', 'settings-comfyui-btn', 'settings-mcp-btn', 'settings-cli-btn', 'settings-look-btn', 'settings-modules-btn', 'settings-users-btn'].forEach(id => {
+        ['settings-api-btn', 'settings-lan-btn', 'settings-comfyui-btn', 'settings-mcp-btn', 'settings-cli-btn', 'settings-webai-btn', 'settings-look-btn', 'settings-modules-btn', 'settings-users-btn', 'settings-capability-btn'].forEach(id => {
             const btn = document.getElementById(id);
             if (btn) btn.classList.toggle('is-on', id === 'settings-comfyui-btn');
         });
@@ -1791,7 +2177,10 @@ class SettingsUI {
         if (lookPane) lookPane.hidden = true;
         if (modulesPane) modulesPane.hidden = true;
         if (usersPane) usersPane.hidden = true;
-        if (host) host.querySelectorAll('iframe').forEach(frame => frame.classList.remove('settings-embedded'));
+        if (host) host.querySelectorAll('iframe').forEach(frame => {
+            frame.classList.remove('settings-embedded');
+            window.PageLifecycle?.setFrameActive(frame, false);
+        });
         this.hideFrameLoading();
         if (modelsPane) modelsPane.hidden = false;
         const grid = document.getElementById('settings-comfy-models-grid');
@@ -1805,12 +2194,16 @@ class SettingsUI {
         if (id === 'api-settings') this._apiSection = section;
         const firstPlace = target.parentElement !== host;
         host.querySelectorAll('iframe').forEach(frame => {
-            if (frame !== target) frame.classList.remove('settings-embedded');
+            if (frame !== target) {
+                frame.classList.remove('settings-embedded');
+                window.PageLifecycle?.setFrameActive(frame, false);
+            }
         });
         if (firstPlace) host.appendChild(target);
         if (this.currentSection !== 'lan') target.style.removeProperty('height');
         target.classList.add('settings-embedded');
         target.classList.remove('active');
+        window.PageLifecycle?.setFrameActive(target, this.panelVisible);
         const base = target.dataset.src || '';
         const hasSrc = !!target.getAttribute('src');
         const doc = target.contentDocument;
@@ -2077,7 +2470,7 @@ class SettingsUI {
             this.buttonEl.style.cursor = 'pointer';
         }
         const admin = loggedIn && AuthManager.isAdmin();
-        ['settings-api-btn', 'settings-lan-btn', 'settings-comfyui-btn', 'settings-mcp-btn', 'settings-cli-btn', 'settings-modules-btn', 'settings-users-btn', 'sys-restart-btn'].forEach(id => {
+        ['settings-api-btn', 'settings-lan-btn', 'settings-comfyui-btn', 'settings-mcp-btn', 'settings-cli-btn', 'settings-webai-btn', 'settings-modules-btn', 'settings-users-btn', 'sys-restart-btn'].forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
             if (!admin) el.style.display = 'none';

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>云端抠图授权 · IsleChain</title>
+<style>
+  :root { color-scheme: light dark; --line: #d8dce5; --muted: #6b7280; --accent: #2f6fed; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 28px 18px;
+         font: 15px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f5f6fa; color: #1f2430; }
+  main { width: min(560px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px 22px 18px; }
+  h1 { margin: 0 0 6px; font-size: 18px; }
+  p.sub { margin: 0 0 18px; color: var(--muted); font-size: 13px; }
+  .preview { background: repeating-conic-gradient(#eceff5 0 25%, #f8f9fc 0 50%) 50%/16px 16px;
+             border: 1px solid var(--line); border-radius: 12px; min-height: 180px; display: grid; place-items: center; overflow: hidden; }
+  .preview img { max-width: 100%; max-height: 320px; display: block; }
+  .preview .empty { color: var(--muted); font-size: 13px; padding: 32px; text-align: center; }
+  dl { display: grid; grid-template-columns: 84px 1fr; gap: 6px 12px; margin: 16px 0 0; font-size: 13.5px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; word-break: break-all; }
+  .warn { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #fff7e8; border: 1px solid #f4d9a6; font-size: 13px; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  button { font: inherit; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .55; cursor: default; }
+  .state { margin-top: 14px; font-size: 13px; color: var(--muted); min-height: 20px; }
+  .state.err { color: #c02b2b; }
+  .result { margin-top: 14px; display: none; }
+  .result img { max-width: 100%; border-radius: 12px; border: 1px solid var(--line);
+                background: repeating-conic-gradient(#eceff5 0 25%, #f8f9fc 0 50%) 50%/16px 16px; }
+  a.dl { display: inline-block; margin-top: 8px; font-size: 13px; color: var(--accent); }
+</style>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+</head>
+<body>
+<main>
+  <h1>云端抠图授权</h1>
+  <p class="sub">本机后端没能完成这次抠图。继续会把下面这张原图上传到云端服务，并在对方账户上产生一次计费。</p>
+
+  <div class="preview" id="preview"><div class="empty">正在读取任务…</div></div>
+
+  <dl>
+    <dt>云端服务</dt><dd id="provider">—</dd>
+    <dt>预计费用</dt><dd id="cost">—</dd>
+    <dt>任务</dt><dd id="job">—</dd>
+  </dl>
+
+  <p class="warn">授权只对这一张图、这一次参数有效，用掉即失效（5 分钟内有效）。原图会离开这台电脑。</p>
+
+  <div class="actions">
+    <button class="primary" id="allow" disabled>同意上传并继续</button>
+    <button id="deny" disabled>取消这次抠图</button>
+  </div>
+  <div class="state" id="state"></div>
+
+  <div class="result" id="result">
+    <img id="out" alt="抠图结果">
+    <a class="dl" id="save" download>保存 PNG</a>
+  </div>
+</main>
+<script>
+(() => {
+  const jobId = new URLSearchParams(location.search).get('job') || '';
+  const $ = id => document.getElementById(id);
+  const allow = $('allow'), deny = $('deny'), state = $('state');
+  let timer = 0;
+
+  const say = (text, isError) => { state.textContent = text || ''; state.classList.toggle('err', !!isError); };
+
+  function show(job) {
+    $('job').textContent = jobId.slice(0, 16) + '…';
+    const approval = job.approval || {};
+    $('provider').textContent = approval.provider || '云端抠图服务';
+    $('cost').textContent = approval.cost_hint || '按张计费';
+    if (job.source_url) {
+      $('preview').innerHTML = '';
+      const img = new Image();
+      img.src = job.source_url;
+      img.onerror = () => { $('preview').innerHTML = '<div class="empty">原图无法预览，仍可继续授权</div>'; };
+      $('preview').appendChild(img);
+    } else {
+      $('preview').innerHTML = '<div class="empty">原图引用不可预览</div>';
+    }
+    return job;
+  }
+
+  function settle(job) {
+    if (job.status === 'done' && job.artifacts?.length) {
+      clearInterval(timer);
+      allow.disabled = deny.disabled = true;
+      $('result').style.display = 'block';
+      $('out').src = job.artifacts[0].url;
+      $('save').href = job.artifacts[0].url;
+      say('抠图完成，后端：' + (job.backend || '云端'));
+      return true;
+    }
+    if (job.status === 'error' || job.status === 'cancelled') {
+      clearInterval(timer);
+      allow.disabled = deny.disabled = true;
+      say(job.error || '任务已结束', true);
+      return true;
+    }
+    return false;
+  }
+
+  async function api(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '请求失败');
+    return data;
+  }
+
+  async function poll() {
+    try {
+      const job = await api('/api/image-cutout/job/' + encodeURIComponent(jobId));
+      if (!settle(job)) say('云端处理中…');
+    } catch (error) {
+      clearInterval(timer);
+      say(error.message, true);
+    }
+  }
+
+  allow.onclick = async () => {
+    allow.disabled = true; deny.disabled = true;
+    say('已授权，正在上传并抠图…');
+    try {
+      await api('/api/image-cutout/grant', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ job_id: jobId, granted: true })
+      });
+      timer = setInterval(poll, 1500);
+      poll();
+    } catch (error) {
+      allow.disabled = false; deny.disabled = false;
+      say(error.message, true);
+    }
+  };
+
+  deny.onclick = async () => {
+    allow.disabled = deny.disabled = true;
+    try {
+      const job = await api('/api/image-cutout/job/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' });
+      say(job.status === 'cancelled' ? '已取消，没有上传任何图片' : (job.error || '任务已结束'));
+    } catch (error) {
+      say(error.message, true);
+    }
+  };
+
+  (async () => {
+    if (!/^[0-9a-f]{16,128}$/.test(jobId)) { say('缺少有效的任务 id', true); return; }
+    try {
+      const job = show(await api('/api/image-cutout/job/' + encodeURIComponent(jobId)));
+      if (settle(job)) return;
+      if (job.status === 'needs_approval') {
+        allow.disabled = deny.disabled = false;
+        say('等待你确认');
+      } else {
+        say('任务状态：' + job.status);
+        timer = setInterval(poll, 1500);
+      }
+    } catch (error) {
+      say(error.message, true);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

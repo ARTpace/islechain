@@ -1,0 +1,90 @@
+/* 网页卡片：贴在助手气泡上方，可展开正文；读到截图时补一张缩略图。 */
+/* 助手行左侧有头像列，卡片要对齐文字而不是头像 */
+.chat-stack > .chat-browse-card {
+    margin: 0 0 8px 70px;
+    max-width: calc(100% - 70px);
+}
+.chat-browse-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: 0 0 8px;
+    max-width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 10px;
+    background: var(--ui-soft, rgba(255, 255, 255, .05));
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ui-text, inherit);
+}
+.chat-browse-dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #5eb07a;
+}
+.chat-browse-card[data-state="reading"] .chat-browse-dot { background: #f5b942; }
+.chat-browse-card[data-state="need"] .chat-browse-dot { background: #e86060; }
+.chat-browse-card[data-state="error"] .chat-browse-dot { background: #e86060; }
+.chat-browse-card[data-state="error"] .chat-browse-host { color: #ff9b9b; }
+.chat-browse-main {
+    flex: 1 1 180px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.chat-browse-host {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+.chat-browse-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ui-muted, #8b929c);
+    font-size: 11px;
+}
+.chat-browse-toggle {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+.chat-browse-toggle[hidden] { display: none; }
+.chat-browse-body {
+    flex: 1 1 100%;
+    border-top: 1px solid var(--ui-line, #343b4c);
+    padding-top: 6px;
+}
+.chat-browse-body[hidden] { display: none; }
+.chat-browse-text {
+    margin: 0 0 6px;
+    max-height: 180px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--ui-muted, #b7bcc5);
+    font-size: 11px;
+    line-height: 1.6;
+}
+.chat-browse-link {
+    color: var(--accent, #7aa2e3);
+    font-size: 11px;
+    text-decoration: none;
+}
+.chat-browse-shot {
+    flex: 0 0 120px;
+    max-width: 120px;
+    border-radius: 6px;
+}
+.chat-browse-shot[hidden] { display: none; }

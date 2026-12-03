@@ -4,15 +4,26 @@
     const tracked = new Map();
     let scheduled = false, watching = false;
     // 测试桩 / 轻量元素可能没有 getClientRects，此时按「已挂载即可见」处理。
-    const visible = el => !!el.isConnected && (typeof el.getClientRects !== 'function' || el.getClientRects().length > 0);
+    const visible = el => !!el.isConnected && !el.hidden && (typeof el.getClientRects !== 'function' || el.getClientRects().length > 0);
+    const menuOpen = el => visible(el) && (!el.classList?.contains('anima-ctrl-menu')
+        || ['is-open', 'open', 'force-open'].some(name => el.classList.contains(name)));
     const anchorObserver = window.ResizeObserver ? new ResizeObserver(() => schedule()) : null;
+    let mutationObserver = null;
+
+    function forget(menu) {
+        const old = tracked.get(menu);
+        tracked.delete(menu);
+        if (old && anchorObserver && ![...tracked.values()].some(entry => entry.anchor === old.anchor)) anchorObserver.unobserve(old.anchor);
+        if (!tracked.size && watching) { mutationObserver.disconnect(); watching = false; }
+    }
 
     function place(menu, anchor, options = {}) {
+        if (!menuOpen(menu) || !visible(anchor)) { forget(menu); return; }
+        if (tracked.has(menu) && tracked.get(menu).anchor !== anchor) forget(menu);
         const isNew = !tracked.has(menu);
         tracked.set(menu, {anchor, options});
         if (isNew && anchorObserver && anchor && anchor.isConnected) anchorObserver.observe(anchor);
         startWatch();
-        if (!visible(menu) || !visible(anchor)) return;
 
         const margin = 12, gap = 8;
         const bodyRect = document.body.getBoundingClientRect();
@@ -49,27 +60,29 @@
     }
 
     // 忽略菜单自身 style 变更造成的 mutation，否则 place() 写 left/top 会无限自激。
-    function ownMenuMutation(target) {
-        for (const menu of tracked.keys()) if (menu === target || menu.contains(target)) return true;
-        return false;
+    function ownMenuMutation(mutation) {
+        return mutation.type === 'attributes' && mutation.attributeName === 'style'
+            && tracked.has(mutation.target) && menuOpen(mutation.target);
     }
     function startWatch() {
         if (watching || !window.MutationObserver) return;
         watching = true;
-        new MutationObserver(list => {
+        mutationObserver = mutationObserver || new MutationObserver(list => {
             if (!tracked.size) return;
-            if (list.every(m => ownMenuMutation(m.target))) return;
+            if (list.every(ownMenuMutation)) return;
             schedule();
-        }).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden']});
+        });
+        mutationObserver.observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden']});
     }
     function schedule(event) {
+        if (!tracked.size) return;
         if (event?.type === 'scroll' && [...tracked.keys()].some(menu => menu === event.target || menu.contains(event.target))) return;
         if (scheduled) return;
         scheduled = true;
         requestAnimationFrame(() => {
             scheduled = false;
             for (const [menu, {anchor, options}] of tracked) {
-                if (!menu.isConnected) { tracked.delete(menu); continue; }
+                if (!menuOpen(menu) || !visible(anchor)) { forget(menu); continue; }
                 place(menu, anchor, options);
             }
         });

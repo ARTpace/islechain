@@ -1,16 +1,17 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>贴图重绘</title>
 <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
 <link rel="stylesheet" href="/static/css/model-picker.css?v=6fbbb18c31c328d9">
 <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
 
 <style>
   html,body{height:100%;margin:0}
@@ -245,11 +246,11 @@ drop.addEventListener('drop', (event) => {
   takeModelFile(event.dataTransfer.files && event.dataTransfer.files[0]);
 });
 </script>
-<script src="/static/modules/model-availability.js?v=5f825fd5993f2e33"></script>
+<script src="/static/modules/model-availability.js?v=1f56cd623c64d108"></script>
 <script src="/static/modules/model-availability-filter.js?v=2ee9477546200bfa"></script>
 <script src="/static/modules/model-picker.js?v=1d510e65fd1f2790"></script>
 <script src="/static/modules/comfy-status.js?v=04093b85971c2806"></script>
-<script src="/static/modules/comfy-tool-runtime.js?v=47c0bfc41b9f0293"></script>
+<script src="/static/modules/comfy-tool-runtime.js?v=e17df00354f21d4c"></script>
 <script>
 const partSelect = document.getElementById('part');
 const shot = document.getElementById('shot');

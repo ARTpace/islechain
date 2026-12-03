@@ -6,6 +6,7 @@
     const $ = id => document.getElementById(id);
     const state = {configs: [], view: 'list', activeId: '', tools: {}};
     const saves = new Map();
+    const runSettingTask = SettingsCards.gate();
 
     async function api(path, method = 'GET', body) {
         const options = {method, headers:{'Content-Type':'application/json','X-Art-MCP':'1'}};
@@ -41,35 +42,27 @@
     function activeConfig() { return state.configs.find(item => item.id === state.activeId); }
     function toolCount(config) { return (config.enabledTools || []).length; }
 
-    async function refresh() {
-        const data = await api('/servers');
-        state.configs = data.servers || [];
-        render();
+    function refresh() {
+        return runSettingTask('refresh', async () => {
+            const host = $('servers');
+            host?.setAttribute('aria-busy','true');
+            notice('正在读取服务列表…');
+            try { const data = await api('/servers'); state.configs = data.servers || []; render(); notice(''); }
+            catch (error) {
+                if (!state.configs.length) $('summary').textContent = '服务列表读取失败，可点击刷新重试。';
+                throw error;
+            }
+            finally { host?.removeAttribute('aria-busy'); }
+        });
     }
 
     function renderTile(config) {
         const off = !config.enabled;
-        const ep = endpoint(config) || '—';
-        return '<div class="mcp-tile' + (off ? ' is-off' : '') + '" data-open="' + esc(config.id)
-            + '" role="button" tabindex="0" title="点击查看详情">'
-            + '<div class="mcp-tile-top">'
-            + '<span class="mcp-tile-mark">' + esc(String(config.id || '?').slice(0, 1).toUpperCase()) + '</span>'
-            + '<span class="mcp-tile-name">' + esc(config.id) + '</span>'
-            + '<span class="sk-state" data-state="' + (off ? 'off' : 'ready') + '" title="' + (off ? '已停用' : '已启用') + '"><i></i></span>'
-            + '</div>'
-            + '<div class="mcp-tile-meta">'
-            + '<span><b>' + esc(config.transport || 'http') + '</b></span>'
-            + '<span>工具 <b>' + toolCount(config) + '</b> 已授权</span>'
-            + (config.trustTools ? '<span class="mcp-tile-tag">已信任</span>' : '')
-            + (config.gameEnabled ? '<span class="mcp-tile-tag">游戏</span>' : '')
-            + '</div>'
-            + '<div class="mcp-tile-endpoint" title="' + esc(ep) + '">' + esc(ep) + '</div>'
-            + '<div class="mcp-tile-foot">'
-            + '<span class="mcp-tile-hint">' + (off ? '停用中' : '点击查看详情 ›') + '</span>'
-            + '<span class="sk-switch' + (off ? '' : ' is-on') + '" data-toggle="' + esc(config.id)
-            + '" data-enabled="' + (off ? 'false' : 'true') + '" role="switch" aria-checked="' + (off ? 'false' : 'true')
-            + '" title="' + (off ? '启用' : '停用') + '"></span>'
-            + '</div></div>';
+        return SettingsCards.tile({prefix:'mcp',id:config.id,name:config.id,
+            mark:String(config.id || '?').slice(0,1).toUpperCase(),enabled:!off,status:off?'off':'ready',
+            endpoint:endpoint(config) || '—',hint:off?'停用中':'点击查看详情 ›',
+            meta:'<span><b>'+esc(config.transport || 'http')+'</b></span><span>工具 <b>'+toolCount(config)+'</b> 已授权</span>'
+                +(config.trustTools?'<span class="mcp-tile-tag">已信任</span>':'')+(config.gameEnabled?'<span class="mcp-tile-tag">游戏</span>':'')});
     }
 
     function renderToolList(config) {
@@ -143,7 +136,7 @@
         render();
         try { window.scrollTo(0, 0); } catch (e) {}
     }
-    function showList() { state.view = 'list'; state.activeId = ''; render(); }
+    function showList() { const id=state.activeId; state.view = 'list'; state.activeId = ''; render(); SettingsCards.focusCard($('servers'),id); }
 
     async function update(config, changes) {
         // 同一服务的连续保存排队，避免后到的请求覆盖先到的。
@@ -232,8 +225,13 @@
         if (nav) { if (nav.dataset.nav === 'back') showList(); return; }
         const tog = ev.target.closest('[data-toggle]');
         if (tog) {
+            if (tog.disabled) return;
             const config = state.configs.find(item => item.id === tog.dataset.toggle);
-            if (config) await toggle(config, tog.dataset.enabled !== 'true');
+            if (config) {
+                tog.disabled = true;
+                try { await runSettingTask('toggle:'+config.id, () => toggle(config, tog.dataset.enabled !== 'true')); }
+                finally { tog.disabled = false; }
+            }
             return;
         }
         const open = ev.target.closest('[data-open]');
@@ -271,11 +269,7 @@
             changeTool(config, Number(target.dataset.toolIndex), target.checked);
         }
     });
-    document.addEventListener('keydown', function (ev) {
-        if (ev.key !== 'Enter' && ev.key !== ' ') return;
-        const el = ev.target.closest && ev.target.closest('[data-open]');
-        if (el) { ev.preventDefault(); showDetail(el.dataset.open); }
-    });
+    SettingsCards.bindNavigation(document, showDetail);
 
     $('save').onclick = () => importConfig().catch(error => notice(error.message));
     refresh().catch(error => notice(error.message));

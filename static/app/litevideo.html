@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="/static/logo.png" type="image/png">
     <title>视频生成 | IsleChain</title>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
     <script>
         (function(){
             try {
@@ -22,8 +23,9 @@
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+    <script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
@@ -31,10 +33,11 @@
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
     <!-- Gallery 模块（与生图页面一致的工具栏/收藏/搜索/批量管理/Lightbox） -->
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
-<script src="/static/modules/gallery/bundle.js?v=43232429acddf66d"></script>
+<script src="/static/modules/gallery/bundle.js?v=94858d739a49e70b"></script>
     <!-- LoRA 共享组件 -->
     <script src="/static/modules/lora-manager.js?v=3d67609bee7d8a42"></script>
-    <link rel="stylesheet" href="/static/app/lora-picker.css?v=f8f1854a2fdb188d">
+    <script src="/static/modules/lora-active-bar.js?v=54d430f7ed66ed1a"></script>
+    <link rel="stylesheet" href="/static/app/lora-picker.css?v=839c9c1f6cf1cc9b">
     <script src="/static/app/lora-picker.js?v=864536abc854549f"></script>
     <script src="/static/modules/asset-library.js?v=f2bc32d05348901e"></script>
     <!-- 智能提示词模块（复用文生图页面 AI 提示词功能） -->
@@ -794,66 +797,6 @@ body.studio-theme-dark .lv-prompt-pop-btn.primary { color:var(--ui-text); }
     body.studio-theme-dark .lv-lib-import-btn { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
     body.studio-theme-dark .lv-lib-import-btn:hover { border-color: rgba(0, 240, 255, .5); color: #00f0ff; }
 
-    /* 通用 Toast 浮层提示（AI 编剧等操作的明确反馈） */
-    .lv-toast-wrap {
-        position: fixed;
-        top: 18px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 9999;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 8px;
-        pointer-events: none;
-    }
-    .lv-toast {
-        pointer-events: auto;
-        max-width: 80vw;
-        padding: 10px 18px;
-        border-radius: 10px;
-        font-size: 13px;
-        line-height: 1.45;
-        color: var(--ui-text);
-        background: rgba(34, 34, 32, .95);
-        box-shadow: 0 8px 28px rgba(0, 0, 0, .38);
-        border: 1px solid rgba(255, 255, 255, .14);
-        opacity: 0;
-        transform: translateY(-10px);
-        transition: opacity .25s ease, transform .25s ease;
-        white-space: pre-wrap;
-        text-align: center;
-    }
-    .lv-toast.show { opacity: 1; transform: translateY(0); }
-    .lv-toast.success { background: rgba(33, 138, 84, .97); border-color: rgba(120, 230, 160, .5); }
-    .lv-toast.error   { background: rgba(178, 42, 42, .97);  border-color: rgba(255, 140, 140, .5); }
-    .lv-toast.info    { background: rgba(14, 116, 144, .97); border-color: rgba(0, 240, 255, .5); }
-
-    /* 段间引导询问浮窗 */
-    .lv-confirm-mask {
-        position: fixed; inset: 0; z-index: 10000;
-        display: flex; align-items: center; justify-content: center;
-        background: rgba(0, 0, 0, .55); backdrop-filter: blur(2px);
-    }
-    .lv-confirm-box {
-        width: min(380px, 86vw);
-        background: var(--bg-card, #1e1e1c);
-        border: 1px solid var(--border-strong, rgba(255, 255, 255, .16));
-        border-radius: 14px; padding: 20px 20px 16px;
-        box-shadow: 0 18px 50px rgba(0, 0, 0, .5);
-        color: var(--text-main, #f4f4f1);
-    }
-    .lv-confirm-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
-    .lv-confirm-msg { font-size: 13px; line-height: 1.6; color: var(--text-faint, rgba(255, 255, 255, .7)); margin-bottom: 18px; }
-    .lv-confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
-    .lv-confirm-btn {
-        padding: 8px 16px; border-radius: 9px; font-size: 13px; cursor: pointer;
-        border: 1px solid var(--border-strong, rgba(255, 255, 255, .22));
-        background: transparent; color: var(--text-main, #f4f4f1);
-        transition: all .15s;
-    }
-    .lv-confirm-btn:hover { filter: brightness(1.15); }
-    .lv-confirm-ok { background: var(--primary); color: var(--ui-text); border-color: var(--primary); font-weight: 600; }
 
 </style>
 
@@ -1922,71 +1865,15 @@ function status(msg, active) {
     el.className = 'lv-status' + (active ? ' active' : '');
 }
 
-// 浮层 Toast 提示：明确反馈操作结果（如 AI 编剧生成成功/失败），自动消失
+// 页面保留旧调用入口，提示与普通确认交给公共组件。
 function showToast(msg, type) {
-    type = type || 'info';
-    let wrap = document.getElementById('lvToastWrap');
-    if (!wrap) {
-        wrap = document.createElement('div');
-        wrap.id = 'lvToastWrap';
-        wrap.className = 'lv-toast-wrap';
-        document.body.appendChild(wrap);
-    }
-    const t = document.createElement('div');
-    t.className = 'lv-toast ' + type;
-    t.textContent = msg;
-    wrap.appendChild(t);
-    // 下一帧加 .show 触发进入动画
-    requestAnimationFrame(function () { t.classList.add('show'); });
-    setTimeout(function () {
-        t.classList.remove('show');
-        setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 320);
-    }, 3200);
+    return UIKit.toast(msg, {type: type === 'success' ? 'ok' : (type || 'info'), timeout: 3200});
 }
-// 通用确认浮窗，返回 Promise<boolean>（确定=true / 取消或点遮罩=false）
 function showConfirmDialog(opts) {
     opts = opts || {};
-    return new Promise(function (resolve) {
-        let mask = document.getElementById('lvConfirmMask');
-        if (!mask) {
-            mask = document.createElement('div');
-            mask.id = 'lvConfirmMask';
-            mask.className = 'lv-confirm-mask';
-            mask.innerHTML =
-                '<div class="lv-confirm-box">' +
-                    '<div class="lv-confirm-title"></div>' +
-                    '<div class="lv-confirm-msg"></div>' +
-                    '<div class="lv-confirm-actions">' +
-                        '<button type="button" class="lv-confirm-btn lv-confirm-cancel"></button>' +
-                        '<button type="button" class="lv-confirm-btn lv-confirm-ok"></button>' +
-                    '</div>' +
-                '</div>';
-            document.body.appendChild(mask);
-        }
-        mask.querySelector('.lv-confirm-title').textContent = opts.title || '确认';
-        mask.querySelector('.lv-confirm-msg').textContent = opts.message || '';
-        const okBtn = mask.querySelector('.lv-confirm-ok');
-        const cancelBtn = mask.querySelector('.lv-confirm-cancel');
-        okBtn.textContent = opts.okText || '确定';
-        cancelBtn.textContent = opts.cancelText || '取消';
-
-        let done = false;
-        function cleanup() {
-            if (done) return;
-            done = true;
-            mask.style.display = 'none';
-            okBtn.removeEventListener('click', onOk);
-            cancelBtn.removeEventListener('click', onCancel);
-            mask.removeEventListener('click', onMask);
-        }
-        function onOk(e) { e.stopPropagation(); cleanup(); resolve(true); }
-        function onCancel(e) { e.stopPropagation(); cleanup(); resolve(false); }
-        function onMask(e) { if (e.target === mask) { cleanup(); resolve(false); } }
-
-        okBtn.addEventListener('click', onOk);
-        cancelBtn.addEventListener('click', onCancel);
-        mask.addEventListener('click', onMask);
-        mask.style.display = 'flex';
+    return UIKit.confirm({
+        title: opts.title || '确认', body: opts.message || '',
+        okText: opts.okText, cancelText: opts.cancelText
     });
 }
 // 整条多片段生成时，若未开启段间引导，弹窗询问是否开启（确定则自动开启后继续生成）
@@ -2010,17 +1897,14 @@ async function maybePromptContinuity() {
         }
     }
 }
+const videoProgress = ComfyProgress.create({container:'progress',fill:'progressBar',percent:null,status:'overlayMsg'}, {visibility:'display'});
 function showProgress(pct, msg) {
-    document.getElementById('progress').style.display = 'block';
-    document.getElementById('progressBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
-    if (msg) {
-        const m = document.getElementById('overlayMsg');
-        m.textContent = msg;
-        m.style.display = 'block';
-    }
+    videoProgress.show();
+    videoProgress.paint(pct, msg);
+    if (msg) document.getElementById('overlayMsg').style.display = 'block';
 }
 function hideProgress() {
-    document.getElementById('progress').style.display = 'none';
+    videoProgress.hide();
     document.getElementById('overlayMsg').style.display = 'none';
 }
 function randSeed() {
@@ -2850,45 +2734,62 @@ function _editableRangeBeforeCursor(editable, cursorRange, charOffset) {
     return r;
 }
 // contenteditable 版 @ 引用浮层（主提示词框用；textarea 版 bindRefMention 仍用于悬浮窗）
-function bindRefMentionEditable(editableEl, mentionEl) {
-    if (!editableEl || !mentionEl || editableEl.dataset.mentionBound) return;
-    editableEl.dataset.mentionBound = '1';
+function bindRefMentionMenu(inputEl, mentionEl, { getContext, getAnchor, insert }) {
+    if (!inputEl || !mentionEl || inputEl.dataset.mentionBound) return;
+    inputEl.dataset.mentionBound = '1';
     let items = [], active = 0, ctx = null;
     function highlight() {
-        mentionEl.querySelectorAll('.lv-mention-item').forEach(function (el, i) {
-            el.classList.toggle('active', i === active);
-        });
+        mentionEl.querySelectorAll('.lv-mention-item').forEach((el, i) => el.classList.toggle('active', i === active));
     }
     function close() {
         mentionEl.classList.remove('open');
         mentionEl.innerHTML = '';
         ctx = null;
     }
-    function render(query) {
-        items = collectRefMentions(query);
+    function choose(item) { if (ctx) insert(ctx, item, close); }
+    function onInput() {
+        const next = getContext();
+        if (!next) { if (mentionEl.classList.contains('open')) close(); return; }
+        ctx = next;
+        items = collectRefMentions(ctx.query);
         active = 0;
-        if (items.length === 0) { close(); return; }
+        if (!items.length) { close(); return; }
         mentionEl.innerHTML = renderRefMentionItemsHtml(items);
         if (window.lucide) window.lucide.createIcons();
         mentionEl.classList.add('open');
-        const rect = editableEl.getBoundingClientRect();
-        let caretLeft = rect.left, caretTop = rect.top;
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount) {
-            const cr = sel.getRangeAt(0).getBoundingClientRect();
-            if (cr && (cr.left || cr.top)) { caretLeft = cr.left; caretTop = cr.bottom; }
-        }
-        const w = Math.max(200, Math.min(rect.width - 12, 480));
-        let left = rect.left + Math.min(caretLeft - rect.left, Math.max(0, rect.width - 90));
-        let top = caretTop + 4;
-        const h = mentionEl.offsetHeight || 240;
-        if (top + h > window.innerHeight - 4) top = caretTop - h - 4;
-        if (top < 4) top = 4;
-        if (left + w > window.innerWidth - 4) left = Math.max(4, window.innerWidth - w - 4);
-        mentionEl.style.width = w + 'px';
-        mentionEl.style.left = left + 'px';
-        mentionEl.style.top = top + 'px';
+        const rect = inputEl.getBoundingClientRect(), caret = getAnchor(ctx);
+        const width = Math.max(200, Math.min(rect.width - 12, 480));
+        let left = rect.left + Math.min(caret.left - rect.left, Math.max(0, rect.width - 90));
+        let top = caret.below + 4;
+        const height = mentionEl.offsetHeight || 240;
+        if (top + height > window.innerHeight - 4) top = caret.above - height - 4;
+        if (left + width > window.innerWidth - 4) left = Math.max(4, window.innerWidth - width - 4);
+        Object.assign(mentionEl.style, {width: width + 'px', left: left + 'px', top: Math.max(4, top) + 'px'});
+        highlight();
     }
+    inputEl.addEventListener('input', onInput);
+    inputEl.addEventListener('click', onInput);
+    inputEl.addEventListener('keyup', e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) onInput(); });
+    inputEl.addEventListener('keydown', e => {
+        if (!mentionEl.classList.contains('open') || !items.length) return;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault(); active = (active + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; highlight();
+        } else if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault(); e.stopPropagation(); choose(items[active]);
+        } else if (e.key === 'Escape') {
+            e.preventDefault(); e.stopPropagation(); close();
+        }
+    });
+    mentionEl.addEventListener('mousedown', e => e.preventDefault());
+    mentionEl.addEventListener('click', e => {
+        const el = e.target.closest('.lv-mention-item');
+        if (!el) return;
+        const type = el.dataset.t, idx = parseInt(el.dataset.i, 10), arr = _refArray(type);
+        if (arr[idx]) choose({token: _refToken(type, idx), type, idx, r: arr[idx]});
+    });
+    document.addEventListener('click', e => { if (!mentionEl.contains(e.target) && e.target !== inputEl) close(); });
+}
+function bindRefMentionEditable(editableEl, mentionEl) {
     function getContext() {
         const sel = window.getSelection();
         if (!sel || !sel.rangeCount) return null;
@@ -2902,7 +2803,7 @@ function bindRefMentionEditable(editableEl, mentionEl) {
         const query = (m[3] || '') + (m[4] || '');
         return { atIndex, query, range: range.cloneRange(), beforeLen: pre.length };
     }
-    function insert(item) {
+    function insert(ctx, item, close) {
         if (!ctx) return;
         const charOffset = ctx.beforeLen - ctx.atIndex;   // 从 @ 到光标字符数
         const startRange = _editableRangeBeforeCursor(editableEl, ctx.range, charOffset);
@@ -2927,37 +2828,15 @@ function bindRefMentionEditable(editableEl, mentionEl) {
         editableEl.focus();
         editableEl.dispatchEvent(new Event('input', { bubbles: true }));
     }
-    function onInput() {
-        const c = getContext();
-        if (!c) { if (mentionEl.classList.contains('open')) close(); return; }
-        ctx = c;
-        render(c.query);
-        highlight();
+    function getAnchor() {
+        const rect = editableEl.getBoundingClientRect();
+        const sel = window.getSelection();
+        const caret = sel?.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+        const valid = caret && (caret.left || caret.top);
+        const top = valid ? caret.bottom : rect.top;
+        return {left: valid ? caret.left : rect.left, below: top, above: top};
     }
-    editableEl.addEventListener('input', onInput);
-    editableEl.addEventListener('click', onInput);
-    editableEl.addEventListener('keyup', function (e) {
-        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(e.key) >= 0) onInput();
-    });
-    editableEl.addEventListener('keydown', function (e) {
-        if (!mentionEl.classList.contains('open') || items.length === 0) return;
-        if (e.key === 'ArrowDown') { e.preventDefault(); active = (active + 1) % items.length; highlight(); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); active = (active - 1 + items.length) % items.length; highlight(); }
-        else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); insert(items[active]); }
-        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-    });
-    mentionEl.addEventListener('mousedown', function (e) { e.preventDefault(); });
-    mentionEl.addEventListener('click', function (e) {
-        const el = e.target.closest('.lv-mention-item');
-        if (!el) return;
-        const type = el.dataset.t;
-        const idx = parseInt(el.dataset.i, 10);
-        const arr = _refArray(type);
-        if (arr[idx]) insert({ token: _refToken(type, idx), type, idx, r: arr[idx] });
-    });
-    document.addEventListener('click', function (e) {
-        if (!mentionEl.contains(e.target) && e.target !== editableEl) close();
-    });
+    bindRefMentionMenu(editableEl, mentionEl, {getContext, getAnchor, insert});
 }
 // 悬停 chip 显示大图预览
 function initPromptHoverPreview() {
@@ -3524,44 +3403,6 @@ function getCaretCoordinates(el, position) {
 }
 
 function bindRefMention(textareaEl, mentionEl) {
-    if (!textareaEl || !mentionEl || textareaEl.dataset.mentionBound) return;
-    textareaEl.dataset.mentionBound = '1';
-
-    let items = [];      // 当前浮层列表: { token, type, idx, r }
-    let active = 0;      // 高亮项索引
-    let ctx = null;      // 当前 @ 上下文 { atIndex, query }
-
-    function highlight() {
-        mentionEl.querySelectorAll('.lv-mention-item').forEach((el, i) => {
-            el.classList.toggle('active', i === active);
-        });
-    }
-    function render(query) {
-        items = collectRefMentions(query);
-        active = 0;
-        if (items.length === 0) { close(); return; }
-        mentionEl.innerHTML = renderRefMentionItemsHtml(items);
-        if (window.lucide) window.lucide.createIcons();
-        mentionEl.classList.add('open');
-        // 贴在 @ 文字附近(fixed + 光标像素坐标)，而非文本框底部
-        const rect = textareaEl.getBoundingClientRect();
-        const caret = getCaretCoordinates(textareaEl, ctx ? ctx.atIndex : textareaEl.selectionStart);
-        const w = Math.max(200, Math.min(rect.width - 12, 480));
-        let left = rect.left + Math.min(caret.left, Math.max(0, rect.width - 90));
-        let top = rect.top + caret.top + caret.height + 4;   // @ 文字下一行
-        const h = mentionEl.offsetHeight || 240;
-        if (top + h > window.innerHeight - 4) top = rect.top + caret.top - h - 4; // 下方放不下则转到上方
-        if (top < 4) top = 4;
-        if (left + w > window.innerWidth - 4) left = Math.max(4, window.innerWidth - w - 4);
-        mentionEl.style.width = w + 'px';
-        mentionEl.style.left = left + 'px';
-        mentionEl.style.top = top + 'px';
-    }
-    function close() {
-        mentionEl.classList.remove('open');
-        mentionEl.innerHTML = '';
-        ctx = null;
-    }
     function getContext() {
         const pos = textareaEl.selectionStart;
         const before = textareaEl.value.slice(0, pos);
@@ -3572,14 +3413,7 @@ function bindRefMention(textareaEl, mentionEl) {
         const query = (m[3] || '') + (m[4] || '');
         return { atIndex, query };
     }
-    function onInput() {
-        const c = getContext();
-        if (!c) { if (mentionEl.classList.contains('open')) close(); return; }
-        ctx = c;
-        render(c.query);
-        highlight();
-    }
-    function insert(item) {
+    function insert(ctx, item, close) {
         if (!ctx) return;
         const val = textareaEl.value;
         const pos = textareaEl.selectionStart;
@@ -3591,37 +3425,12 @@ function bindRefMention(textareaEl, mentionEl) {
         textareaEl.focus();
         textareaEl.dispatchEvent(new Event('input', { bubbles: true })); // 同步字数/其它监听
     }
-    textareaEl.addEventListener('input', onInput);
-    textareaEl.addEventListener('click', onInput);
-    textareaEl.addEventListener('keyup', e => {
-        if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(e.key) >= 0) onInput();
-    });
-    textareaEl.addEventListener('keydown', e => {
-        if (!mentionEl.classList.contains('open') || items.length === 0) return;
-        if (e.key === 'ArrowDown') {
-            e.preventDefault(); active = (active + 1) % items.length; highlight();
-        } else if (e.key === 'ArrowUp') {
-            e.preventDefault(); active = (active - 1 + items.length) % items.length; highlight();
-        } else if (e.key === 'Enter' || e.key === 'Tab') {
-            e.preventDefault(); e.stopPropagation(); insert(items[active]);
-        } else if (e.key === 'Escape') {
-            e.preventDefault(); e.stopPropagation(); close(); // 阻止冒泡，避免关掉整个悬浮窗口
-        }
-    });
-    // 点击浮层项插入(用 mousedown 阻止失焦, 保证 click 能触发)
-    mentionEl.addEventListener('mousedown', e => e.preventDefault());
-    mentionEl.addEventListener('click', e => {
-        const el = e.target.closest('.lv-mention-item');
-        if (!el) return;
-        const type = el.dataset.t;
-        const idx = parseInt(el.dataset.i, 10);
-        const arr = _refArray(type);
-        if (arr[idx]) insert({ token: _refToken(type, idx), type, idx, r: arr[idx] });
-    });
-    // 点击别处关闭
-    document.addEventListener('click', e => {
-        if (!mentionEl.contains(e.target) && e.target !== textareaEl) close();
-    });
+    function getAnchor(ctx) {
+        const rect = textareaEl.getBoundingClientRect();
+        const caret = getCaretCoordinates(textareaEl, ctx.atIndex);
+        return {left: rect.left + caret.left, below: rect.top + caret.top + caret.height, above: rect.top + caret.top};
+    }
+    bindRefMentionMenu(textareaEl, mentionEl, {getContext, getAnchor, insert});
 }
 // ============= Lightbox 预览 =============
 function openRefLightbox(type, url, name) {
@@ -3729,14 +3538,6 @@ if (document.readyState === 'loading') {
 } else {
     _initRefLightbox();
 }
-// 绑定 lightbox 全局事件(只需一次, 多个 thumbnail 共享)
-function _initRefLightbox() { bindRefLightbox(); }
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', _initRefLightbox);
-} else {
-    _initRefLightbox();
-}
-
 // 提交前逐个上传到 ComfyUI, 返回按类型分组的 { image:[...], video:[...], audio:[...] }
 // 已上传过的跳过 (comfyName 已有值)
 async function uploadAllRefs() {
@@ -5261,7 +5062,8 @@ function syncLorasToLoraManager() {
     LoraManager.saveConfig();
 }
 
-// 渲染 LoRA 激活栏(使用共享 lac-card 样式, 与 zimage 完全一致)
+// 共享卡片视图，视频片段状态与计数仍由本页管理。
+var loraActiveView;
 function renderLoraActiveBar() {
     var bar = document.getElementById('loraActiveBar');
     var emptyWrap = document.getElementById('loraEmpty');
@@ -5272,73 +5074,23 @@ function renderLoraActiveBar() {
     var n = (currentLoras || []).length;
     if (refLoraCount) refLoraCount.textContent = n;
     if (refCount) refCount.textContent = (refImages || []).length + (refVideos || []).length + (refAudios || []).length + n;
-    // 空状态：显示「点击添加」拖放区, 隐藏横滚栈（与其它参考 Tab 一致）
-    if (!n) {
-        bar.innerHTML = '';
-        if (emptyWrap) emptyWrap.style.display = '';
-        if (stackWrap) stackWrap.style.display = 'none';
-        return;
-    }
-    if (emptyWrap) emptyWrap.style.display = 'none';
-    if (stackWrap) stackWrap.style.display = '';
-    var htmls = [];
-    currentLoras.forEach(function(item, idx) {
-        var name = item.name || '';
-        var strength = ((item.strength != null ? Number(item.strength) : 0.8)).toFixed(2);
-        var previewUrl = '';
-        if (typeof LoraManager !== 'undefined') {
-            var loraMap = LoraManager.state && LoraManager.state.loraMap;
-            if (loraMap && loraMap[name] && loraMap[name].preview) previewUrl = loraMap[name].preview;
-        }
-        var baseName = name.split(/[/\\]/).pop();
-        htmls.push('<span class="lac-card" data-name="' + baseName.replace(/"/g,'&quot;') + '">');
-        var actionsHtml = '<span class="lac-actions-top">'
-            + '<button type="button" class="lac-action-btn lac-action-remove" onclick="loraVideoRemove(' + idx + ')" title="移除">×</button>'
-            + '</span>';
-        if (previewUrl) {
-            htmls.push('<span class="lac-cover"><img src="' + previewUrl + '" alt="" loading="lazy" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'lac-cover-empty\')"><span class="lac-strength-badge" id="lvLoraBadge' + idx + '"></span>' + actionsHtml + '<span class="lac-slider-inner"><input type="range" min="0" max="2" step="0.05" value="' + strength + '" class="lac-slider" oninput="loraVideoSetStrength(' + idx + ',this.value)" onchange="loraVideoHideStrength(' + idx + ')"></span></span>');
-        } else {
-            var _initial = ((baseName[0]) || 'L').toUpperCase();
-            htmls.push('<span class="lac-cover lac-cover-empty"><span class="lac-cover-ph">' + _initial + '</span><span class="lac-strength-badge" id="lvLoraBadge' + idx + '"></span>' + actionsHtml + '<span class="lac-slider-inner"><input type="range" min="0" max="2" step="0.05" value="' + strength + '" class="lac-slider" oninput="loraVideoSetStrength(' + idx + ',this.value)" onchange="loraVideoHideStrength(' + idx + ')"></span></span>');
-        }
-        htmls.push('<span class="lac-hover-name">' + baseName.replace(/</g,'&lt;') + '</span>');
-        htmls.push('</span>');
+    if (!loraActiveView) loraActiveView = LoraActiveBar.create(bar, {
+        preview: item => typeof LoraManager !== 'undefined' ? LoraManager.state.loraMap?.[item.name]?.preview || '' : '',
+        onStrength: (idx, value) => {
+            if (!currentLoras[idx]) return;
+            currentLoras[idx].strength = value;
+            syncLorasToSegment();
+            if (typeof scheduleSaveDraft === 'function') scheduleSaveDraft();
+        },
+        onRemove: idx => window.loraVideoRemove(idx),
+        onAdd: () => loraVideoAdd()
     });
-    // 末尾追加「添加」磁贴（与图片/视频/音频 Tab 一致, 点击继续添加）
-    htmls.push('<div class="lv-ref-add-tile" role="button" tabindex="0" title="添加 LoRA" onclick="loraVideoAdd()">'
-        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>'
-        + '<span>添加</span></div>');
-    bar.innerHTML = htmls.join('');
+    if (emptyWrap) emptyWrap.style.display = n ? 'none' : '';
+    if (stackWrap) stackWrap.style.display = n ? '' : 'none';
+    loraActiveView.render(currentLoras);
 }
 
-// LoRA 激活栏操作函数(全局, 供内联 onclick 调用)
-window._lvLoraTimers = {};
-window.loraVideoSetStrength = function(idx, val) {
-    if (currentLoras && currentLoras[idx]) {
-        currentLoras[idx].strength = parseFloat(val);
-        syncLorasToSegment();
-        if (typeof scheduleSaveDraft === 'function') scheduleSaveDraft();
-    }
-    var badge = document.getElementById('lvLoraBadge' + idx);
-    if (badge) {
-        badge.textContent = parseFloat(val).toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-        badge.classList.add('show');
-        var _card = badge.closest('.lac-card');
-        if (_card) _card.classList.add('lac-dragging');
-    }
-    if (window._lvLoraTimers[idx]) clearTimeout(window._lvLoraTimers[idx]);
-};
-window.loraVideoHideStrength = function(idx) {
-    if (window._lvLoraTimers[idx]) clearTimeout(window._lvLoraTimers[idx]);
-    window._lvLoraTimers[idx] = setTimeout(function() {
-        var badge = document.getElementById('lvLoraBadge' + idx);
-        if (badge) {
-            badge.classList.remove('show');
-            var _card = badge.closest('.lac-card');
-            if (_card) _card.classList.remove('lac-dragging');
-        }
-    }, 700);
-};
+// 数据操作保留视频片段归属和草稿保存语义。
 window.loraVideoRemove = function(idx) {
     if (currentLoras && currentLoras.length > idx) {
         currentLoras.splice(idx, 1);
@@ -6104,15 +5856,14 @@ function showClipContextMenu(e, seg) {
         + '<div class="lv-ctx-item" data-action="delete"><i data-lucide="trash-2"></i> 删除片段</div>'
         + (canClear ? '<div class="lv-ctx-item" data-action="clearMedia"><i data-lucide="eraser"></i> 清除视频</div>' : '')
         + '<div class="lv-ctx-item" data-action="replace"><i data-lucide="refresh-cw"></i> 替换视频</div>';
-    menu.style.left = e.clientX + 'px';
-    menu.style.top = e.clientY + 'px';
     document.body.appendChild(menu);
     if (window.lucide) window.lucide.createIcons();
     _ctxMenu = menu;
-    // 点击外部关闭
-    requestAnimationFrame(() => {
-        document.addEventListener('mousedown', _onCtxMouseDown, { once: true });
+    const surface = UIKit.menuSurface(menu, {
+        items: '.lv-ctx-item',
+        onClose: () => { surface.destroy(); menu.remove(); if (_ctxMenu === menu) _ctxMenu = null; }
     });
+    surface.open({x:e.clientX, y:e.clientY}, e.currentTarget);
     menu.addEventListener('click', (ev) => {
         const item = ev.target.closest('.lv-ctx-item');
         if (!item) return;
@@ -6124,10 +5875,7 @@ function showClipContextMenu(e, seg) {
     });
 }
 function hideClipContextMenu() {
-    if (_ctxMenu) { _ctxMenu.remove(); _ctxMenu = null; }
-}
-function _onCtxMouseDown(e) {
-    if (_ctxMenu && !_ctxMenu.contains(e.target)) hideClipContextMenu();
+    if (_ctxMenu) { UIKit.menuSurface(_ctxMenu).destroy(); _ctxMenu = null; }
 }
 
 function updateDirectorInfo() {

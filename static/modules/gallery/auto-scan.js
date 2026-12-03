@@ -14,7 +14,9 @@
         _initialized: false,
         _initialTimer: null,
         _intervalTimer: null,
+        _stopPolling: null,
         _scanning: false,
+        _epoch: 0,
 
         init(config = {}) {
             if (this._initialized) return;
@@ -33,17 +35,32 @@
         },
 
         destroy() {
+            this._epoch++;
             if (this._initialTimer) { clearTimeout(this._initialTimer); this._initialTimer = null; }
             if (this._intervalTimer) { clearInterval(this._intervalTimer); this._intervalTimer = null; }
+            if (this._stopPolling) { this._stopPolling(); this._stopPolling = null; }
             this._initialized = false;
         },
 
         _scheduleInitial() {
-            this._initialTimer = setTimeout(() => this.scanNewImages(), this._config.initialDelay);
+            this._initialTimer = setTimeout(() => {
+                this._initialTimer = null;
+                return this._scanIfVisible();
+            }, this._config.initialDelay);
         },
 
         _scheduleInterval() {
-            this._intervalTimer = setInterval(() => this.scanNewImages(), this._config.intervalMs);
+            if (global.PageLifecycle?.poll) {
+                this._stopPolling = global.PageLifecycle.poll(() => this._scanIfVisible(), this._config.intervalMs);
+            } else {
+                // Compatibility for standalone legacy consumers without PageLifecycle.
+                this._intervalTimer = setInterval(() => this._scanIfVisible(), this._config.intervalMs);
+            }
+        },
+
+        _scanIfVisible() {
+            if (document.hidden || global.PageLifecycle?.active === false) return;
+            return this.scanNewImages();
         },
 
         /**
@@ -53,12 +70,15 @@
         async scanNewImages() {
             if (this._scanning) return null;
             this._scanning = true;
+            const epoch = this._epoch;
+            const config = this._config;
             try {
-                const token = this._config.getToken();
-                const url = '/api/gallery/scan-new?type=' + encodeURIComponent(this._config.historyType || '') + '&token=' + encodeURIComponent(token);
+                const token = config.getToken();
+                const url = '/api/gallery/scan-new?type=' + encodeURIComponent(config.historyType || '') + '&token=' + encodeURIComponent(token);
                 const res = await fetch(url);
                 if (!res.ok) return null;
                 const data = await res.json();
+                if (epoch !== this._epoch) return null;
                 if (data.imported > 0) {
                     console.log('[AutoScan] 自动导入 ' + data.imported + ' 张新图片');
                     if (window.GalleryList) GalleryList.load(0);
@@ -75,38 +95,16 @@
         isScanning() { return this._scanning; },
 
         _runSelfTests() {
-            // 用 fake timer 验证调度，不发真实请求
-            let called = 0;
-            const origScan = this.scanNewImages.bind(this);
-            this.scanNewImages = async () => { called++; return null; };
-
+            // Startup diagnostics are read-only; behavioral tests run in isolated tests.
             Base.Test.suite('AutoScan', [
                 ['模块已挂载到 GalleryDisplay', () => NS.AutoScan === this],
                 ['_initialized=true', () => this._initialized === true],
                 ['初始定时器已设置', () => !!this._initialTimer],
-                ['周期定时器已设置', () => !!this._intervalTimer],
-                ['getToken 默认从 xy_auth_token 读', () => {
-                    // 单元测试必须保留生产环境真实 token,否则会把用户的登录态清掉
-                    const orig = Base.storage.get('xy_auth_token');
-                    Base.storage.set('xy_auth_token', 'test-token-xyz');
-                    const t = this._config.getToken();
-                    if (orig == null) {
-                        Base.storage.remove('xy_auth_token');
-                    } else {
-                        Base.storage.set('xy_auth_token', orig);
-                    }
-                    return t === 'test-token-xyz';
-                }],
-                ['destroy 清理定时器', () => {
-                    this.destroy();
-                    const cleaned = !this._initialTimer && !this._intervalTimer && !this._initialized;
-                    // 重新初始化
-                    this.init(Object.assign({}, this._config, { skipSelfTest: true }));
-                    return cleaned;
-                }],
+                ['周期调度已设置', () => !!this._stopPolling || !!this._intervalTimer],
+                ['getToken 为读取回调', () => typeof this._config.getToken === 'function'],
+                ['主动扫描 API 存在', () => typeof this.scanNewImages === 'function'],
+                ['销毁 API 存在', () => typeof this.destroy === 'function'],
             ]);
-
-            this.scanNewImages = origScan;
         }
     };
 

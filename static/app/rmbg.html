@@ -10,17 +10,17 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
     <script src="/static/modules/gallery/prompt-panel.js?v=4786dd6733e3d332"></script>
     <script src="/static/modules/gallery/actions.js?v=71da88ee426993b0"></script>
-    <script src="/static/modules/gallery/list.js?v=f871ff3312eb5ea0"></script>
+    <script src="/static/modules/gallery/list.js?v=01155e4c8d354356"></script>
 <script src="/static/modules/gallery/card.js?v=ee23162f674e66ac"></script>
     <script src="/static/modules/gallery/context-menu.js?v=f9aec83224d856c7"></script>
-    <script src="/static/modules/gallery/display.js?v=cdf991001b5fa923"></script>
+    <script src="/static/modules/gallery/display.js?v=d69839a3b0f25c97"></script>
     <link rel="stylesheet" href="/static/css/generation-ui.css?v=c087c7e3d6edfe81">
     <style>
         :root { --bg-base: #f7f7f5; --text-main: #141414; --max-w: 1280px; --easing: cubic-bezier(0.4, 0, 0.2, 1); --accent: #06b6d4; }
@@ -233,8 +233,8 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
 
 
 <style id="ui-responsive">
@@ -263,11 +263,13 @@ body { overflow-x: hidden; }
 /* 图片/结果自适应 */
 img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-width: 100%; height: auto; }
 </style>
-    <script src="/static/modules/comfy-progress.js?v=7442f623e7629c56"></script>
-    <script src="/static/modules/comfy-tool-runtime.js?v=47c0bfc41b9f0293"></script>
-    <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
+    <script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
+    <script src="/static/modules/comfyui-utils.js?v=688303b0ef09f849"></script>
+    <script src="/static/modules/comfy-tool-runtime.js?v=e17df00354f21d4c"></script>
+    <script src="/static/modules/upload-zone.js?v=32fd4d1988e9e093"></script>
+    <script src="/static/js/image-cutout-client.js?v=30b47c4b3250ffca"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
-    <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
 <script defer src="/static/modules/tool-ui.js?v=30ad7964fbac3762"></script>
 </head>
@@ -341,27 +343,8 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         async function checkServerConnection() { await tool.checkConnection(); }
 
         // 统一缩略图模块配置（一处改全处同步）
-        window.GALLERY_CONFIG = {
-            type: 'rmbg',
-            container: '#masonry',
-            trigger: '#loadMoreTrigger',
-            pageSize: 15,
-            batchSelectBtn: '#batchSelectBtn',
-            deleteSelectedBtn: '#deleteSelectedBtn',
-            selectedCount: '#selectedCount',
-            features: {
-                delete: true,
-                openFolder: true,
-                download: true,
-                copyToCanvas: false,
-                regenerate: false,
-                batchSelect: true,
-                contextMenu: true,
-                imageFallback: true,
-                modelBadge: 'auto'  // 读取 record.model 显示左上角徽标
-            }
-        };
         GalleryDisplay.init({
+            liveImages: true,
             historyType: 'rmbg',
             masonrySelector: '#masonry',
             loadMoreSelector: '#loadMoreTrigger',
@@ -437,15 +420,6 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             console.log('已加载可用抠图方案:', allModels);
         }
 
-        const socket = new WebSocket(`${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/stats`);
-        socket.onmessage = (e) => {
-            try {
-                const msg = JSON.parse(e.data);
-                if (msg.type === 'new_image' && msg.data?.type === 'rmbg') {
-                    GalleryList.pushNewImage(msg.data);
-                }
-            } catch (err) { }
-        };
 
         const uploadZone = document.getElementById('uploadZone');
         const fileInput = document.getElementById('fileInput');
@@ -456,51 +430,27 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
         UploadZone.bind(uploadZone, fileInput, handleFileUpload);
 
-        let uploadVersion = 0;
-        let uploadController = null;
-        let uploadReader = null;
-
+        let localCutoutFile = null;
+        let currentUpload;
+        const uploadImage = UploadZone.createImageUploader({
+            preview,
+            onChange: name => { uploadedImageName = name; updateGenButtonState(); },
+            onStart: () => { document.getElementById('clearImgBtn').style.display = 'flex'; setStatus('上传中...'); },
+            onUploaded: name => { setStatus('已上传: ' + name); document.getElementById('clearImgBtn').style.display = 'flex'; },
+            onError: () => { setStatus('ComfyUI 上传失败，可使用本地抠图'); updateGenButtonState(); }
+        });
         async function handleFileUpload(file) {
-            if (!file.type.startsWith('image/')) { UIKit.toast('请上传图片文件', { type: 'info' }); return; };
-            const version = ++uploadVersion;
-            uploadController?.abort();
-            uploadReader?.abort();
-            const controller = uploadController = new AbortController();
-            document.getElementById('clearImgBtn').style.display = 'flex';
-            // 先清除旧图片状态，防止拖拽覆盖时用旧文件
-            uploadedImageName = null;
-            updateGenButtonState();
-            setStatus('上传中...');
-            const reader = uploadReader = new FileReader();
-            reader.onload = (e) => {
-                if (version !== uploadVersion) return;
-                preview.src = e.target.result;
-                preview.classList.add('active');
-            };
-            reader.readAsDataURL(file);
-            const formData = new FormData();
-            formData.append('files', file);
-            try {
-                const res = await fetch('/api/upload', { method: 'POST', body: formData, signal: controller.signal });
-                if (!res.ok) throw new Error('上传失败: ' + res.status);
-                const data = await res.json();
-                if (version !== uploadVersion) return;
-                if (data.files?.length > 0) {
-                    uploadedImageName = data.files[0].comfy_name;
-                    setStatus('已上传: ' + uploadedImageName);
-                    document.getElementById('clearImgBtn').style.display = 'flex';
-                } else {
-                    throw new Error('上传返回空结果');
-                }
-            } catch (e) {
-                if (version !== uploadVersion || e.name === 'AbortError') return;
-                UIKit.toast('上传失败: ' + e.message, { type: 'error' });
-                setStatus('上传失败');
-            }
+            if (!file.type.startsWith('image/')) return uploadImage(file);
+            localCutoutFile = null;
+            const selection = uploadImage(file);
+            currentUpload = selection;
+            await selection;
+            if (currentUpload !== selection || uploadedImageName) return;
+            localCutoutFile = file;
             updateGenButtonState();
         }
 
-        function updateGenButtonState() { mainGenBtn.disabled = !uploadedImageName; }
+        function updateGenButtonState() { mainGenBtn.disabled = isGenerating || !(uploadedImageName || localCutoutFile); }
         function setStatus(text) {
             document.getElementById("statusText").innerText = text;
             document.getElementById("dotColor").className = "w-1.5 h-1.5 bg-black rounded-full";
@@ -508,9 +458,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
         function clearImage(e) {
             e.stopPropagation();
-            ++uploadVersion;
-            uploadController?.abort();
-            uploadReader?.abort();
+            uploadImage.cancel();
+            currentUpload = null;
+            localCutoutFile = null;
             uploadedImageName = null;
             document.getElementById('preview').classList.remove('active');
             document.getElementById('preview').src = '';
@@ -607,15 +557,12 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             btn.classList.toggle('on');
         }
 
-        async function handleRender() {
-            if (!uploadedImageName) { UIKit.toast("请先上传图像", { type: 'info' }); return; };
-            isGenerating = true;
-            startProgress();
-            setLoading(true);
-            const placeholder = createPlaceholder("抠图处理中");
-            document.getElementById('masonry').prepend(placeholder);
-            let ok = false;
-            try {
+        const imageTask = ComfyTool.imageTask(tool, {
+            ready: () => !!uploadedImageName,
+            placeholder: '抠图处理中', feature: '抠图', type: 'rmbg',
+            error: '抠图失败', setLoading,
+            onState: state => { isGenerating = state.busy; currentPromptId = state.promptId; },
+            build: async () => {
                 const model = modelSelect.value;
                 const background = bgSelect.value;
                 const target = document.getElementById('cutoutTarget').value.trim();
@@ -633,77 +580,48 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 if (!workflowResponse.ok) throw new Error((await workflowResponse.json()).detail || '抠图工作流加载失败');
                 const workflowData = (await workflowResponse.json()).workflow;
                 WORKFLOW_CONFIG.workflow = workflowData;
-
-                // 提交与等结果交给共享运行时：完成判定用 history 轮询，
-                // 不再依赖单次 WebSocket 事件（消息一旦丢失就会永久挂起）
-                const result = await tool.submit(workflowData, { onProgress: updateRealProgress });
-                currentPromptId = result.promptId;
-
-                // 从 ComfyUI 保存到本地 output 目录，避免 temp 被清
-                let localImageUrl = result.imageUrl;
-                try {
-                    const saveRes = await fetch(result.imageUrl.replace('/api/comfyui/view', '/api/comfyui/save-to-output') + '&feature=抠图');
-                    if (saveRes.ok) {
-                        const saveData = await saveRes.json();
-                        if (saveData.url) localImageUrl = saveData.url;
-                    }
-                } catch (e) { /* 保存失败就用原地址 */ }
-
-                const record = {
-                    timestamp: Date.now(),
-                    prompt: `模型: ${model} | 背景: ${background}`,
-                    images: [localImageUrl],
-                    type: 'rmbg',
-                    model: model
-                };
-                GalleryList.pushNewImage(record);
-                await fetch('/api/history/save', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(record)
-                });
-                placeholder.remove();
-                ok = true;
-            } catch (e) {
-                placeholder.remove();
-                UIKit.toast(e.message || "抠图失败", { type: 'error' });
+                return {workflow: workflowData, record: {prompt: `模型: ${model} | 背景: ${background}`, model}};
+            }
+        });
+        async function handleRender() {
+            if (isGenerating) return;
+            if (uploadedImageName) return imageTask.run();
+            if (!localCutoutFile) return;
+            if (bgSelect.value !== 'Alpha' || cutoutTargetModels.has(modelSelect.value)
+                || ['maskBlurVal', 'maskOffsetVal'].some(id => Number(document.getElementById(id).textContent))
+                || ['invertOutputBtn', 'refineFgBtn'].some(id => document.getElementById(id).classList.contains('on'))) {
+                UIKit.toast('本地兜底支持基础透明抠图，当前参数需要 ComfyUI', {type:'error'});
+                return;
+            }
+            const source = URL.createObjectURL(localCutoutFile);
+            isGenerating = true;
+            setLoading(true);
+            try {
+                const result = await ImageCutoutClient.runLocal(source, { onProgress: state => setStatus(state.label) });
+                setStatus('本地抠图完成');
+                const record = { timestamp: Date.now(), prompt: '', images: [result.url],
+                    type: 'rmbg', model: result.model };
+                GalleryCard.render({ container: '#masonry', record, isNew: true });
+                window.GalleryList.allHistory = [...window.GalleryList.allHistory, record];
+            } catch (error) {
+                setStatus('本地抠图失败');
+                UIKit.toast(error.message, {type:'error'});
             } finally {
+                URL.revokeObjectURL(source);
                 isGenerating = false;
-                // 失败时不再显示「生成完成」，直接收起进度条
-                if (ok) { completeProgress(); setTimeout(hideProgress, 800); }
-                else { hideProgress(); }
                 setLoading(false);
             }
         }
 
         function setLoading(isLoading) {
-            mainGenBtn.disabled = isLoading || !uploadedImageName;
-            const btnText = document.getElementById('btnText');
-            if (!btnText) return;
-            if (isLoading) {
-                btnText.innerHTML = `<i data-lucide="scissors" class="w-4 h-4" style=""></i>处理中`;
-            } else {
-                btnText.innerHTML = `<i data-lucide="scissors" class="w-4 h-4" style=""></i>一键抠图`;
-            }
-            lucide.createIcons();
+            UIKit.busy(mainGenBtn, isLoading, '处理中');
+            mainGenBtn.disabled = isLoading || !(uploadedImageName || localCutoutFile);
         }
 
         let isGenerating = false;
         let currentPromptId = null;
 
-        // 进度条绘制统一由共享运行时负责（多页同一套 DOM 契约）
-        function startProgress(text) { tool.startProgress(text); }
-        // 常驻 WS 会收到别的任务的消息，非生成期间必须忽略
-        function updateRealProgress(msg) { if (!isGenerating) return; tool.updateProgress(msg); }
-        function completeProgress() { tool.completeProgress(); }
-        function hideProgress() { tool.hideProgress(); currentPromptId = null; }
 
-        function createPlaceholder(text) {
-            const div = document.createElement('div');
-            div.className = 'masonry-item bg-gray-50 flex flex-col items-center justify-center border-dashed border-2 border-gray-200';
-            div.innerHTML = `<div class="w-6 h-6 border-2 border-gray-100 border-t-black rounded-full animate-spin mb-3"></div><span class="text-[8px] font-bold text-gray-400 uppercase tracking-tighter">${text}</span>`;
-            return div;
-        }
 
         // 缩略图渲染 / 历史加载 / 删除逻辑已统一到 /static/modules/gallery/ 公共模块
         // 滚动加载由 GalleryList.init 自动绑定 IntersectionObserver
@@ -716,10 +634,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             ]);
             checkServerConnection();
             PageLifecycle.poll(checkServerConnection, 5000);
-            GalleryList.load(0).then(() => {
-                scanLocalImages(true);
-                window.HistoryBulkManager?.attach({masonry:'#masonry'});
-            });
+            scanLocalImages(true);
             PageLifecycle.poll(() => tool.queueStatus(CLIENT_ID), 3000);
             lucide.createIcons();
         };

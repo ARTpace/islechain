@@ -3,12 +3,12 @@
 <head>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
   <meta charset="utf-8">
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>游戏制作工作台</title>
   <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
-  <link rel="stylesheet" href="/static/css/game-workbench.css?v=c6b97405eeaa44ba">
-  <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-  <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+  <link rel="stylesheet" href="/static/css/game-workbench.css?v=d45f1d8e6ff3045d">
+  <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+  <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
 
 </head>
 <body data-ui-kit="1">
@@ -34,15 +34,24 @@
             <input id="materialFolder" type="file" multiple webkitdirectory hidden aria-label="添加游戏素材文件夹">
             <div id="materialList" class="material-list"></div>
           </div>
+          <div class="actions"><label>工程副本<select id="nativeSessions" aria-label="本机工程会话"></select></label><button type="button" data-native="session">新建工程副本</button><button type="button" data-native="gitSession">新建 Git 副本</button><button type="button" data-native="archive" hidden>归档</button></div>
           <label for="nativePrompt" class="sr-only">游戏开发需求</label>
           <textarea id="nativePrompt" placeholder="例如：增加冲刺技能，按空格触发，冷却 3 秒，并在画面上显示冷却进度。"></textarea>
           <label id="nativeTargetLabel" hidden>开发目标<select id="nativeTarget"><option value="">当前 Web 工程</option></select></label>
           <div class="actions"><label>编程 Agent <select id="nativeAgent"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="opencode">OpenCode</option></select></label><button type="button" data-native="develop" class="primary">开始开发</button><button type="button" data-native="stop" hidden>停止任务</button></div>
+          <div id="nativePartyControls" hidden>
+            <div class="actions"><label>小队 <select id="nativeParty"></select></label><button type="button" data-native="party">小队并行开发</button></div>
+            <div id="nativePartyStatus" aria-live="polite"></div>
+          </div>
           <p id="nativeStatus" role="status" aria-live="polite">正在读取开发环境…</p>
           <details><summary>开发对话与历史</summary><div id="nativeConversation" aria-live="polite"></div></details>
           <div id="nativeReview" hidden>
             <strong>改动留在工程副本中</strong><p class="muted">查看差异后再决定是否保存到项目。</p>
             <div class="actions"><button type="button" data-native="changes">审阅改动</button><button type="button" data-native="adopt" disabled>保存到项目</button></div>
+          </div>
+          <div id="nativeGitReview" hidden>
+            <label>改动文件 <select id="nativeDiffFile"></select></label>
+            <div id="nativeDiffLines"></div>
           </div>
           <pre id="nativeDiff" tabindex="0" aria-label="待审阅的源码差异"></pre>
         </div>
@@ -57,10 +66,9 @@
         <p class="muted">本机执行使用当前用户权限，不属于隔离沙箱；仅运行你信任的工程。各 Agent 沿用自己的登录和模型配置。</p>
         <div class="actions"><button type="button" data-native="refresh">刷新状态</button><button type="button" data-native="enable">开启本机执行</button><button type="button" data-native="disable">停用本机执行</button><button type="button" data-native="template">添加标准 Web 模板</button></div>
         <label>导入源码 ZIP（根目录 package.json，最多50个 UTF-8 文件）<input id="nativeImport" type="file" accept=".zip"></label><button type="button" data-native="import">导入源码</button>
-        <label>工程副本<select id="nativeSessions" aria-label="本机工程会话"></select></label><button type="button" data-native="session">从已保存源码新建副本</button>
         <label>模型<input id="nativeModel" placeholder="留空使用所选 Agent 默认配置"></label>
         <label>所选 Agent 可执行文件<input id="nativeAgentPath" placeholder="可留空自动发现；请选择实际 exe，不是 cmd/ps1"></label><button type="button" data-native="agentConfig">保存 Agent 路径</button>
-        <div class="actions"><button type="button" data-native="agent">新建 Agent 对话</button><button type="button" data-native="resume">继续所选对话</button><button type="button" data-native="install">安装依赖</button><button type="button" data-native="build">生产构建</button><button type="button" data-native="dev">启动开发服务</button><button type="button" data-native="preview">预览构建产物</button><button type="button" data-native="stop">停止所有本机任务</button></div>
+        <div class="actions"><button type="button" data-native="agent">新建 Agent 对话</button><button type="button" data-native="resume">继续所选对话</button><button type="button" data-native="install">安装依赖</button><button type="button" data-native="build">生产构建</button><button type="button" data-native="dev">启动开发服务</button><button type="button" data-native="preview">预览构建产物</button><button type="button" data-native="stopAll">停止所有本机任务</button></div>
         <details><summary>引擎与创作工具插件</summary>
           <label>工具<select id="nativePlugin"></select></label>
           <label>可执行文件<input id="nativePluginPath" placeholder="自动发现或填写完整 exe 路径"></label>
@@ -144,7 +152,9 @@
   <script src="/static/js/game-asset-intake.js?v=24fda58124264a93"></script>
   <script src="/static/js/game-workbench-assets.js?v=6a21b1329597372b"></script>
     <script src="/static/js/game-test-workbench.js?v=936a1077fc2cc1b5"></script>
-    <script src="/static/js/game-native-runtime.js?v=cc2b07d4623d075e"></script>
+    <script src="/static/modules/chat-session.js?v=39fdab3718a75746"></script>
+    <script src="/static/modules/text-dialog.js?v=99e29b38c31f87be"></script>
+    <script src="/static/js/game-native-runtime.js?v=f4f0b20e06af3df0"></script>
     <script src="/static/modules/external-asset-drop.js?v=3cd3330ae77f3a9c"></script>
 </body>
 </html>

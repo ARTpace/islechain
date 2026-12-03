@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通道会话</title>
+<link rel="stylesheet" href="/static/css/channels.css?v=10cd5464feb4ed3e">
+</head>
+<body>
+<header>
+  <b>通道会话</b>
+  <span class="sub" id="chScope">正在读取通道…</span>
+  <span class="grow"></span>
+  <button type="button" id="chNewBtn" class="ghost">新增通道</button>
+  <a href="/static/app/generation-workspace.html?chat=1">返回对话</a>
+</header>
+
+<main>
+  <aside class="col channels">
+    <div class="col-head"><span>通道</span><small id="chCount"></small></div>
+    <div id="chList" class="list"></div>
+  </aside>
+
+  <aside class="col chats">
+    <div class="col-head"><span>会话</span><small id="chatCount"></small></div>
+    <div id="chatList" class="list"><p class="empty">选一个通道看它的会话</p></div>
+  </aside>
+
+  <section class="col thread">
+    <div class="col-head">
+      <span id="threadTitle">会话正文</span>
+      <span class="grow"></span>
+      <button type="button" id="threadReload" class="ghost" hidden>刷新</button>
+    </div>
+    <div id="threadBody" class="thread-body"><p class="empty">左侧选一个会话</p></div>
+    <form id="sendForm" class="composer" hidden>
+      <textarea id="sendText" rows="2" placeholder="往这个会话发一条消息（Enter 发送，Shift+Enter 换行）"></textarea>
+      <button type="submit" id="sendBtn">发送</button>
+    </form>
+  </section>
+</main>
+
+<dialog id="chDialog">
+  <form id="chForm" method="dialog">
+    <h2 id="chFormTitle">新增通道</h2>
+    <label>类型
+      <select id="chKind">
+        <option value="telegram">Telegram</option>
+      </select>
+    </label>
+    <label>名称
+      <input id="chName" maxlength="40" placeholder="例如：工作号">
+    </label>
+    <label>Bot token
+      <input id="chToken" maxlength="200" autocomplete="off" placeholder="123456:ABC-DEF…">
+    </label>
+    <p class="hint" id="chTokenHint" hidden></p>
+    <label class="row"><input type="checkbox" id="chEnabled" checked> 启用（后台自动拉取）</label>
+    <label class="row"><input type="checkbox" id="chAutoReply"> 自动回复（用下方角色跑一轮对话）</label>
+    <label>角色（可选）
+      <input id="chPersona" maxlength="200" placeholder="game:systems-designer 之类；留空用默认模型">
+    </label>
+    <p class="err" id="chErr" hidden></p>
+    <div class="actions">
+      <button type="button" id="chCancel" class="ghost">取消</button>
+      <button type="submit" id="chSave">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/js/channels.js?v=6f096999cf66785e" defer></script>
+</body>
+</html>

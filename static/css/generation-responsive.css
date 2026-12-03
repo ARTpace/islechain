@@ -55,7 +55,7 @@
 #generationComposer .prompt-row .btn-text,
 #generationComposer #refImageBtnText { display:inline !important; }
 #generationComposer .prompt-row svg { width:18px; height:18px; flex-shrink:0; }
-#generationComposer #prompt { font-size:16px !important; line-height:1.6; min-height:96px; }
+#generationComposer #prompt { font-size:16px !important; line-height:1.6; min-height:48px; }
 #generationComposer .control-bar {
     flex-direction:row !important; flex-wrap:nowrap !important; overflow:visible;
     gap:8px !important; padding:12px !important; align-items:center;

@@ -10,17 +10,17 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
     <script src="/static/modules/gallery/prompt-panel.js?v=4786dd6733e3d332"></script>
     <script src="/static/modules/gallery/actions.js?v=71da88ee426993b0"></script>
-    <script src="/static/modules/gallery/list.js?v=f871ff3312eb5ea0"></script>
+    <script src="/static/modules/gallery/list.js?v=01155e4c8d354356"></script>
 <script src="/static/modules/gallery/card.js?v=ee23162f674e66ac"></script>
     <script src="/static/modules/gallery/context-menu.js?v=f9aec83224d856c7"></script>
-    <script src="/static/modules/gallery/display.js?v=cdf991001b5fa923"></script>
+    <script src="/static/modules/gallery/display.js?v=d69839a3b0f25c97"></script>
     <link rel="stylesheet" href="/static/css/generation-ui.css?v=c087c7e3d6edfe81">
     <style>
         :root { --bg-base: #f7f7f5; --text-main: #141414; --max-w: 1280px; --easing: cubic-bezier(0.4, 0, 0.2, 1); --accent: #06b6d4; }
@@ -294,8 +294,8 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
 
 
 <style id="ui-responsive">
@@ -325,10 +325,10 @@ body { overflow-x: hidden; }
 img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-width: 100%; height: auto; }
 </style>
     <script src="/static/modules/comfyui-utils.js?v=688303b0ef09f849"></script>
-    <script src="/static/modules/comfy-progress.js?v=7442f623e7629c56"></script>
-    <script src="/static/modules/comfy-tool-runtime.js?v=47c0bfc41b9f0293"></script>
+    <script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
+    <script src="/static/modules/comfy-tool-runtime.js?v=e17df00354f21d4c"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
-    <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
 <link rel="stylesheet" href="/static/css/image-tools-batch.css?v=c89d28bf1d1df18c">
 </head>
@@ -428,7 +428,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                         </div>
                     </div>
                     <div class="flex flex-col gap-3 self-stretch justify-center min-w-[180px]">
-                        <button id="mainGenBtn" onclick="handleRender()" class="w-full h-12 btn-wr-glow rounded-xl font-bold text-[13px] flex items-center justify-center gap-2" disabled>
+                        <button id="mainGenBtn" onclick="handleRender()" class="ui-btn w-full h-12 btn-wr-glow rounded-xl font-bold text-[13px] flex items-center justify-center gap-2" disabled>
                             <i data-lucide="eraser" class="w-4 h-4" id="btnIcon"></i>
                             <span id="btnText">开始去水印</span>
                         </button>
@@ -510,27 +510,8 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         async function checkServerConnection() { await tool.checkConnection(); }
 
         // 统一缩略图配置
-        window.GALLERY_CONFIG = {
-            type: 'watermark_removal',
-            container: '#masonry',
-            trigger: '#loadMoreTrigger',
-            pageSize: 15,
-            batchSelectBtn: '#batchSelectBtn',
-            deleteSelectedBtn: '#deleteSelectedBtn',
-            selectedCount: '#selectedCount',
-            features: {
-                delete: true,
-                openFolder: true,
-                download: true,
-                copyToCanvas: false,
-                regenerate: false,
-                batchSelect: true,
-                contextMenu: true,
-                imageFallback: true,
-                modelBadge: 'auto'
-            }
-        };
         GalleryDisplay.init({
+            liveImages: true,
             historyType: 'watermark_removal',
             masonrySelector: '#masonry',
             loadMoreSelector: '#loadMoreTrigger',
@@ -541,15 +522,6 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         let uploadedImages = [];
 
         // 监听新生成的去水印图片（WebSocket 推图）
-        const socket = new WebSocket(`${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/stats`);
-        socket.onmessage = (e) => {
-            try {
-                const msg = JSON.parse(e.data);
-                if (msg.type === 'new_image' && msg.data?.type === 'watermark_removal') {
-                    GalleryList.pushNewImage(msg.data);
-                }
-            } catch (err) { }
-        };
 
         const uploadZone = document.getElementById('uploadZone');
         const fileInput = document.getElementById('fileInput');
@@ -677,7 +649,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         }
 
         function updateGenButtonState() {
-            mainGenBtn.disabled = uploadedImages.length === 0;
+            mainGenBtn.disabled = isGenerating || uploadedImages.length === 0;
         }
 
         function setStatus(text) {
@@ -888,16 +860,9 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             return ComfyOutput.save(comfyImageUrl, featureName, true);
         }
 
-        function setLoading(isLoading) {
-            mainGenBtn.disabled = isLoading || uploadedImages.length === 0;
-            const btnText = document.getElementById('btnText');
-            if (!btnText) return;
-            if (isLoading) {
-                btnText.innerHTML = `<i data-lucide="loader" class="w-4 h-4 animate-spin" style="display: inline; vertical-align: middle; margin-right: 8px;"></i>处理中...`;
-            } else {
-                btnText.innerHTML = `<i data-lucide="eraser" class="w-4 h-4" style="display: inline; vertical-align: middle; margin-right: 8px;"></i>开始去水印`;
-            }
-            lucide.createIcons();
+        function setLoading(loading) {
+            UIKit.busy(mainGenBtn, loading, '处理中');
+            mainGenBtn.disabled = loading || uploadedImages.length === 0;
         }
 
         // 进度条绘制统一由共享运行时负责（多页同一套 DOM 契约）
@@ -920,9 +885,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             await loadConfig();
             checkServerConnection();
             PageLifecycle.poll(checkServerConnection, 5000);
-            GalleryList.load(0).then(() => {
-                window.HistoryBulkManager?.attach({ masonry: '#masonry' });
-            });
+            window.HistoryBulkManager?.attach({ masonry: '#masonry' });
             PageLifecycle.poll(() => tool.queueStatus(CLIENT_ID), 3000);
             lucide.createIcons();
         };

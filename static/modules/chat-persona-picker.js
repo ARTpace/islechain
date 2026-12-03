@@ -14,6 +14,7 @@
                     id: id,
                     name: String(item.name || id),
                     thumbnail: String(item.thumbnail || ''),
+                    head: String(item.head || ''),
                     look: item.look && typeof item.look === 'object' ? item.look : null,
                     avatarStyle: item.avatar_style === 'portrait' ? 'portrait' : 'pixel',
                     visualReady: !!item.visual_ready,
@@ -57,7 +58,7 @@
         var personas = [];
         var current = NOBODY;
         var loaded = false;
-        var loading = false;
+        var loading = null;
 
         var button = document.createElement('button');
         button.type = 'button';
@@ -90,16 +91,24 @@
             item.className = 'anima-ctrl-menu-item chat-persona-item';
             item.dataset.persona = persona ? persona.id : NOBODY;
             item.setAttribute('role', 'option');
-            // 头像跟随角色库的口径：像素小人优先，只有明确选了立绘才用缩略图
-            var portrait = !!(persona && persona.avatarStyle === 'portrait' && persona.thumbnail);
+            // 头像优先级：配了贴纸立绘（avatar_style='portrait'）就用生成图，
+            // 否则退回代码画的像素小人
+            var hasThumb = !!(persona && persona.thumbnail);
+            var portrait = !!(persona && persona.avatarStyle === 'portrait' && persona.head);
             var avatar = document.createElement(portrait ? 'img' : 'span');
             avatar.className = 'chat-persona-avatar';
             if (portrait) {
-                avatar.src = persona.thumbnail;
+                avatar.src = persona.head;
                 avatar.alt = '';
                 avatar.loading = 'lazy';
             } else if (persona && persona.look && root.PersonaLook) {
                 avatar.innerHTML = root.PersonaLook.avatar(persona.look);
+            } else if (hasThumb) {
+                avatar = document.createElement('img');
+                avatar.className = 'chat-persona-avatar';
+                avatar.src = persona.thumbnail;
+                avatar.alt = '';
+                avatar.loading = 'lazy';
             }
             var name = document.createElement('span');
             name.className = 'chat-persona-name';
@@ -146,9 +155,14 @@
             button.setAttribute('aria-expanded', 'false');
         }
 
-        async function load(force) {
-            if (loading || (loaded && !force)) return personas;
-            loading = true;
+        function load(force) {
+            if (loading) return loading;
+            if (loaded && !force) return Promise.resolve(personas);
+            loading = fetchPersonas().finally(() => { loading = null; });
+            return loading;
+        }
+
+        async function fetchPersonas() {
             try {
                 var res = await fetchImpl('/api/packs/personas', { headers: getHeaders() });
                 if (!res.ok) throw new Error('角色列表读取失败');
@@ -160,8 +174,6 @@
                 caption.textContent = '角色列表不可用';
                 button.title = String((error && error.message) || '角色列表读取失败');
                 return personas;
-            } finally {
-                loading = false;
             }
             paintButton();
             if (!menu.hidden) paintMenu();

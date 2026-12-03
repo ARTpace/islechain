@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebGate 设置</title>
+<script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+<script>
+(function () {
+  try {
+    var theme = localStorage.getItem('studio_theme') || localStorage.getItem('canvas_theme') || (window.STUDIO_DEFAULT_THEME || 'dark');
+    if (theme === 'dark') {
+      document.documentElement.classList.add('studio-theme-dark');
+      document.documentElement.classList.add('theme-dark');
+    }
+    if (location.search.indexOf('embed=1') >= 0) document.documentElement.classList.add('embed');
+    if (window.parent !== window) document.documentElement.classList.add('in-settings');
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+<link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ui-bg); color: var(--ui-text); }
+  body { padding: 8px; box-sizing: border-box; }
+  .wa-frame-box { position: relative; width: 100%; height: 100%; border: 1px solid var(--ui-line); border-radius: var(--ui-r); overflow: hidden; background: var(--ui-bg); }
+  .wa-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--ui-bg); }
+</style>
+</head>
+<body>
+<section class="wa-frame-box">
+  <iframe class="wa-frame" id="wa-frame" src="/webai2api/" allow="fullscreen" allowfullscreen title="WebGate 管理页"></iframe>
+</section>
+<script>
+(function () {
+  var frameEl = document.getElementById('wa-frame');
+  var WEBAI_THEME_CSS = `
+:root { --wa-bg:#ffffff; --wa-panel:#f7f8fa; --wa-soft:#f0f1f3; --wa-line:#d9dde3; --wa-text:#2b2f36; --wa-muted:#6b7280; }
+:root[data-isle-theme="dark"] { color-scheme: dark; --wa-bg:#14161c; --wa-panel:#1c202a; --wa-soft:#252b38; --wa-line:#343b4c; --wa-text:#e8e6df; --wa-muted:#9aa1b1; }
+:root[data-isle-theme="dark"] body,
+:root[data-isle-theme="dark"] .ant-layout,
+:root[data-isle-theme="dark"] .ant-layout-header,
+:root[data-isle-theme="dark"] .ant-layout-sider,
+:root[data-isle-theme="dark"] .ant-layout-sider-light,
+:root[data-isle-theme="dark"] .ant-layout-sider-trigger,
+:root[data-isle-theme="dark"] .ant-menu,
+:root[data-isle-theme="dark"] .ant-menu-light,
+:root[data-isle-theme="dark"] .ant-card,
+:root[data-isle-theme="dark"] .ant-card-head,
+:root[data-isle-theme="dark"] .ant-modal-content,
+:root[data-isle-theme="dark"] .ant-modal-header,
+:root[data-isle-theme="dark"] .ant-modal-body,
+:root[data-isle-theme="dark"] .ant-modal-footer,
+:root[data-isle-theme="dark"] .ant-drawer-content,
+:root[data-isle-theme="dark"] .ant-drawer-header,
+:root[data-isle-theme="dark"] .ant-drawer-body,
+:root[data-isle-theme="dark"] .ant-tabs-content-holder,
+:root[data-isle-theme="dark"] .ant-table-wrapper,
+:root[data-isle-theme="dark"] .ant-table,
+:root[data-isle-theme="dark"] .ant-table-thead > tr > th,
+:root[data-isle-theme="dark"] .ant-table-tbody > tr > td,
+:root[data-isle-theme="dark"] .ant-collapse,
+:root[data-isle-theme="dark"] .ant-collapse-content,
+:root[data-isle-theme="dark"] .ant-descriptions-view,
+:root[data-isle-theme="dark"] .ant-descriptions-item-content,
+:root[data-isle-theme="dark"] .ant-statistic-title,
+:root[data-isle-theme="dark"] .ant-typography,
+:root[data-isle-theme="dark"] .ant-divider-text,
+:root[data-isle-theme="dark"] .ant-empty-description { background: var(--wa-panel) !important; background-color: var(--wa-panel) !important; color: var(--wa-text) !important; border-color: var(--wa-line) !important; }
+:root[data-isle-theme="dark"] .ant-layout-header { box-shadow: 0 1px 0 var(--wa-line) !important; }
+:root[data-isle-theme="dark"] .ant-menu-title-content,
+:root[data-isle-theme="dark"] .ant-menu-item,
+:root[data-isle-theme="dark"] .ant-menu-submenu-title,
+:root[data-isle-theme="dark"] .ant-card-head-title,
+:root[data-isle-theme="dark"] .ant-statistic-content,
+:root[data-isle-theme="dark"] .ant-table,
+:root[data-isle-theme="dark"] h1, :root[data-isle-theme="dark"] h2, :root[data-isle-theme="dark"] h3, :root[data-isle-theme="dark"] h4 { color: var(--wa-text) !important; }
+:root[data-isle-theme="dark"] .ant-menu-item-selected { background: rgba(55,121,132,.26) !important; }
+:root[data-isle-theme="dark"] .ant-input,
+:root[data-isle-theme="dark"] .ant-input-password,
+:root[data-isle-theme="dark"] .ant-input-number,
+:root[data-isle-theme="dark"] .ant-select-selector,
+:root[data-isle-theme="dark"] .ant-picker,
+:root[data-isle-theme="dark"] textarea { background: var(--wa-soft) !important; color: var(--wa-text) !important; border-color: var(--wa-line) !important; }
+:root[data-isle-theme="dark"] .ant-input::placeholder { color: var(--wa-muted) !important; }
+:root[data-isle-theme="dark"] .ant-btn-default,
+:root[data-isle-theme="dark"] .ant-btn-text { background: var(--wa-soft) !important; color: var(--wa-text) !important; border-color: var(--wa-line) !important; }
+:root[data-isle-theme="dark"] .ant-modal-mask { background: rgba(0,0,0,.68) !important; }
+:root[data-isle-theme="dark"] .ant-modal-close { color: var(--wa-muted) !important; }
+:root[data-isle-theme="dark"] .ant-table-thead > tr > th { background: var(--wa-soft) !important; }
+:root[data-isle-theme="dark"] .ant-table-tbody > tr:hover > td { background: var(--wa-soft) !important; }
+`;
+
+  function themeNow(value) {
+    return (value === 'dark' || value === 'light') ? value
+      : (localStorage.getItem('studio_theme') || localStorage.getItem('canvas_theme') || window.STUDIO_DEFAULT_THEME || 'dark');
+  }
+  function syncFrameTheme(value) {
+    var doc = frameEl && frameEl.contentDocument;
+    if (!doc || !doc.documentElement) return;
+    var theme = themeNow(value) === 'dark' ? 'dark' : 'light';
+    doc.documentElement.setAttribute('data-isle-theme', theme);
+    doc.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'only light';
+    if (doc.head && !doc.getElementById('studio-webai-theme')) {
+      var style = doc.createElement('style');
+      style.id = 'studio-webai-theme';
+      style.textContent = WEBAI_THEME_CSS;
+      doc.head.appendChild(style);
+    }
+    try { frameEl.contentWindow.postMessage({ type: 'studio-theme', theme: theme }, '*'); } catch (e) {}
+  }
+  frameEl.addEventListener('load', function () { syncFrameTheme(); });
+  window.addEventListener('studio-theme-change', function (e) { syncFrameTheme(e.detail && e.detail.theme); });
+  window.addEventListener('storage', function (e) { if (e.key === 'studio_theme' || e.key === 'canvas_theme') syncFrameTheme(e.newValue); });
+  syncFrameTheme();
+})();
+</script>
+</body>
+</html>

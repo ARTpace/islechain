@@ -461,21 +461,37 @@
   };
 
   /* 滑杆：值 → --p，驱动轨道填充 */
+  var rangeBindings = new WeakMap();
   kit.range = function (input, opts) {
     var el = typeof input === 'string' ? document.querySelector(input) : input;
     if (!el) return null;
+    if (rangeBindings.has(el)) rangeBindings.get(el).destroy();
     var o = opts || {};
-    var min = o.min != null ? o.min : (parseFloat(el.min) || 0);
-    var max = o.max != null ? o.max : (parseFloat(el.max) || 100);
     var sync = function () {
+      var min = o.min != null ? Number(o.min) : (el.min === '' ? 0 : Number(el.min));
+      var max = o.max != null ? Number(o.max) : (el.max === '' ? 100 : Number(el.max));
+      if (!isFinite(min)) min = 0;
+      if (!isFinite(max)) max = 100;
       var v = parseFloat(el.value) || 0;
-      var p = max === min ? 0 : (v - min) / (max - min) * 100;
+      var p = max === min ? 0 : Math.max(0, Math.min(100, (v - min) / (max - min) * 100));
       el.style.setProperty('--p', p + '%');
+      if (o.output) {
+        var output = typeof o.output === 'string' ? document.getElementById(o.output) : o.output;
+        var text = o.format ? o.format(v) : el.value;
+        if (output) output.textContent = text;
+        el.setAttribute('aria-valuetext', text);
+      }
       if (o.onInput) o.onInput(v);
     };
     el.addEventListener('input', sync);
     sync();
-    return { el: el, sync: sync };
+    var destroyed = false;
+    var api = { el: el, sync: sync, destroy: function () {
+      if (destroyed) return;
+      destroyed = true; el.removeEventListener('input', sync); rangeBindings.delete(el);
+    }};
+    rangeBindings.set(el, api);
+    return api;
   };
 
   /* 数字步进：data-step="-1" / "1" 的按钮 + 中间 input */
@@ -561,27 +577,129 @@
     return { el: el, sync: sync };
   };
 
+  // One lifecycle for existing menu DOM and UIKit.menu; no business state or skin.
+  var menuSurfaces = new WeakMap(), activeMenuSurface = null;
+  kit.menuSurface = function (el, options) {
+    if (menuSurfaces.has(el)) return menuSurfaces.get(el);
+    var o = options || {}, opened = false, opener = null, destroyed = false;
+    var selector = o.items || 'button, [role="menuitem"]';
+    function items() {
+      return Array.from(el.querySelectorAll(selector)).filter(function (item) {
+        return !item.disabled && item.getAttribute('aria-disabled') !== 'true' && !item.hidden && item.getClientRects().length;
+      });
+    }
+    function show(on) {
+      if (o.show) o.show(on);
+      else el.hidden = !on;
+    }
+    function close(restore) {
+      if (!opened) return;
+      opened = false;
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', keydown, true);
+      window.removeEventListener('resize', resized);
+      if (activeMenuSurface === api) activeMenuSurface = null;
+      var previous = opener; opener = null;
+      if (previous) previous.setAttribute('aria-expanded', 'false');
+      var ownsFocus = el.contains(document.activeElement);
+      show(false);
+      if (restore !== false && ownsFocus && previous && previous.isConnected) previous.focus();
+      if (o.onClose) o.onClose();
+    }
+    function outside(e) {
+      if (!el.contains(e.target) && !(opener && opener.contains(e.target))) close(false);
+    }
+    function resized() { close(); }
+    function keydown(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'Tab') { close(); return; }
+      if (!el.contains(document.activeElement) && document.activeElement !== opener) return;
+      var list = items(), index = list.indexOf(document.activeElement), target;
+      if (e.key === 'ArrowDown') target = list[(index + 1) % list.length];
+      else if (e.key === 'ArrowUp') target = list[(index - 1 + list.length) % list.length];
+      else if (e.key === 'Home') target = list[0];
+      else if (e.key === 'End') target = list[list.length - 1];
+      else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement.tagName !== 'BUTTON') {
+        e.preventDefault(); document.activeElement.click(); return;
+      }
+      if (target) { e.preventDefault(); target.focus(); }
+    }
+    function picked(e) {
+      var item = e.target.closest(selector);
+      if (item && el.contains(item) && !item.disabled && o.closeOnSelect !== false) close();
+    }
+    function focusAfterTransition(e) {
+      if (e.target !== el || !opened || document.activeElement !== opener) return;
+      var list = items();
+      var selected = list.find(function (item) { return item.matches('.is-active, .active, [aria-checked="true"]'); }) || list[0];
+      if (selected) selected.focus();
+    }
+    function open(at, trigger) {
+      if (destroyed) return api;
+      if (activeMenuSurface && activeMenuSurface !== api) activeMenuSurface.close(false);
+      opener = trigger || document.activeElement;
+      if (opener === document.body || el.contains(opener)) opener = null;
+      opened = true; activeMenuSurface = api; show(true);
+      el.setAttribute('role', 'menu');
+      if (opener) {
+        opener.setAttribute('aria-haspopup', 'menu'); opener.setAttribute('aria-expanded', 'true');
+        if (opener.tabIndex < 0 && !opener.hasAttribute('tabindex')) opener.setAttribute('tabindex', '-1');
+      }
+      if (at) {
+        var rect = opener && opener.getBoundingClientRect();
+        var x = at.x, y = at.y;
+        el.style.position = 'fixed';
+        el.style.maxHeight = Math.max(1, window.innerHeight - 16) + 'px';
+        el.style.maxWidth = Math.max(1, window.innerWidth - 16) + 'px';
+        el.style.overflowY = 'auto';
+        if (at.align === 'end' && rect) x = rect.right - el.offsetWidth;
+        if (at.anchor && rect && y + el.offsetHeight > window.innerHeight - 8) y = rect.top - el.offsetHeight - (at.gap || 4);
+        el.style.left = Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)) + 'px';
+        el.style.top = Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8)) + 'px';
+      }
+      var list = items();
+      list.forEach(function (item) { item.setAttribute('role', 'menuitem'); if (item.tagName !== 'BUTTON') item.tabIndex = -1; });
+      var selected = list.find(function (item) { return item.matches('.is-active, .active, [aria-checked="true"]'); }) || list[0];
+      if (selected) selected.focus();
+      document.addEventListener('pointerdown', outside, true);
+      document.addEventListener('keydown', keydown, true);
+      window.addEventListener('resize', resized);
+      return api;
+    }
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true; close();
+      el.removeEventListener('click', picked);
+      el.removeEventListener('transitionend', focusAfterTransition);
+      menuSurfaces.delete(el);
+    }
+    var api = {open:open, close:close, destroy:destroy, get isOpen() { return opened; }};
+    el.addEventListener('click', picked);
+    el.addEventListener('transitionend', focusAfterTransition);
+    menuSurfaces.set(el, api);
+    return api;
+  };
+
   /* 上下文菜单：点开 / 点外关闭 / Esc 关闭 */
   kit.ctxmenu = function (trigger, pop, opts) {
     var t = typeof trigger === 'string' ? document.querySelector(trigger) : trigger;
     var p = typeof pop === 'string' ? document.querySelector(pop) : pop;
     if (!t || !p) return null;
+    if (p.__uiContextMenu) return p.__uiContextMenu;
     var o = opts || {};
-    var close = function () { p.hidden = true; t.setAttribute('aria-expanded', 'false'); };
-    var open = function () { p.hidden = false; t.setAttribute('aria-expanded', 'true'); };
+    var surface = kit.menuSurface(p, {items: '.ui-ctxmenu-item'});
+    function toggle(e) { e.stopPropagation(); surface.isOpen ? surface.close() : surface.open(null, t); }
+    function pick(e) {
+      var item = e.target.closest('.ui-ctxmenu-item');
+      if (item && p.contains(item) && !item.disabled && o.onPick) o.onPick(item.dataset.action, item);
+    }
     t.setAttribute('aria-expanded', 'false');
-    t.addEventListener('click', function (e) { e.stopPropagation(); p.hidden ? open() : close(); });
-    document.addEventListener('click', function (e) {
-      if (!p.hidden && !p.contains(e.target) && e.target !== t) close();
-    });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !p.hidden) close(); });
-    Array.prototype.forEach.call(p.querySelectorAll('.ui-ctxmenu-item'), function (item) {
-      item.addEventListener('click', function () {
-        close();
-        if (o.onPick) o.onPick(item.dataset.action, item);
-      });
-    });
-    return { open: open, close: close };
+    t.addEventListener('click', toggle);
+    p.addEventListener('click', pick);
+    return p.__uiContextMenu = {
+      open: function () { surface.open(null, t); }, close: surface.close,
+      destroy: function () { surface.destroy(); t.removeEventListener('click', toggle); p.removeEventListener('click', pick); delete p.__uiContextMenu; }
+    };
   };
 
   /* 日志区：append / clear */
@@ -805,57 +923,18 @@
       chk.className = 'ui-menu-check';
       chk.textContent = '✓';
       b.appendChild(chk);
-      if (item.onClick) b.addEventListener('click', function (e) { e.stopPropagation(); item.onClick(e); });
+      if (item.onClick) b.addEventListener('click', function (e) { e.stopPropagation(); el.close(); item.onClick(e); });
       el.appendChild(b);
     });
     el.hidden = true;
     el.style.position = 'fixed';
     el.style.zIndex = '9999';
 
-    /* 键盘：↑↓ 选项、Home/End 跳首尾、Enter 触发、Esc 关闭并回到触发器、点外面 / Tab 关闭 */
-    function kitMenuItems() {
-      return Array.prototype.slice.call(el.querySelectorAll('.ui-menu-item:not([disabled])'));
-    }
-    function kitMenuFocus(i) {
-      var list = kitMenuItems();
-      if (!list.length) return;
-      list[Math.max(0, Math.min(i, list.length - 1))].focus();
-    }
-    el.addEventListener('keydown', function (e) {
-      var list = kitMenuItems();
-      var cur = list.indexOf(document.activeElement);
-      var k = e.key;
-      if (k === 'ArrowDown') { e.preventDefault(); kitMenuFocus(cur + 1); }
-      else if (k === 'ArrowUp') { e.preventDefault(); kitMenuFocus(cur < 1 ? list.length - 1 : cur - 1); }
-      else if (k === 'Home') { e.preventDefault(); kitMenuFocus(0); }
-      else if (k === 'End') { e.preventDefault(); kitMenuFocus(list.length - 1); }
-      else if (k === 'Escape') { e.preventDefault(); el.close(); if (el.__opener) el.__opener.focus(); }
-      else if (k === 'Tab') { el.close(); }
-    });
-    document.addEventListener('mousedown', function (e) {
-      if (!el.hidden && !el.contains(e.target)) el.close();
-    });
+    var surface = kit.menuSurface(el, {items: '.ui-menu-item'});
+    el.open = function (at, opener) { surface.open(at, opener); return el; };
+    el.close = function () { surface.close(); return el; };
+    el.destroy = function () { surface.destroy(); el.remove(); };
 
-    el.open = function (at, opener) {
-      el.hidden = false;
-      el.__opener = opener || null;
-      if (at) {
-        var x = Math.min(at.x, window.innerWidth - el.offsetWidth - 8);
-        var y = Math.min(at.y, window.innerHeight - el.offsetHeight - 8);
-        el.style.left = Math.max(8, x) + 'px';
-        el.style.top = Math.max(8, y) + 'px';
-      }
-      var list = kitMenuItems();
-      var cur = el.querySelector('.ui-menu-item.is-active:not([disabled])') || list[0];
-      if (cur) cur.focus();
-      return el;
-    };
-    el.close = function () {
-      el.hidden = true;
-      if (el.__opener && document.activeElement && el.contains(document.activeElement)) el.__opener.focus();
-      el.__opener = null;
-      return el;
-    };
     return el;
   };
 

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>能力目录</title>
+    <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
+    <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
+    <script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+    <script>
+        (function(){
+            try {
+                var theme = localStorage.getItem('studio_theme') || localStorage.getItem('canvas_theme') || (window.STUDIO_DEFAULT_THEME || 'dark');
+                if(theme === 'dark') {
+                    document.documentElement.classList.add('studio-theme-dark');
+                    document.documentElement.classList.add('theme-dark');
+                }
+                if(location.search.indexOf('embed=1') >= 0) document.documentElement.classList.add('embed');
+                if(window.parent !== window) document.documentElement.classList.add('in-settings');
+            } catch(e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
+    <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <style>
+        * { box-sizing:border-box; }
+        body { margin:0; min-height:100vh; background:var(--ui-bg); color:var(--ui-text);
+               font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif; }
+        .page { padding:26px 22px 56px; }
+        .wrap { max-width:1040px; margin:0 auto; }
+
+        .head { display:flex; justify-content:space-between; align-items:flex-end; gap:16px;
+                flex-wrap:wrap; padding-bottom:18px; }
+        .head h1 { margin:0; font-size:22px; font-weight:800; letter-spacing:.2px; }
+        .head p { margin:6px 0 0; color:var(--ui-faint); font-size:12.5px; line-height:1.6; }
+        .head .meta { color:var(--ui-accent); font-size:12px; font-weight:700; min-height:15px; }
+
+        .overview { padding:14px 16px; background:var(--ui-panel); border:1px solid var(--ui-line);
+                    border-radius:14px; margin-bottom:18px; }
+        .ov-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        .ov-title { padding-left:9px; border-left:2px solid var(--ui-accent); font-size:12.5px;
+                    font-weight:800; font-size:13.5px; margin-bottom:11px; line-height:1.1; }
+        .badge { padding:3px 10px; border-radius:8px; background:var(--ui-soft);
+                 border:1px solid var(--ui-line-strong); font-size:12.5px; font-weight:700; }
+        .chip { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:8px;
+                background:var(--ui-soft); border:1px solid var(--ui-line); color:var(--ui-muted); font-size:12.5px; }
+        .chip b { color:var(--ui-text); font-weight:700; }
+        .chip i { width:6px; height:6px; border-radius:50%; background:#8b8f96; display:inline-block; }
+        .chip.ok i { background:#3ddc84; }
+        .chip.warn i { background:#f2b544; }
+        .ghost { margin-left:auto; padding:4px 12px; border-radius:8px; cursor:pointer;
+                 border:1px solid var(--ui-line-strong); background:transparent; color:var(--ui-muted);
+                 font-size:12.5px; font-weight:700; }
+        .ghost:hover { color:var(--ui-text); border-color:var(--ui-accent); }
+        .backends { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+        .backends .chip { font-size:12px; padding:3px 9px; }
+
+        .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(286px,1fr));
+                gap:12px; align-items:start; }
+        .card { padding:15px 16px 12px; background:var(--ui-panel); border:1px solid var(--ui-line);
+                border-radius:14px; display:flex; flex-direction:column; min-height:150px; }
+        .card:hover { border-color:var(--ui-line-strong); }
+        .card-top { display:flex; align-items:center; gap:10px; }
+        .icon { width:32px; height:32px; border-radius:9px; display:flex; align-items:center;
+                justify-content:center; font-size:16px; font-weight:800; color:var(--ui-accent);
+                background:var(--ui-soft); border:1px solid var(--ui-line-strong); flex:none; }
+        .name { font-size:15px; font-weight:800; }
+        .dot { width:8px; height:8px; border-radius:50%; margin-left:auto; background:#f2b544; flex:none; }
+        .dot.ok { background:#3ddc84; }
+        .card-line { margin-top:10px; display:flex; align-items:center; gap:7px; flex-wrap:wrap;
+                     font-size:12.5px; color:var(--ui-muted); }
+        .card-line code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px;
+                          color:var(--ui-text); }
+        .card-line .sep { color:var(--ui-faint); }
+        .card-tags { display:flex; gap:6px; flex-wrap:wrap; margin-top:9px; }
+        .tag { padding:1px 7px; border-radius:6px; border:1px solid var(--ui-line); color:var(--ui-faint);
+               font-size:11.5px; line-height:18px; }
+        .tag.cloud { color:#d08a3c; border-color:#d08a3c55; }
+        .card-foot { margin-top:auto; padding-top:12px; }
+        .more { padding:0; border:0; background:transparent; color:var(--ui-faint); cursor:pointer;
+                font-size:12.5px; }
+        .more:hover { color:var(--ui-accent); }
+        .params { margin-top:10px; display:none; }
+        .params.open { display:block; }
+        .p-row { display:flex; gap:8px; padding:6px 0; border-top:1px dashed var(--ui-line); font-size:12.5px; }
+        .p-row:first-child { border-top:0; }
+        .p-row .p-name { width:96px; flex:none; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+                        color:var(--ui-text); }
+        .p-row .p-desc { color:var(--ui-muted); line-height:1.6; font-size:12px; }
+        .p-row .req { color:var(--ui-accent); margin-left:3px; }
+        .empty { color:var(--ui-faint); font-size:13px; padding:8px 2px; }
+    </style>
+    <link rel="stylesheet" href="/static/setting/settings-kit.css?v=3f3cc4ea382ec3e6">
+</head>
+<body class="sk-settings-page">
+<div class="page">
+    <div class="wrap">
+        <header class="head">
+            <div>
+                <h1>能力目录</h1>
+                <p>AI 对话里能直接调用的工具 · 参数由模型按需读取</p>
+            </div>
+            <span class="meta" id="status"></span>
+        </header>
+
+        <section class="overview">
+            <div class="ov-title">运行状态</div>
+            <div class="ov-row">
+                <span class="badge"><span id="total">0</span> 能力</span>
+                <span class="chip ok"><i></i><b id="okCount">0</b> 可用</span>
+                <span class="chip warn"><i></i><b id="warnCount">0</b> 待配置</span>
+                <button class="ghost" id="refresh">刷新</button>
+            </div>
+            <div class="backends" id="backends"></div>
+        </section>
+
+        <div class="grid" id="caps"></div>
+    </div>
+</div>
+<script src="/static/modules/request-control.js?v=f8c1c5a9b3173774"></script>
+<script>
+(function () {
+    const $ = id => document.getElementById(id);
+    const status = text => { const el = $('status'); if (el) el.textContent = text || ''; };
+    const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    async function api(url) {
+        const response = await fetch(url, { credentials: 'same-origin' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '读取失败 ' + response.status);
+        return data;
+    }
+
+    function paramRows(schema) {
+        const props = schema?.properties || {};
+        const required = new Set(schema?.required || []);
+        const rows = Object.entries(props);
+        if (!rows.length) return '<div class="empty">没有参数</div>';
+        return rows.map(([name, spec]) => '<div class="p-row"><span class="p-name">' + esc(name) +
+            (required.has(name) ? '<span class="req">*</span>' : '') + '</span>' +
+            '<span class="p-desc">' + esc(spec.description || spec.type || '') + '</span></div>').join('');
+    }
+
+    function tags(item) {
+        const out = [];
+        out.push(item.may_upload_offsite ? '<span class="tag cloud">会上云</span>' : '<span class="tag">本地</span>');
+        if (item.needs_image) out.push('<span class="tag">图片</span>');
+        return out.join('');
+    }
+
+    function card(item) {
+        const state = item.state || {};
+        const count = Object.keys(item.parameters?.properties || {}).length;
+        return '<article class="card">' +
+            '<div class="card-top"><span class="icon">' + esc((item.label || item.name).slice(0, 1)) + '</span>' +
+            '<span class="name">' + esc(item.label || item.name) + '</span>' +
+            '<span class="dot ' + (state.ready ? 'ok' : '') + '"></span></div>' +
+            '<div class="card-line"><code>' + esc(item.name) + '</code><span class="sep">·</span>' +
+            '<span>' + esc(state.text || '') + '</span></div>' +
+            '<div class="card-tags">' + tags(item) + '</div>' +
+            '<div class="card-foot"><button class="more" data-params>参数 ' + count + ' ›</button>' +
+            '<div class="params">' + paramRows(item.parameters) + '</div></div>' +
+            '</article>';
+    }
+
+    function backends(list, order) {
+        const items = (list || []).map(item =>
+            '<span class="chip ' + (item.ready ? 'ok' : '') + '" title="' + esc(item.detail || '') + '"><i></i>' +
+            esc(item.id) + ' · ' + (item.ready ? '就绪' : '未就绪') +
+            (item.capability ? '' : ' · 未接') + '</span>');
+        if (order && order.length && items.length) {
+            items.push('<span class="chip" title="能力降级顺序">顺序 ' + esc(order.join(' → ')) + '</span>');
+        }
+        $('backends').innerHTML = items.join('') || '<span class="chip">读不到抠图后端</span>';
+    }
+
+    async function load() {
+        status('读取中…');
+        try {
+            const data = await api('/api/capabilities');
+            const caps = data.capabilities || [];
+            $('caps').innerHTML = caps.map(card).join('') || '<div class="empty">还没有注册任何能力</div>';
+            $('total').textContent = caps.length;
+            const ready = caps.filter(item => item.state && item.state.ready).length;
+            $('okCount').textContent = ready;
+            $('warnCount').textContent = caps.length - ready;
+            backends(data.backends, data.backend_order);
+            status('');
+        } catch (error) {
+            status(error.message);
+        }
+    }
+
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-params]');
+        if (button) {
+            const panel = button.parentElement.querySelector('.params');
+            const open = panel.classList.toggle('open');
+            button.textContent = (open ? '收起参数 ›' : '参数 ' + panel.querySelectorAll('.p-row').length + ' ›');
+            return;
+        }
+        if (event.target.closest('#refresh')) load();
+    });
+
+    load();
+})();
+</script>
+</body>
+</html>

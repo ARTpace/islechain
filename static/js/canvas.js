@@ -2805,7 +2805,7 @@ async function syncRemoteCanvasNow(){
 }
 async function checkRemoteCanvasVersion(){
     if(!canvas || applyingRemoteCanvas || remoteSyncBusy) return;
-    if(document.hidden) return;
+    if(document.hidden || window.PageLifecycle?.active === false) return;
     remoteSyncBusy = true;
     try {
         const res = await fetch(`/api/canvases/${canvas.id}/meta`);

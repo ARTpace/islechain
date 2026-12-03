@@ -62,5 +62,47 @@
             }
         });
     }
-    global.UploadZone = { bind, bindClear };
+    // Single-image uploads share cancellation and stale-response protection.
+    // The page retains its preview styling, status text and input state.
+    function createImageUploader(options) {
+        let version = 0, controller = null, reader = null;
+        function cancel() {
+            version++;
+            controller?.abort(); reader?.abort();
+            controller = reader = null;
+        }
+        async function upload(file) {
+            if (!file.type.startsWith('image/')) {
+                global.UIKit.toast('请上传图片文件', {type:'info'}); return;
+            }
+            cancel();
+            const current = version;
+            const request = controller = new AbortController();
+            options.onChange(null);
+            options.onStart?.();
+            reader = new FileReader();
+            reader.onload = event => {
+                if (current !== version) return;
+                options.preview.src = event.target.result;
+                options.preview.classList.add('active');
+            };
+            reader.readAsDataURL(file);
+            const body = new FormData(); body.append('files', file);
+            try {
+                const response = await fetch('/api/upload', {method:'POST', body, signal:request.signal});
+                if (!response.ok) throw new Error('上传失败: ' + response.status);
+                const data = await response.json();
+                if (current !== version) return;
+                const name = data.files?.[0]?.comfy_name;
+                if (!name) throw new Error('上传返回空结果');
+                options.onChange(name);
+                options.onUploaded?.(name);
+            } catch (error) {
+                if (current === version && error.name !== 'AbortError') options.onError(error);
+            }
+        }
+        upload.cancel = cancel;
+        return upload;
+    }
+    global.UploadZone = { bind, bindClear, createImageUploader };
 })(window);

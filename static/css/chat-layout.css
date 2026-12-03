@@ -98,16 +98,17 @@ html body .sp-ai-drawer button:hover,
 html body #chatModelMenu button.anima-ctrl-menu-item:hover,
 html body #chatModelMenu button.anima-ctrl-menu-item.active { background:color-mix(in srgb, var(--ui-accent, #00f0ff) 12%, transparent); color:var(--ui-text); }
 
-/* 顶栏透明描边，展开时柔和提亮外缘。 */
+/* 顶栏按钮无底无边，只用悬停/选中的浅色块表示可点 */
 html body #chatTopbar :is(.chat-history-control, #chatModelToggle, #chatGalleryBtn) {
     background:transparent !important;
-    border:1px solid color-mix(in srgb, var(--ui-line-strong) 65%, transparent) !important;
+    border:0 !important;
     box-shadow:none !important;
-    transition:border-color .22s ease, box-shadow .22s ease, color .22s ease;
+    transition:background-color .18s ease, color .18s ease;
 }
 html body #chatTopbar .chat-history-control > button { background:transparent !important; box-shadow:none !important; }
 html body #chatTopbar :is(.chat-history-control, #chatModelToggle, #chatGalleryBtn):hover {
-    border-color:color-mix(in srgb, var(--ui-text) 35%, transparent) !important;
+    border-color:transparent !important;
+    background:color-mix(in srgb, var(--ui-text) 9%, transparent) !important;
 }
 html body #chatTopbar .chat-history-control:has(.chat-history.open),
 html body #chatTopbar .chat-history-control:has(> button:focus-visible),
@@ -115,8 +116,9 @@ html body #chatTopbar #chatModelToggle[aria-expanded="true"],
 html body #chatTopbar #chatModelToggle:focus-visible,
 html body #chatTopbar #chatGalleryBtn.active,
 html body #chatTopbar #chatGalleryBtn:focus-visible {
-    border-color:color-mix(in srgb, var(--ui-accent, #06b6d4) 55%, var(--ui-line)) !important;
-    box-shadow:0 0 10px color-mix(in srgb, var(--ui-accent, #06b6d4) 12%, transparent) !important;
+    border-color:transparent !important;
+    background:color-mix(in srgb, var(--ui-accent, #06b6d4) 12%, transparent) !important;
+    box-shadow:none !important;
     outline:none !important;
 }
 
@@ -201,6 +203,15 @@ body.chat-layout #generationComposer .prompt-row #smartPromptContainer button {
     width:32px !important; min-width:32px !important; height:32px !important; min-height:32px !important;
     padding:0 !important; justify-content:center !important; border-radius:9px !important;
 }
+/* 协作按钮不是纯图标：角色 / 小队名字得露出来，别被上面那条 32px 规则裁成一个字 */
+body.chat-layout #generationComposer .prompt-row .anima-ctrl.party-chip {
+    width:auto !important; min-width:96px !important; max-width:204px !important;
+    padding:0 10px !important; gap:6px !important; justify-content:flex-start !important;
+}
+body.chat-layout #generationComposer .prompt-row .party-chip .lbl {
+    flex:0 1 auto; min-width:0; max-width:116px;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
 body.chat-layout #generationComposer .prompt-row svg { width:15px !important; height:15px !important; }
 body.chat-layout #generationComposer .control-bar .anima-ctrl,
 body.chat-layout #generationComposer .control-bar #mainGenBtn,
@@ -253,9 +264,16 @@ html body.chat-layout header #generationComposer .prompt-wrapper,
 html body.chat-layout.studio-theme-dark header #generationComposer .prompt-wrapper {
     background:transparent !important; box-shadow:none !important; border-radius:0 !important;
 }
+html.chat-auto-text-size.studio-ui-scaled body.chat-layout:not(.studio-scale-host) {
+    --chat-text-scale: var(--studio-ui-scale);
+}
+body.chat-layout :is(.chat-user, .chat-asst, .chat-reply) {
+    font-size: calc(15px / var(--chat-text-scale, 1));
+}
 html body.chat-layout header #generationComposer #prompt {
-    min-height:118px !important; max-height:240px !important; padding:8px 4px 2px !important;
-    font-size:17px !important; line-height:1.65 !important;
+    /* 默认矮一点，靠 JS 随内容长高，到 200px 转滚动 */
+    min-height:48px !important; max-height:200px !important; padding:8px 4px 2px !important;
+    font-size:calc(17px / var(--chat-text-scale, 1)) !important; line-height:1.65 !important;
 }
 /* 输入后右下角三个功能键：只留图标，去掉方块底与描边 */
 html body.chat-layout header #generationComposer .prompt-corner-btn,

@@ -1715,6 +1715,9 @@ body.studio-theme-dark .lac-slider-inner .lac-slider::-moz-range-thumb { backgro
 @keyframes lacBadgePop { from { opacity:0; transform:translate(-50%,-50%) scale(0.7); } to { opacity:1; transform:translate(-50%,-50%) scale(1); } }
 .lac-actions-top { position:absolute; top:4px; left:4px; right:4px; display:flex; justify-content:space-between; opacity:0; transition:opacity 0.16s ease; pointer-events:none; z-index:7; }
 .lac-card:hover .lac-actions-top { opacity:1; pointer-events:auto; }
+.lac-card:focus-within .lac-actions-top { opacity:1; pointer-events:auto; }
+.lac-card:focus-within .lac-hover-name { display:block; }
+.lac-action-btn:focus-visible, .lac-slider:focus-visible { outline:2px solid var(--ui-accent, currentColor); outline-offset:2px; }
 .lac-card.lac-dragging .lac-actions-top { opacity:0 !important; pointer-events:none !important; }
 @media (hover:none) { .lac-actions-top { opacity:1; pointer-events:auto; } }
 .lac-action-btn { width:30px; height:30px; border:none; border-radius:7px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:15px; line-height:1; flex-shrink:0; padding:0; transition:background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease; background:rgba(0, 0, 0, 0.5); color:#fbfaf9; touch-action:manipulation; -webkit-tap-highlight-color:transparent; pointer-events:auto; }

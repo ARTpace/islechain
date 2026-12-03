@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公共菜单交互样例</title>
+<script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script><script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+<link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798"><link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+<style>body{padding:32px;background:var(--ui-bg);color:var(--ui-text)}section{margin:24px 0}.edge{position:fixed;right:12px;bottom:12px}</style>
+<body><h1>公共菜单交互样例</h1><p>只操作样例内存，不调用接口或保存配置。沿用公共菜单样式与现有设计词条。</p>
+<section><button class="ui-btn" id="legacy">打开现有菜单</button></section>
+<section><button class="ui-btn" id="built">打开 UIKit 菜单</button></section>
+<button class="ui-btn edge" id="edge">边缘菜单</button>
+<output id="status" aria-live="polite">等待操作</output>
+<div class="ui-menu" id="existing" hidden>
+<div class="ui-menu-item" data-value="first">第一项</div>
+<button class="ui-menu-item" disabled>不可用项</button>
+<div class="ui-menu-item" data-value="last">最后一项</div>
+</div>
+<script>
+const existing=document.getElementById('existing'),status=document.getElementById('status');
+const surface=UIKit.menuSurface(existing,{items:'.ui-menu-item'});
+existing.addEventListener('click',e=>{const item=e.target.closest('[data-value]');if(item)status.textContent='已选 '+item.dataset.value;});
+const generated=UIKit.menu({items:[{label:'普通操作',onClick:()=>status.textContent='普通操作已执行'},{label:'选中项',active:true,onClick:()=>status.textContent='选中项已执行'}]});
+document.body.appendChild(generated);
+document.getElementById('built').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();generated.open({x:r.left,y:r.bottom+4},e.currentTarget);};
+for(const id of ['legacy','edge'])document.getElementById(id).onclick=e=>{
+    if(surface.isOpen){surface.close();return;}
+    const r=e.currentTarget.getBoundingClientRect();surface.open({x:r.left,y:r.bottom+4,anchor:true},e.currentTarget);
+};
+</script></body></html>

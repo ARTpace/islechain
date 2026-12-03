@@ -1,0 +1,110 @@
+/* 对话页「状态 / 活动」卡：默认只在对话布局出现，两块都能单独收起。 */
+#chatRunCardsHost { display: none; }
+body.chat-layout #chatRunCardsHost { display: block; margin: 0 0 10px; }
+#chatRunCardsHost[hidden] { display: none !important; }
+
+#chatRunCardsHost .crc-card {
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--ui-panel, #1c202a) 88%, transparent);
+    overflow: hidden;
+}
+#chatRunCardsHost .crc-card + .crc-card { margin-top: 8px; }
+#chatRunCardsHost .crc-card[hidden] { display: none !important; }
+
+#chatRunCardsHost .crc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--ui-text, #e6e8ee);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+}
+#chatRunCardsHost .crc-title { flex: 0 0 auto; letter-spacing: .02em; }
+#chatRunCardsHost .crc-badge {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-muted, #9c9b92);
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ui-text, #e6e8ee) 8%, transparent);
+}
+#chatRunCardsHost .crc-badge.is-run {
+    color: var(--ui-accent, #06b6d4);
+    background: color-mix(in srgb, var(--ui-accent, #06b6d4) 16%, transparent);
+}
+#chatRunCardsHost .crc-summary {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ui-muted, #9c9b92);
+    font-variant-numeric: tabular-nums;
+}
+#chatRunCardsHost .crc-chevron { flex: 0 0 auto; opacity: .55; transition: transform .16s ease; }
+#chatRunCardsHost .crc-card.is-collapsed .crc-chevron { transform: rotate(-90deg); }
+
+#chatRunCardsHost .crc-body { padding: 2px 12px 9px; display: flex; flex-direction: column; gap: 4px; }
+#chatRunCardsHost .crc-card.is-collapsed .crc-body,
+#chatRunCardsHost .crc-card.is-collapsed .crc-list { display: none; }
+#chatRunCardsHost .crc-row { display: flex; align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.5; }
+#chatRunCardsHost .crc-k { flex: 0 0 34px; color: var(--ui-muted, #9c9b92); }
+#chatRunCardsHost .crc-v {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--ui-text, #e6e8ee);
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#chatRunCardsHost .crc-list {
+    margin: 0;
+    padding: 0 12px 9px;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 168px;
+    overflow: auto;
+}
+#chatRunCardsHost .crc-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ui-text, #e6e8ee);
+}
+#chatRunCardsHost .crc-dot {
+    flex: 0 0 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: #34d399;
+    transform: translateY(-1px);
+}
+#chatRunCardsHost .crc-item.is-running .crc-dot { background: var(--ui-accent, #06b6d4); animation: crc-pulse 1.1s ease-in-out infinite; }
+#chatRunCardsHost .crc-item.is-failed .crc-dot { background: #f87171; }
+#chatRunCardsHost .crc-item.is-denied .crc-dot { background: #fbbf24; }
+#chatRunCardsHost .crc-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chatRunCardsHost .crc-meta {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: var(--ui-muted, #9c9b92);
+    font-variant-numeric: tabular-nums;
+}
+#chatRunCardsHost .crc-item.is-failed .crc-meta { color: #f87171; }
+
+@keyframes crc-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .35; }
+}

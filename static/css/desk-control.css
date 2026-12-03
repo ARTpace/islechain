@@ -1,0 +1,59 @@
+/* 桌面控制开关与警示条。开关塞在输入区按钮行末尾，警示条压在输入区上方。 */
+#deskControlBtn.desk-ctl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(15, 23, 42, .12);
+    background: #fff;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+#deskControlBtn.desk-ctl-btn:hover { border-color: rgba(15, 23, 42, .28); color: #0f172a; }
+#deskControlBtn .desk-ctl-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #cbd5e1;
+    box-shadow: 0 0 0 2px rgba(148, 163, 184, .15);
+}
+#deskControlBtn.is-on {
+    border-color: rgba(217, 119, 6, .45);
+    background: #fffbeb;
+    color: #b45309;
+}
+#deskControlBtn.is-on .desk-ctl-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .18); }
+
+.desk-ctl-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 8px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(245, 158, 11, .35);
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 12px;
+    line-height: 1.4;
+}
+.desk-ctl-bar[hidden] { display: none; }
+.desk-ctl-bar-title { font-weight: 700; flex: 0 0 auto; }
+.desk-ctl-bar-text { flex: 1 1 auto; min-width: 0; color: #a16207; }
+.desk-ctl-bar .desk-ctl-off {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(180, 83, 9, .35);
+    background: #fff;
+    color: #b45309;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.desk-ctl-bar .desk-ctl-off:hover { background: #fef3c7; }

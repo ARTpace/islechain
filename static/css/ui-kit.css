@@ -809,6 +809,7 @@
   border-radius: var(--ui-r-sm); border: 1px solid var(--ui-line-strong);
   background: var(--ui-panel); box-shadow: var(--ui-shadow-strong);
 }
+.ui-menu[hidden] { display: none; }
 .ui-menu-head { padding: 6px 9px 4px; font-size: 10.5px; letter-spacing: .04em; color: var(--ui-faint); }
 .ui-menu-item {
   display: flex; align-items: center; gap: 8px; width: 100%;

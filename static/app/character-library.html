@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>角色立绘图库</title>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+<link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<link rel="stylesheet" href="/static/css/character-library.css?v=627c192d0008e11c">
+</head>
+<body class="cl-shell">
+<header class="cl-head">
+  <div class="ui-toolbar">
+    <div>
+      <h1 class="ui-toolbar-title">角色立绘图库</h1>
+      <p class="ui-toolbar-sub" id="count">载入中…</p>
+    </div>
+    <div class="ui-toolbar-actions">
+      <input class="ui-input" id="q" type="search" placeholder="搜角色名" style="width:180px">
+    </div>
+  </div>
+  <div class="cl-filters">
+    <div class="cl-filter-row"><span class="cl-label">来源</span><div class="ui-seg" id="c-source"></div></div>
+    <div class="cl-filter-row">
+      <span class="cl-label">性别</span><div class="ui-seg" id="c-gender"></div>
+      <span class="cl-label">年龄</span><div class="ui-seg" id="c-age"></div>
+      <span class="cl-label">体型</span><div class="ui-seg" id="c-body"></div>
+    </div>
+  </div>
+</header>
+
+<main class="cl-grid" id="grid"></main>
+<div class="ui-toast-host" id="toastHost"></div>
+
+<script src="/character-library/library-data.js"></script>
+<script>
+(function () {
+  'use strict';
+  if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('is-embed');
+  const state = { q: '', source: 'all', gender: 'all', age: 'all', body: 'all' };
+  const $ = id => document.getElementById(id);
+  let pending = '';        // 两段式删除：第一次点记 id，第二次才真删
+  let pendingTimer = 0;
+
+  function seg(el, options, key) {
+    el.innerHTML = options.map(([value, text]) =>
+      `<button type="button" data-v="${value}" class="${state[key] === value ? 'active' : ''}">${text}</button>`
+    ).join('');
+  }
+
+  function renderFilters() {
+    seg($('c-source'), [['all', '全部'], ['chat', 'chat'], ['custom', 'custom'], ['game', 'game'],
+                        ['material', 'material'], ['studio', 'studio']], 'source');
+    seg($('c-gender'), [['all', '全部'], ['male', '男'], ['female', '女'], ['none', '未识别']], 'gender');
+    seg($('c-age'), [['all', '全部'], ['young', '少年'], ['adult', '青年'],
+                     ['mature', '中年'], ['senior', '老年']], 'age');
+    seg($('c-body'), [['all', '全部'], ['slim', '偏瘦'], ['normal', '标准'],
+                      ['sturdy', '壮实'], ['heavy', '偏胖']], 'body');
+  }
+
+  function render() {
+    renderFilters();
+    const q = state.q.toLowerCase();
+    const rows = LIBRARY.filter(x => {
+      if (state.source !== 'all' && x.source !== state.source) return false;
+      if (state.age !== 'all' && x.age_key !== state.age) return false;
+      if (state.body !== 'all' && x.body_key !== state.body) return false;
+      if (state.gender !== 'all' && (x.gender || 'none') !== state.gender) return false;
+      if (q && !((x.name + ' ' + x.id + ' ' + (x.description || '')).toLowerCase().includes(q))) return false;
+      return true;
+    });
+
+    $('count').textContent = `${rows.length}/${LIBRARY.length} 个角色`;
+    $('grid').innerHTML = rows.map(x => {
+      const meta = [x.name, x.age, x.body, x.hair, x.outfit,
+                    x.species !== '人类' ? x.species : '', x.source].filter(Boolean).join(' · ');
+      const armed = pending === x.id;
+      return `<article class="cl-card" data-id="${x.id}" title="${meta}">
+        <div class="cl-thumb">
+          <img src="${x.url}" loading="lazy" alt="${x.name}">
+          <button type="button" class="cl-del${armed ? ' is-armed' : ''}" data-del="${x.id}">${armed ? '确认删除' : '删除'}</button>
+        </div>
+        <div class="cl-name">${x.name}</div>
+      </article>`;
+    }).join('');
+  }
+
+  document.querySelector('.cl-filters').addEventListener('click', event => {
+    const button = event.target.closest('button[data-v]');
+    if (!button) return;
+    const key = { 'c-source': 'source', 'c-gender': 'gender', 'c-age': 'age', 'c-body': 'body' }[button.parentElement.id];
+    state[key] = button.dataset.v;
+    render();
+  });
+
+  $('grid').addEventListener('click', async event => {
+    const button = event.target.closest('button[data-del]');
+    if (!button) return;
+    const id = button.dataset.del;
+    // 第一下只亮起「确认删除」，3 秒内再点才真删
+    if (pending !== id) {
+      pending = id;
+      clearTimeout(pendingTimer);
+      pendingTimer = setTimeout(() => { pending = ''; render(); }, 3000);
+      render();
+      return;
+    }
+    clearTimeout(pendingTimer);
+    pending = '';
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/packs/persona-portraits/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [id] }),
+      });
+      if (!response.ok) throw new Error(response.status === 401 ? '请先登录' : 'HTTP ' + response.status);
+      const data = await response.json();
+      const at = LIBRARY.findIndex(x => x.id === id);
+      const removed = at >= 0 ? LIBRARY.splice(at, 1)[0] : null;
+      render();
+      toast(`已删除 ${removed ? removed.name : '立绘'}，释放 ${(data.freed_bytes / 1024).toFixed(0)} KB`);
+    } catch (error) {
+      toast('删除失败：' + error.message);
+      render();
+    }
+  });
+
+  $('q').addEventListener('input', event => { state.q = event.target.value.trim(); render(); });
+
+  let timer;
+  function toast(message) {
+    const host = $('toastHost');
+    const el = document.createElement('div');
+    el.className = 'ui-toast ui-toast--ok';
+    el.textContent = message;
+    host.innerHTML = '';
+    host.appendChild(el);
+    clearTimeout(timer);
+    timer = setTimeout(() => { host.innerHTML = ''; }, 2200);
+  }
+
+  if (!window.LIBRARY || !LIBRARY.length) {
+    $('grid').innerHTML = '<p class="cl-empty">没有读到图库数据，先跑一次 scripts/build_character_library.py</p>';
+    return;
+  }
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>插件市场</title>
+<style>
+  :root { color-scheme: dark; --line:#262b33; --panel:#181b20; --panel-2:#1e222a; --ink:#dcdfe4;
+    --dim:#8b929c; --accent:#8fd0ff; --accent-2:#f0b256; --warn:#ff9a8a; --ok:#67c98d; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; font:13px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    background:#12141a; color:var(--ink); }
+  header { display:flex; align-items:center; gap:12px; padding:11px 18px; border-bottom:1px solid var(--line);
+    background:var(--panel); position:sticky; top:0; z-index:5; }
+  header b { font-weight:600; color:var(--accent); font-size:14px; }
+  header .sub { color:var(--dim); font-size:12px; }
+  header .grow { flex:1; }
+  .btn { font:inherit; color:var(--dim); background:var(--panel-2); border:1px solid var(--line); border-radius:7px;
+    padding:4px 10px; cursor:pointer; }
+  .btn:hover { color:var(--ink); border-color:#3a4150; }
+  .btn.is-primary { color:#0d1218; background:var(--accent); border-color:var(--accent); font-weight:600; }
+  main { display:grid; grid-template-columns:300px minmax(0,1fr); gap:14px; max-width:1240px; margin:0 auto; padding:16px 18px 26px; }
+  .side { display:flex; flex-direction:column; gap:8px; min-height:0; }
+  .side .tools { display:flex; gap:6px; }
+  .side input[type="search"] { flex:1; min-width:0; font:inherit; color:var(--ink); background:var(--panel-2);
+    border:1px solid var(--line); border-radius:7px; padding:5px 9px; outline:none; }
+  .side input[type="search"]:focus { border-color:#3d5b73; }
+  .chips { display:flex; gap:6px; }
+  .chips button { font:inherit; font-size:11.5px; color:var(--dim); background:none; border:1px solid var(--line);
+    border-radius:99px; padding:2px 10px; cursor:pointer; }
+  .chips button.is-on { color:var(--accent); border-color:#33505f; background:#1b2733; }
+  .list { display:flex; flex-direction:column; gap:6px; overflow:auto; max-height:calc(100vh - 150px); padding-right:2px; }
+  .item { text-align:left; font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line);
+    border-radius:9px; padding:9px 11px; cursor:pointer; }
+  .item:hover { border-color:#39414f; }
+  .item.is-on { border-color:#3d6b87; background:#182330; }
+  .item .row { display:flex; align-items:center; gap:7px; }
+  .item b { font-weight:600; }
+  .item .id { color:var(--dim); font-size:11px; margin-top:2px; word-break:break-all; }
+  .dot { width:7px; height:7px; border-radius:50%; background:#4a5260; flex:none; }
+  .dot.is-on { background:var(--ok); }
+  .detail { border:1px solid var(--line); border-radius:11px; background:var(--panel); padding:16px 18px;
+    display:flex; flex-direction:column; gap:14px; min-height:320px; }
+  .detail h1 { margin:0; font-size:16px; font-weight:600; display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .detail h1 .ver { color:var(--dim); font-size:12px; font-weight:400; }
+  .desc { color:#b9c0cb; margin:0; }
+  .badges { display:flex; gap:6px; flex-wrap:wrap; }
+  .badge { padding:1px 8px; border-radius:99px; background:#232a33; color:var(--dim); font-size:11px; }
+  .badge.is-warn { background:rgba(240,178,86,.14); color:var(--accent-2); }
+        .confirm-bar { display:flex; align-items:center; gap:10px; margin:10px 0 4px; padding:9px 12px; border:1px solid rgba(240,178,86,.45); border-radius:9px; background:rgba(240,178,86,.1); }
+        .confirm-bar span { flex:1; font-size:12px; line-height:1.5; }
+        .confirm-bar button { flex:none; height:28px; padding:0 12px; border:0; border-radius:7px; background:var(--accent-2); color:#1a1d24; font-size:12px; font-weight:600; cursor:pointer; }
+  .kv { display:grid; grid-template-columns:96px minmax(0,1fr); gap:4px 10px; font-size:12.5px; }
+  .kv span { color:var(--dim); }
+  .kv b { font-weight:500; word-break:break-all; }
+  .switch { display:inline-flex; align-items:center; gap:7px; cursor:pointer; user-select:none; font-size:12px; }
+  .switch input { position:absolute; opacity:0; pointer-events:none; }
+  .switch .track { pointer-events:none; width:34px; height:18px; border-radius:99px; background:#2b323c; position:relative; transition:background .15s; }
+  .switch .track::after { content:""; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%;
+    background:#97a0ad; transition:transform .15s, background .15s; }
+  .switch input:checked + .track { background:#2f5a3f; }
+  .switch input:checked + .track::after { transform:translateX(16px); background:var(--ok); }
+  .switch input:focus-visible + .track { box-shadow:0 0 0 2px #3d6b87; }
+  section.block { border:1px solid var(--line); border-radius:9px; }
+  section.block > h2 { margin:0; padding:8px 12px; font-size:12px; font-weight:600; color:var(--dim); border-bottom:1px solid var(--line); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:left; padding:6px 12px; border-bottom:1px solid #22262d; vertical-align:top; }
+  th { color:var(--dim); font-weight:500; font-size:11.5px; }
+  tbody tr:last-child td { border-bottom:0; }
+  .preview { padding:10px 12px 14px; display:flex; flex-direction:column; gap:8px; }
+  .preview .hint { color:var(--dim); font-size:11.5px; }
+  .preview .form { display:grid; grid-template-columns:150px minmax(0,1fr); gap:8px 12px; align-items:center; }
+  .preview .form label { color:var(--dim); font-size:12px; }
+  .preview .form input, .preview .form select, .preview .form textarea { font:inherit; color:var(--ink);
+    background:var(--panel-2); border:1px solid var(--line); border-radius:6px; padding:4px 8px; width:100%; }
+  .preview .form input[type="range"] { padding:0; }
+  .preview .form .bool { display:flex; align-items:center; gap:7px; }
+  .preview .form .bool input { width:auto; }
+  .muted { color:var(--dim); }
+  .empty, .err { padding:20px 14px; color:var(--dim); }
+  .err { color:var(--warn); }
+  .perm { margin:0; padding-left:18px; color:var(--dim); font-size:12px; line-height:1.75; }
+  dialog { border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--ink);
+    width:min(620px,92vw); padding:0; }
+  dialog::backdrop { background:rgba(6,8,12,.55); }
+  dialog .dh { padding:12px 16px; border-bottom:1px solid var(--line); font-weight:600; }
+  dialog .db { padding:14px 16px; display:flex; flex-direction:column; gap:9px; }
+  dialog textarea { width:100%; min-height:220px; font:12px/1.5 ui-monospace,Consolas,monospace; color:var(--ink);
+    background:#14171c; border:1px solid var(--line); border-radius:8px; padding:9px 10px; resize:vertical; }
+  dialog .df { padding:12px 16px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:flex-end; }
+  .toast { position:fixed; right:18px; bottom:18px; padding:8px 13px; border-radius:8px; font-size:12.5px;
+    background:#22303c; color:var(--ink); border:1px solid #33505f; opacity:0; transform:translateY(6px);
+    transition:opacity .15s, transform .15s; pointer-events:none; }
+  .toast.is-on { opacity:1; transform:none; }
+  .toast.is-bad { background:#3a2326; border-color:#5c3238; color:#ffc9c2; }
+</style>
+</head>
+<body>
+<header>
+  <b>插件市场</b>
+  <span class="sub" id="scope">正在读取目录…</span>
+  <span class="grow"></span>
+  <button type="button" class="btn" id="refreshBtn">刷新</button>
+  <button type="button" class="btn is-primary" id="installBtn">安装插件</button>
+</header>
+<main>
+  <div class="side">
+    <div class="tools">
+      <input type="search" id="search" placeholder="搜索名称、ID、关键词" aria-label="搜索插件">
+    </div>
+    <div class="chips" role="group" aria-label="筛选">
+      <button type="button" data-filter="all" class="is-on">全部</button>
+      <button type="button" data-filter="on">已启用</button>
+      <button type="button" data-filter="off">已停用</button>
+    </div>
+    <div class="list" id="list" role="list"></div>
+  </div>
+  <div class="detail" id="detail"></div>
+</main>
+<dialog id="installDialog" aria-labelledby="installTitle">
+  <div class="dh" id="installTitle">安装插件</div>
+  <div class="db">
+    <div class="muted">粘贴插件定义（JSON）。安装后会校验字段、执行器与界面约束，不通过会原样报错。</div>
+    <textarea id="installText" spellcheck="false" placeholder='{"schemaVersion":1,"typeId":"demo.hello","version":"1.0.0","title":"示例","fields":[...],"execution":{"kind":"host.text","operation":"upper","textField":"text"}}'></textarea>
+    <div class="err" id="installError" hidden></div>
+  </div>
+  <div class="df">
+    <button type="button" class="btn" data-close="1">取消</button>
+    <button type="button" class="btn is-primary" id="installSubmit">校验并安装</button>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/js/canvas-plugin-ui.js?v=26b7b4e9ae455fc7"></script>
+<script src="/static/js/plugin-market.js?v=86034ac7f6d66058"></script>
+</body>
+</html>
+

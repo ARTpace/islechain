@@ -2,7 +2,7 @@
 (function (root) {
     'use strict';
     function create({document, fetch, getOwner, getHeaders, getConversationId,
-        onLoad, onNew, confirm, onError, preview, escapeChat}) {
+        onLoad, onNew, confirm, onError, preview, escapeChat, includeRoles = false}) {
         let historyOffset = 0;
         let historyRequest = 0;
         let historyLoadedAt = 0;
@@ -36,7 +36,7 @@
             const more = panel.querySelector('[data-history-more]');
             if (more) more.disabled = true;
             try {
-                const res = await fetch('/api/conversations?limit=20&offset=' + historyOffset
+                const res = await fetch('/api/conversations?' + (includeRoles ? 'include_roles=true&' : '') + 'limit=20&offset=' + historyOffset
                     + (archived ? '&archived=true' : '') + (query ? '&q=' + encodeURIComponent(query) : ''), { headers: getHeaders() });
                 if (!res.ok) throw new Error(res.status === 401 ? '请先登录后查看历史对话' : '历史读取失败，请重新打开');
                 const data = await res.json();
@@ -67,7 +67,7 @@
                     if (!list.length) panel.insertAdjacentHTML('beforeend', '<div class="chat-history-empty">没有匹配的对话</div>');
                 }
                 historyOffset += list.length;
-                panel.insertAdjacentHTML('beforeend', list.map(item => '<div class="chat-history-row"><button type="button" class="chat-history-item' + (item.id === getConversationId() ? ' active' : '') + '" data-cid="' + escapeChat(item.id) + '"><span class="chat-history-title">' + escapeChat(item.title || '新对话') + '</span><span class="chat-history-sub">' + escapeChat(preview(item.last_message || '')) + '</span></button><button type="button" class="chat-history-delete" data-delete-cid="' + escapeChat(item.id) + '" title="删除对话" aria-label="删除对话">×</button></div>').join(''));
+                panel.insertAdjacentHTML('beforeend', list.map(item => '<div class="chat-history-row"><button type="button" class="chat-history-item' + (item.id === getConversationId() ? ' active' : '') + '" data-cid="' + escapeChat(item.id) + '"><span class="chat-history-title">' + (item.parent_id ? '<i title="分支会话 · 第 ' + Number(item.branch_depth || 1) + ' 层" style="font-style:normal;color:#8b929c;margin-right:4px">↳</i>' : '') + escapeChat(item.title || '新对话') + '</span><span class="chat-history-sub">' + escapeChat(preview(item.last_message || '')) + '</span></button><button type="button" class="chat-history-delete" data-delete-cid="' + escapeChat(item.id) + '" title="删除对话" aria-label="删除对话">×</button></div>').join(''));
                 panel.querySelectorAll('[data-cid]').forEach(btn => {
                     const row = btn.closest?.('.chat-history-row');
                     if (!row || row.querySelector('[data-archive-cid]')) return;
@@ -90,6 +90,25 @@
                         finally { action.disabled = false; }
                     };
                     row.appendChild(action);
+                    const fork = document.createElement('button');
+                    fork.type = 'button';
+                    fork.className = 'chat-top-btn';
+                    fork.textContent = '分支';
+                    fork.title = '从当前记录创建分支';
+                    fork.onclick = async () => {
+                        fork.disabled = true;
+                        try {
+                            const response = await fetch('/api/conversations/' + encodeURIComponent(btn.dataset.cid) + '/fork', {
+                                method: 'POST', headers: {...getHeaders(), 'Content-Type': 'application/json'}, body: '{}',
+                            });
+                            if (!response.ok) throw new Error('创建对话分支失败');
+                            const {conversation} = await response.json();
+                            invalidateHistory();
+                            await onLoad(conversation.id);
+                        } catch (error) { onError(error.message); }
+                        finally { fork.disabled = false; }
+                    };
+                    row.appendChild(fork);
                 });
                 if (data.has_more) {
                     const next = document.createElement('button');
@@ -108,7 +127,10 @@
                         try {
                             const id = btn.dataset.deleteCid;
                             const res = await fetch('/api/conversations/' + encodeURIComponent(id), { method:'DELETE', headers:getHeaders() });
-                            if (!res.ok) throw new Error('删除失败，请重试');
+                            if (!res.ok) {
+                                const body = await res.json().catch(() => ({}));
+                                throw new Error(typeof body.detail === 'string' ? body.detail : '删除失败，请重试');
+                            }
                             btn.closest('.chat-history-row')?.remove();
                             invalidateHistory();
                             if (id === getConversationId()) onNew();

@@ -2,6 +2,7 @@
     const KEY = 'studio_theme';
     const LEGACY_KEY = 'canvas_theme';
     const SCALE_KEY = 'studio_ui_scale_mode';
+    const TEXT_KEY = 'studio_text_scale';
     const SCAN_KEY = 'studio_scanlines';
     const ACCENT_KEY = 'studio_accent';
     const PALETTE_KEY = 'studio_palette';
@@ -180,6 +181,7 @@
 
     function scaleForMode(mode){
         const next = normalizeScaleMode(mode);
+        if(next === 'auto' && document.documentElement.dataset.studioScale === 'manual') return 1;
         // 手机使用真实响应式尺寸，自动缩小桌面布局会导致文字和点击区域过小。
         if(next === 'auto' && window.innerWidth <= 700) return 1;
         if(next === 'auto' && Number.isFinite(externalScaleValue)) return externalScaleValue;
@@ -283,6 +285,205 @@
         } catch(e) {}
         applyScale(next);
         if(shouldBroadcast) broadcastScale(next);
+    }
+
+    /* 文字大小：只改字号，不改布局。
+     * 做法是按元素"原始字号"归档成层级（辅助/正文/小标题/标题/大标题），
+     * 每层给不同的增长权重：越小的字放大越多，越大的字越稳，层级不会被拉平，
+     * 卡片和容器尺寸也不会像整页 zoom 那样跟着变。 */
+    const TEXT_SIZES = { small: 0.9, normal: 1, large: 1.25, xlarge: 1.45 };
+
+    const TEXT_TIERS = [
+        { name: 'caption', max: 11.5, weight: 1 },
+        { name: 'small', max: 13, weight: 1 },
+        { name: 'body', max: 15.5, weight: 0.92 },
+        { name: 'subtitle', max: 19, weight: 0.78 },
+        { name: 'title', max: 26, weight: 0.62 },
+        { name: 'display', max: Infinity, weight: 0.45 }
+    ];
+
+    /* 固定版式的日志/代码/输入区也不缩放：它们有自己的字号、行高和滚动区，
+     * 放大只会让光标和行盒错位（对话正文同理）。 */
+    const TEXT_SKIP_TAGS = ['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'CANVAS', 'IFRAME', 'IMG', 'VIDEO', 'AUDIO', 'BR', 'HR', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'PRE', 'CODE', 'KBD'];
+    /* 对话正文有自己的 --chat-text-scale 与 15px 版式，再被字号层级放大会变太大，整块跳过。
+     * 按钮、控件、图标一律跳过：这些是界面骨架，放大文字会把按钮和图标一起撑大，布局就变了。
+     * 其他界面用自定义类名（nav-item / anima-ctrl-menu-item / ui-btn / lv-chip 等），
+     * 精确 .btn / .chip 匹配不到，统一改成语义规则 + 前缀匹配，一处维护、所有界面一致。 */
+    const TEXT_SKIP_SELECTOR = [
+        '.chat-user', '.chat-asst', '.chat-reply', '[data-fs-skip]',
+        'button', '.btn', '[role="button"]', '[role="switch"]', '[role="tab"]',
+        '[role="menuitem"]', '[role="option"]', '[role="combobox"]', 'select', 'option', 'summary', 'label.check',
+        /* 可点击的 div/span 控件也跳过，但排除弹层容器：否则弹层里的标题会被整块带过。 */
+        '[onclick]:not([class*="modal"]):not([class*="overlay"]):not([class*="backdrop"]):not([class*="panel"]):not([class*="lightbox"]):not([class*="editor"])',
+        '[contenteditable]',
+        '[class*="icon"]', '[class*="Icon"]', '[class*="ico"]', '[class*="Ico"]', '[data-lucide]', 'i',
+        '.chip', '.tag', '.badge', '.cap-tag', '.kbd', '[class*="chip"]', '[class*="-tag"]', '[class*="badge"]',
+        '.ui-btn', '.ui-seg', '.ui-input', '.ui-select', '.ui-check', '.ui-stepper', '.ui-range',
+        '.debug-log', '.log-box', '.mini-log', '.task-logs', '.log-list', '.result-panel'
+    ].join(', ');
+    const textBaseSize = new WeakMap();
+    const textBaseLine = new WeakMap();
+    let textApplyTimer = null;
+    let textObserver = null;
+
+    function normalizeTextSize(mode){
+        return Object.prototype.hasOwnProperty.call(TEXT_SIZES, mode) ? mode : 'normal';
+    }
+
+    function currentTextSize(){
+        try { return normalizeTextSize(localStorage.getItem(TEXT_KEY) || 'normal'); } catch(e) { return 'normal'; }
+    }
+
+    function isEmbeddedPage(){
+        const root = document.documentElement;
+        return root.classList.contains('in-settings') || root.classList.contains('embed');
+    }
+
+    function textTier(px){
+        for(const tier of TEXT_TIERS){ if(px <= tier.max) return tier; }
+        return TEXT_TIERS[TEXT_TIERS.length - 1];
+    }
+
+    function textFactorFor(px, scale){
+        if(Math.abs(scale - 1) < 0.001) return 1;
+        return 1 + (scale - 1) * textTier(px).weight;
+    }
+
+    function hasOwnText(el){
+        for(let node = el.firstChild; node; node = node.nextSibling){
+            if(node.nodeType === 3 && node.nodeValue && node.nodeValue.trim()) return true;
+        }
+        return false;
+    }
+
+    /* 行盒高度用 Range 实测一行的高度，而不是按 line-height 猜：
+     * `line-height: normal` 读出来是字符串，猜比例会让标题和卡片跟着长高。 */
+    function measuredLineBox(node){
+        const cached = textBaseLine.get(node);
+        if(cached) return cached;
+        let height = 0;
+        try {
+            const text = Array.from(node.childNodes).find(child => child.nodeType === 3 && child.nodeValue.trim());
+            if(text){
+                const range = document.createRange();
+                range.setStart(text, 0);
+                range.setEnd(text, 1);
+                const rects = range.getClientRects();
+                if(rects.length) height = rects[0].height;
+            }
+        } catch(e) {}
+        if(!height || !isFinite(height)){
+            const px = parseFloat(getComputedStyle(node).fontSize) || 16;
+            height = px * 1.4;
+        }
+        textBaseLine.set(node, height);
+        return height;
+    }
+    /* 元素被放大过的话，它的 computed 字号已经含了放大比例，要折算回原始值再算，避免反复叠加。 */
+    function originalFontPx(node){
+        const cached = textBaseSize.get(node);
+        if(cached != null) return cached;
+        let value = parseFloat(getComputedStyle(node).fontSize);
+        if(!isFinite(value) || value <= 0) return null;
+        for(let parent = node.parentElement; parent; parent = parent.parentElement){
+            const applied = parent.dataset && parent.dataset.fsFactor;
+            if(applied){
+                const ratio = parseFloat(applied);
+                if(isFinite(ratio) && ratio > 0) value = value / ratio;
+                break;
+            }
+        }
+        textBaseSize.set(node, value);
+        return value;
+    }
+
+    function applyTextSize(mode){
+        const key = normalizeTextSize(mode);
+        const scale = TEXT_SIZES[key];
+        const root = document.documentElement;
+        root.dataset.textSize = key;
+        root.style.setProperty('--studio-text-scale', scale.toFixed(2));
+        root.style.zoom = '';
+        if(isEmbeddedPage()) root.dataset.studioScale = 'off';
+
+        const body = document.body;
+        if(!body) return;
+        const targets = [];
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, null);
+        let el = walker.currentNode;
+        while(el){
+            const skippable = TEXT_SKIP_TAGS.indexOf(el.tagName) >= 0 || el.closest(TEXT_SKIP_SELECTOR);
+            if(!skippable && hasOwnText(el)) targets.push(el);
+            el = walker.nextNode();
+        }
+        if(!targets.length) return;
+
+        const plan = [];
+        targets.forEach(node => {
+            const px = originalFontPx(node);
+            if(px == null) return;
+            plan.push({ node, px, factor: textFactorFor(px, scale) });
+        });
+
+        plan.forEach(item => {
+            const { node, px, factor } = item;
+            if(Math.abs(factor - 1) < 0.001){
+                node.style.removeProperty('font-size');
+                delete node.dataset.fsFactor;
+                if(node.dataset.fsLine){ node.style.removeProperty('line-height'); delete node.dataset.fsLine; }
+                return;
+            }
+            const next = px * factor;
+            /* 行高锁成实测的原行盒高度：不锁的话 `line-height: normal` 会跟着字号一起长，
+             * 标题、卡片、按钮就会被撑高——调字号不该改变界面尺寸。
+             * 用 important 是因为不少界面把字号写死在 CSS !important 里，内联普通声明压不过。 */
+            const line = measuredLineBox(node);
+            node.style.setProperty('font-size', next.toFixed(2) + 'px', 'important');
+            node.dataset.fsFactor = factor.toFixed(3);
+            if(line > 0){
+                const locked = line >= next * 1.06 ? line : next * 1.1;
+                node.style.setProperty('line-height', locked.toFixed(2) + 'px', 'important');
+                node.dataset.fsLine = '1';
+            }
+        });
+    }
+
+    function scheduleTextSize(mode){
+        clearTimeout(textApplyTimer);
+        textApplyTimer = setTimeout(() => applyTextSize(mode == null ? currentTextSize() : mode), 180);
+    }
+
+    function watchTextNodes(){
+        if(textObserver || typeof MutationObserver !== 'function' || !document.body) return;
+        textObserver = new MutationObserver(records => {
+            for(const record of records){
+                if(record.type === 'childList' && (record.addedNodes.length || record.removedNodes.length)){
+                    scheduleTextSize();
+                    return;
+                }
+                if(record.type === 'characterData'){
+                    scheduleTextSize();
+                    return;
+                }
+            }
+        });
+        textObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+
+    function broadcastTextSize(mode){
+        document.querySelectorAll('iframe').forEach(frame => {
+            try {
+                frame.contentWindow?.postMessage({ type: 'studio-text-size', mode }, '*');
+            } catch(e) {}
+        });
+    }
+
+    function setTextSize(mode){
+        const key = normalizeTextSize(mode);
+        try { localStorage.setItem(TEXT_KEY, key); } catch(e) {}
+        applyTextSize(key);
+        broadcastTextSize(key);
+        window.dispatchEvent(new CustomEvent('studio-text-size-change', { detail: { mode: key, scale: TEXT_SIZES[key] } }));
     }
 
     let resizeTimer = null;
@@ -582,7 +783,22 @@ ${surfaceCss(dark, 'html.studio-theme-dark body')}
         set: setScaleMode
     };
 
+    window.StudioText = {
+        key: TEXT_KEY,
+        sizes: { ...TEXT_SIZES },
+        options: Object.keys(TEXT_SIZES),
+        tiers: TEXT_TIERS.map(tier => tier.name),
+        get: currentTextSize,
+        apply: applyTextSize,
+        set: setTextSize
+    };
+
     if(document.readyState !== 'loading') ensureDesignSystem();
+    applyTextSize(currentTextSize());
+    watchTextNodes();
+    if(document.readyState === 'loading'){
+        document.addEventListener('DOMContentLoaded', () => { applyTextSize(currentTextSize()); watchTextNodes(); }, { once: true });
+    }
     applyTheme(currentTheme());
     applyScale(currentScaleMode());
     applyLook();
@@ -648,6 +864,7 @@ ${root}.studio-scrollbar-visible::-webkit-scrollbar-thumb:hover,${root} .studio-
     document.addEventListener('DOMContentLoaded', () => {
         installEdgeScrollbars();
         ensureDesignSystem();
+        applyTextSize(currentTextSize());
         applyTheme(currentTheme());
         applyScale(currentScaleMode());
         applyLook();
@@ -663,11 +880,13 @@ ${root}.studio-scrollbar-visible::-webkit-scrollbar-thumb:hover,${root} .studio-
             if(incomingScale !== null) externalScaleValue = incomingScale;
             setScaleMode(event.data.mode, false);
         }
+        if(event.data?.type === 'studio-text-size') setTextSize(event.data.mode);
         if(event.data?.type === 'studio-ui-scale-pause') pauseAutoScale(event.data.duration);
     });
     window.addEventListener('storage', event => {
         if(event.key === KEY || event.key === LEGACY_KEY) { applyTheme(currentTheme()); applyPalette(); }
         if(event.key === SCALE_KEY) applyScale(currentScaleMode());
+        if(event.key === TEXT_KEY) applyTextSize(currentTextSize());
         if(event.key === SCAN_KEY || event.key === ACCENT_KEY) applyLook();
         if(event.key === PALETTE_KEY || event.key === PALETTE_COLOR_KEY || event.key === PANEL_ALPHA_KEY) applyPalette();
     });

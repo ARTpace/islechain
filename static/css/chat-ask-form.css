@@ -1,0 +1,73 @@
+/* 对话页结构化追问表单：跟在对话流里的一张小卡，字段直排，提交后冻结。 */
+.caf-row { display: flex; width: 100%; min-width: 0; justify-content: flex-start; margin: 10px 0; }
+body.chat-layout .caf-row { margin: 12px 0; }
+
+.caf-card {
+    width: min(560px, 100%);
+    min-width: 0;
+    box-sizing: border-box;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-left: 3px solid var(--ui-accent, #06b6d4);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--ui-panel, #1c202a) 92%, transparent);
+    padding: 12px 14px 10px;
+    color: var(--ui-text, #e6e8ee);
+}
+.caf-card.is-done { border-left-color: #34d399; opacity: .82; }
+
+.caf-head { display: flex; align-items: center; gap: 8px; }
+.caf-title { font-size: 13px; font-weight: 700; }
+.caf-badge {
+    margin-left: auto;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: var(--ui-accent, #06b6d4);
+    background: color-mix(in srgb, var(--ui-accent, #06b6d4) 14%, transparent);
+}
+.caf-card.is-done .caf-badge { color: #34d399; background: color-mix(in srgb, #34d399 16%, transparent); }
+.caf-note { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--ui-muted, #9c9b92); }
+
+.caf-fields { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
+.caf-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.caf-label { color: var(--ui-muted, #9c9b92); }
+.caf-req { margin-left: 2px; font-style: normal; color: #f87171; }
+
+.caf-field input[type="text"],
+.caf-field textarea,
+.caf-field select {
+    width: 100%;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 9px;
+    background: color-mix(in srgb, #000 18%, transparent);
+    color: var(--ui-text, #e6e8ee);
+    font: inherit;
+    font-size: 12.5px;
+    padding: 6px 9px;
+    outline: none;
+}
+.caf-field input[type="text"]:focus,
+.caf-field textarea:focus,
+.caf-field select:focus { border-color: var(--ui-accent, #06b6d4); }
+.caf-field textarea { resize: vertical; min-height: 56px; }
+
+.caf-options { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.caf-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; cursor: pointer; }
+.caf-opt input { accent-color: var(--ui-accent, #06b6d4); }
+
+.caf-error { margin: 8px 0 0; min-height: 14px; font-size: 11.5px; color: #f87171; }
+.caf-foot { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.caf-status { flex: 1 1 auto; font-size: 11.5px; color: var(--ui-muted, #9c9b92); }
+.caf-submit {
+    flex: 0 0 auto;
+    border: 0;
+    border-radius: 999px;
+    padding: 5px 14px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    color: #04212a;
+    background: var(--ui-accent, #06b6d4);
+    cursor: pointer;
+}
+.caf-submit:disabled { opacity: .55; cursor: default; }

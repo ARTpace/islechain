@@ -120,3 +120,6 @@ body { box-sizing:border-box; }
 .material-name { display:block; width:76px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:12px; }
 .material-tile button { position:absolute; top:0; right:0; padding:0 5px; line-height:20px; background:var(--bg-primary,#16181d); }
 #nativePrompt { min-height:128px; }
+
+#nativeDiffLines { max-height: 24rem; overflow: auto; }
+.native-diff-line { display: block; width: max-content; min-width: 100%; text-align: left; white-space: pre; font-family: monospace; }

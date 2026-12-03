@@ -35,7 +35,7 @@ window.TrainingUI = (() => {
     }
     async function mount() {
         const $=id=>document.getElementById(id);
-        let online=false, tools=new Map(), project=null, currentConfig=null, revision='', dirty=false, taskId='', offset=0, timer=null, polling=false, catalogRequest=0;
+        let online=false, tools=new Map(), project=null, currentConfig=null, revision='', dirty=false, taskId='', offset=0, polling=false, catalogRequest=0, taskVersion=0;
         let pending=0, taskState='', environment=null;
         const labels={inspect_dataset:'素材检查',prepare_training:'训练预检',list_models:'模型状态',prepare_data:'素材预处理',start_training:'开始训练',resume_training:'从快照续训',training_history:'训练历史',get_diagnostics:'诊断信息',prepare_environment:'环境准备',download_model:'模型下载',list_samples:'采样文件',inspect_task_dataset:'任务素材检查',continue_training:'继续训练',cancel_task:'请求停止'};
         const common=[['raw_dir','素材目录'],['trigger','触发词'],['base_model','底模路径'],['train_env','训练环境路径'],['params.rank','LoRA Rank','number'],['params.alpha','Alpha','number'],['params.max_epochs','训练轮数','number'],['params.batch_size','批量大小（数字或 auto）'],['params.resolution','训练分辨率','number'],['params.unet_lr','学习率'],['params.sample_interval','采样间隔','number'],['params.sample_prompt','采样提示词']];
@@ -116,15 +116,15 @@ window.TrainingUI = (() => {
         }
         const taskKey=()=> 'studio_training_task:'+ $('trainerUrl').value;
         function track(id){
-            if(!id)return;taskId=id;offset=0;$('taskLogs').textContent='';taskState='running';
+            if(!id)return;taskVersion++;taskId=id;offset=0;$('taskLogs').textContent='';taskState='running';
             try{localStorage.setItem(taskKey(),id);}catch(_){}updateButtons();
         }
-        function schedule(){clearTimeout(timer);if(taskId&&!document.hidden&&['running','awaiting_review','cancelling','queued'].includes(taskState))timer=setTimeout(()=>poll().catch(error=>notify(error.message,true)),5000);}
         async function poll(){
             if(!taskId||polling||!online)return;polling=true;
+            const version=taskVersion;
             try{
                 const requested=taskId;const data=await call('get_task',{task_id:requested,after:offset,limit:200});
-                if(requested!==taskId)return;
+                if(version!==taskVersion||requested!==taskId||!online)return;
                 const task=data.task||data;taskState=task.status||data.status||'unknown';
                 offset=data.next_offset??offset;
                 const logs=(data.logs||[]).map(line=>typeof line==='string'?line:JSON.stringify(line)).join('\n');
@@ -137,11 +137,11 @@ window.TrainingUI = (() => {
                 $('taskProgress').hidden=fraction===null;if(fraction!==null){$('taskProgress').max=1;$('taskProgress').value=fraction;}
                 if(task.error)notify(String(task.error),true);
                 if(['failed','error'].includes(taskState))show('任务失败',data);
-                schedule();
-            }finally{polling=false;updateButtons();}
+            }catch(error){if(version===taskVersion&&online)throw error;}
+            finally{polling=false;updateButtons();}
         }
         async function connect(){
-            clearTimeout(timer);online=false;tools=new Map();updateButtons();notify('正在连接训练器…');const data=await api('connect',{});online=data.online===true;
+            taskVersion++;online=false;tools=new Map();updateButtons();notify('正在连接训练器…');const data=await api('connect',{});online=data.online===true;
             $('connectionStatus').textContent=online?'已连接':'未连接';$('connectionStatus').classList.toggle('online',online);
             if(!online){notify(data.message||'连接失败',true);updateButtons();return;}
             environment=data.environment;tools=new Map((data.tools||[]).map(entry=>[entry.name,entry]));
@@ -184,7 +184,9 @@ window.TrainingUI = (() => {
         $('reviewConfirmed').onchange=updateButtons;
         $('continueTaskBtn').onclick=()=>busy(async()=>{if(!$('reviewConfirmed').checked)return;show('继续训练',await call('continue_training',{task_id:taskId,confirmed:true}));await poll();});
         $('clearResultBtn').onclick=()=>show('结果','');
-        document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else if(online&&taskId)poll().catch(error=>notify(error.message,true));});
+        window.PageLifecycle.poll(()=>{
+            if(online&&taskId&&['running','awaiting_review','cancelling','queued'].includes(taskState))return poll();
+        },5000,{onError:error=>notify(error.message,true)});
         window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
         try{const config=await api('connection');$('trainerUrl').value=config.url;$('installDir').value=config.install_dir;$('trainerToken').placeholder=config.has_token?'已保存密钥；留空保留':'粘贴训练器 MCP 连接密钥';if(config.has_token)await connect();else notify('先点击“启动训练器”，开启 MCP 后将连接配置粘贴到这里。');}
         catch(error){notify(error.message,true);}updateButtons();

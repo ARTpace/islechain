@@ -62,7 +62,7 @@
         node.onclick=async()=>{node.disabled=true;try{await action();}catch(error){alert(error.message);}finally{node.disabled=false;}};
         return node;
     }
-    function recordCard({title,state,kind,notes=[],images=[],primary,more=[]}){
+    function recordCard({title,state,kind,notes=[],images=[],primary,more=[],link}){
         const card=element('article','node-record');
         const head=element('div','node-record-head');
         head.append(element('strong','node-record-title',title));
@@ -75,9 +75,10 @@
             for(const shot of shots){const image=document.createElement('img');image.src=shot.src;image.alt=shot.alt;image.loading='lazy';strip.append(image);}
             card.append(strip);
         }
-        if(primary||more.length){
+        if(primary||more.length||link){
             const actions=element('div','node-record-actions');
             if(primary)actions.append(button(primary.label,primary.run,'primary'));
+            if(link)actions.append(link);
             if(more.length){
                 const box=element('details','node-record-more');
                 box.append(element('summary',null,'更多'));
@@ -162,20 +163,68 @@
             notes:[record.error||'',record.report?.scope||''],images,primary});
     }
     /* ---------- data ---------- */
+    function pluginPageLink(definition, installedHash, className, label) {
+        const link=element('a',className,label);
+        const type=encodeURIComponent(definition.typeId);
+        const version=encodeURIComponent(definition.version);
+        link.href=`/api/mcp/node-plugin/${type}/${version}/page?definition_hash=${encodeURIComponent(installedHash)}`;
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        return link;
+    }
+    async function openPluginPreview(key, installedHash, isCurrent){
+        const catalog=await window.CanvasNodeCatalog.load();
+        const current=catalog.definitions.find(item=>`${item.typeId}@${item.version}`===key);
+        const card=current?.contributions?.card;
+        if(!isCurrent())return;
+        if(!card || !installedHash || catalog.hashes[key]!==installedHash){
+            throw new Error('插件预览不可用，请刷新节点目录');
+        }
+        const dialog=element('dialog','node-record-preview');
+        dialog.style.cssText='width:min(760px,90vw);max-height:80vh;overflow:auto;';
+        dialog.append(recordCard({title:card.title,state:key,kind:'ok',notes:[card.body]}));
+        if(current.ui?.kind==='isolated.form'){
+            const params=Object.fromEntries(current.fields.map(field=>[field.id,field.default]));
+            dialog.append(window.CanvasPluginUI.mount(current,params,()=>{}));
+        }
+        dialog.append(button('关闭',()=>dialog.close()));
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+        document.body.append(dialog);
+        dialog.showModal();
+    }
+    function contributedCards(catalog) {
+        return catalog.definitions.flatMap(item=>{
+            const key=`${item.typeId}@${item.version}`;
+            const card=item.contributions?.card;
+            const page=item.contributions?.page;
+            if(!(card || page) || !Object.hasOwn(catalog.hashes,key))return [];
+            const primary=card && item.ui?.kind==='isolated.form'
+                ? {label:'查看表单',run:()=>openPluginPreview(key,catalog.hashes[key],panelOpen)} : null;
+            const link=page?pluginPageLink(item,catalog.hashes[key],'node-record-btn','打开页面'):null;
+            return [recordCard({title:(card || page).title,state:key,kind:'ok',notes:card?[card.body]:[],primary,link})];
+        });
+    }
     async function refresh(){
         clearTimeout(timer);
         if(loading||!ensureHost()||!panelOpen()||!canvas?.id)return;
         loading=true;
         const canvasId=canvas.id;
         try{
-            const {builds=[],installs=[],plugins=[]}=await api(null,canvasId);
-            if(canvas?.id!==canvasId)return;
+            const [records,catalog]=await Promise.all([
+                api(null,canvasId),
+                window.CanvasNodeCatalog.load().catch(()=>null),
+            ]);
+            if(canvas?.id!==canvasId || !panelOpen())return;
+            const {builds=[],installs=[],plugins=[]}=records;
             if(currentCanvas!==canvasId){currentCanvas=canvasId;host.replaceChildren();}
             const fragment=document.createDocumentFragment();
+            const cards=catalog?contributedCards(catalog):[];
+            fragment.append(...cards);
+            if(!catalog)fragment.append(element('p','node-package-error','插件卡片读取失败'));
             for(const record of plugins)fragment.append(pluginCard(record,canvasId));
             for(const record of installs)fragment.append(installCard(record,canvasId));
             for(const record of builds)fragment.append(buildCard(record,canvasId));
-            if(!plugins.length&&!installs.length&&!builds.length)fragment.append(element('p','node-package-empty','还没有记录。导入节点包后，候选测试、安装进度和真实测试结果都会留在这里。'));
+            if(!cards.length&&!plugins.length&&!installs.length&&!builds.length)fragment.append(element('p','node-package-empty','还没有记录。导入节点包后，候选测试、安装进度和真实测试结果都会留在这里。'));
             host.replaceChildren(fragment);
             const busy=builds.some(record=>['queued','submitting','running'].includes(record.status))||installs.some(record=>['queued','submitting','installing','restarting'].includes(record.status));
             if(busy&&panelOpen())timer=setTimeout(refresh,4000);
@@ -204,5 +253,5 @@
     function mount(){return ensureHost();}
     function changed(){if(panelOpen())refresh();}
     function hide(){clearTimeout(timer);}
-    window.CanvasComfyBuilds={mount,prepare,configure,changed,hide,refresh,importPackage,adopt};
+    window.CanvasComfyBuilds={mount,prepare,configure,changed,hide,refresh,importPackage,adopt,openPluginPreview,pluginPageLink};
 })();

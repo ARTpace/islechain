@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -10,7 +11,7 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <!-- 生成类应用公共外观：upload-zone / 进度条 / 参数面板 / 工具条按钮 -->
@@ -20,13 +21,13 @@
     <link rel="stylesheet" href="/static/css/generation-options-panel.css?v=02d38f2902506a3f">
     <!-- 统一画廊组件包：Core/Lightbox/Favorites/List/Card/ToolbarExtras/DateGrouping/Nsfw/ContextMenu -->
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
-    <script src="/static/modules/gallery/bundle.js?v=43232429acddf66d"></script>
+    <script src="/static/modules/gallery/bundle.js?v=94858d739a49e70b"></script>
     <!-- 卡片内生成进度（环形进度 + 计时器），与文生图一致 -->
     <script src="/static/modules/card-progress.js?v=eb744f6aace719a1"></script>
     <script src="/static/modules/comfyui-utils.js?v=688303b0ef09f849"></script>
-    <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
+    <script src="/static/modules/upload-zone.js?v=32fd4d1988e9e093"></script>
     <!-- 浮层定位（引擎下拉菜单用，跟文生图同一套） -->
-    <script src="/static/modules/generation-menu-position.js?v=973fb0c72d227766"></script>
+    <script src="/static/modules/generation-menu-position.js?v=69c9c070a0ca0151"></script>
     <style>
         /* 底色/文字色全部来自 theme.js 注入的 --ui-* 变量，这里不再声明 :root 覆盖，
            否则会和文生图主界面偏出不同色阶（暗色下最关键）。 */
@@ -52,8 +53,9 @@
         #loadMoreTrigger { padding: 48px 0; text-align: center; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ui-muted, #c9c9c1); cursor: pointer; }
     </style>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
-<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+    <script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
     <link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
 <link rel="stylesheet" href="/static/css/image-tools-batch.css?v=c89d28bf1d1df18c">
 </head>
@@ -91,7 +93,7 @@
                                 <div id="engineMenu" class="gen-menu" role="menu" hidden></div>
                             </div>
                             <!-- 生成：与文生图 #mainGenBtn 同款（.gen-run），紧跟模型选择右侧 -->
-                            <button id="mainGenBtn" class="gen-run" disabled title="先上传参考图">
+                            <button id="mainGenBtn" class="ui-btn gen-run" disabled title="先上传参考图">
                                 <i data-lucide="zap" class="gen-run-icon"></i>
                                 <span class="btn-text">生成</span>
                             </button>
@@ -170,8 +172,8 @@
 
     <!-- 配置（预设 / 引擎注册表）→ 控制条与参数 → 上传与生成 -->
     <script src="/static/app/threeview.config.js?v=5756b389f5e64625"></script>
-    <script src="/static/app/threeview.ui.js?v=7fde4d1c8d1fe099"></script>
-    <script src="/static/app/threeview.js?v=c7254c5c6a114f43"></script>
+    <script src="/static/app/threeview.ui.js?v=7b81ed28272885d9"></script>
+    <script src="/static/app/threeview.js?v=c4875df7b6b39ce9"></script>
     <script>if (window.lucide) lucide.createIcons();</script>
 </body>
 </html>

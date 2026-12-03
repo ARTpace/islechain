@@ -30,18 +30,38 @@
         for(const item of items){const option=document.createElement('option');option.value=item[id];option.textContent=label(item);select.append(option);}
         if(items.some(item=>item[id]===selected))select.value=selected;
     }
+    let reviewFiles=[];
+    let partyRunning=false, partiesLoaded=false;
+    const selectedSession=()=>overview?.sessions.find(s=>s.sessionId===$('nativeSessions').value);
     function controls() {
         const running=busy || !!overview?.runs.some(active);
-        const writing=!!overview?.runs.some(r=>active(r)&&!['dev','preview'].includes(r.operation));
+        const selected=$('nativeSessions').value;
+        const gitSession=!!selectedSession()?.repositoryPath;
+        const partyControls=$('nativePartyControls');
+        partyControls.hidden=!overview;
+        if(overview&&!partiesLoaded)void loadParties();
+        const selectedRunning=overview?.runs.some(r=>r.sessionId===selected&&active(r));
+        const writing=overview?.runs.some(r=>r.sessionId===selected&&active(r)&&!['dev','preview'].includes(r.operation));
+        const projectWriting=overview?.runs.some(r=>active(r)&&!['dev','preview'].includes(r.operation)&&!r.parallelSession);
         $('nativeRuntime').setAttribute('aria-busy',String(running));
         document.querySelectorAll('[data-native]').forEach(button=>{
             const action=button.dataset.native;
-            button.disabled=action==='stop'?false:busy || (['develop','agent','resume','play','session','template','import','install','build','changes'].includes(action) && writing);
-            if(action==='stop' && !button.closest('#nativeAdvanced'))button.hidden=!running;
-            if(action==='adopt')button.disabled=busy || writing || reviewedSession!==$('nativeSessions').value;
+            button.disabled=action==='stop'?false:busy
+                || (['develop','agent','resume','play','install','build','changes'].includes(action) && writing)
+                || (['template','import','changes','install','build','plugin'].includes(action) && projectWriting)
+                || (action==='session' && !overview?.enabled)
+                || (action==='party' && (partyRunning||!$('nativeParty').value))
+                || (gitSession && ['play','install','build','dev','preview','plugin'].includes(action));
+            if(action==='stop' && !button.closest('#nativeAdvanced'))button.hidden=!selectedRunning&&!busy;
+            if(action==='archive'){
+                button.hidden=!gitSession;button.disabled=busy||selectedRunning;
+                button.textContent=selectedSession()?.archived?'恢复副本':'归档副本';
+            }
+            if(selectedSession()?.archived&&['develop','agent','resume','party'].includes(action))button.disabled=true;
+            if(action==='adopt'){button.hidden=gitSession;button.disabled=busy || writing || projectWriting || reviewedSession!==$('nativeSessions').value;}
         });
         $('nativeAgent').disabled=busy||writing;
-        $('nativeTarget').disabled=busy||writing;
+        $('nativeTarget').disabled=busy||writing||gitSession;
         $('nativePlugin').disabled=busy||writing;
         $('nativePluginAction').disabled=busy||writing;
         document.querySelectorAll('[data-round]').forEach(button=>button.disabled=running);
@@ -78,10 +98,14 @@
         if(!agentPathLoaded){$('nativeAgentPath').value=overview.agents?.[$('nativeAgent').value]||'';agentPathLoaded=true;}
         for(const option of $('nativeAgent').options){const names={codex:'Codex',claude:'Claude Code',opencode:'OpenCode'};option.textContent=names[option.value]+(overview.tools[option.value]?'':' · 未找到');}
         if(!busy)notice(!overview.enabled?'首次开发会请你授权本项目使用本机工具。':!overview.tools[$('nativeAgent').value]?'未找到所选 Agent，请在高级工具配置路径并先完成官方登录。':'开发环境已就绪，填写需求即可开始。');
-        options($('nativeSessions'),overview.sessions.sort((a,b)=>b.createdAt-a.createdAt),'sessionId',s=>`${s.branchLabel||'主线'} · ${s.targetPlugin||'Web'} · r${s.workspaceRevision} · ${s.sessionId.slice(-8)}${s.agentSessionId?' · 已有对话':''}`);
+        const hadSession=!!$('nativeSessions').value;
+        options($('nativeSessions'),overview.sessions.sort((a,b)=>b.createdAt-a.createdAt),'sessionId',s=>`${s.archived?'已归档 · ':''}${overview.runs.some(r=>r.sessionId===s.sessionId&&active(r))?'运行中 · ':''}${s.branchLabel||'主线'} · ${s.repositoryPath?'Git':s.targetPlugin||'Web'}${s.workspaceRevision===undefined?'':' · r'+s.workspaceRevision} · ${s.sessionId.slice(-8)}${s.agentSessionId?' · 已有对话':''}`);
+        if(!hadSession && overview.sessions.some(s=>s.sessionId===overview.activeSessionId))$('nativeSessions').value=overview.activeSessionId;
         options($('nativeRuns'),overview.runs,'runId',r=>`${operationNames[r.operation]} · ${stateNames[r.status]||r.status} · ${r.runId.slice(-8)}`);
         const initialPlugins=!$('nativePlugin').options.length;
         options($('nativePlugin'),overview.pluginCatalog||[],'id',p=>p.name+(p.enabled?' · 已启用':p.available?' · 可配置':' · 未找到'));
+        const matchingRun=overview.runs.find(r=>r.sessionId===$('nativeSessions').value);
+        if(!hadSession&&matchingRun)$('nativeRuns').value=matchingRun.runId;
         if(initialPlugins)pluginFields();
         const targets=(overview.pluginCatalog||[]).filter(p=>p.enabled);
         options($('nativeTarget'),[{id:'',name:'当前 Web 工程'},...targets.map(p=>({id:p.id,name:p.name}))],'id',p=>p.name);
@@ -95,11 +119,11 @@
     async function start(operation,sid,resume=false,pluginOverride=null) {
         const run=await api('/runs','POST',{sessionId:sid,requestId:crypto.randomUUID(),operation,
             prompt:$('nativePrompt').value,model:$('nativeModel').value.trim(),resume,agent:$('nativeAgent').value,
-            ...(operation==='plugin'?{plugin:pluginOverride?.id||$('nativePlugin').value,pluginAction:pluginOverride?.action||$('nativePluginAction').value}:operation==='agent'?{plugin:$('nativeTarget').value}:{})});
-        if(operation==='agent'){reviewedSession=null;$('nativeDiff').textContent='';}
+            ...(operation==='plugin'?{plugin:pluginOverride?.id||$('nativePlugin').value,pluginAction:pluginOverride?.action||$('nativePluginAction').value}:operation==='agent'?{plugin:overview.sessions.find(s=>s.sessionId===sid)?.repositoryPath?'':$('nativeTarget').value}:{})});
+        if(operation==='agent'){clearGitReview();reviewedSession=null;$('nativeDiff').textContent='';}
         await refresh();$('nativeRuns').value=run.runId;await showRun();return run;
     }
-    async function prepare(approved,target='') {
+    async function prepare(approved,target='',needsTemplate=true) {
         await refresh();
         if(!overview.enabled){
             if(!approved.enable && !(await window.StudioConfirm.ask('为本项目开启本机执行？工程脚本使用当前用户权限。仅开启你信任的工程；后续可在高级工具停用。')))return null;
@@ -112,7 +136,7 @@
             state=await response.json();if(!response.ok)throw new Error(state.detail||'创建工程失败');
             document.dispatchEvent(new Event('game-native-source-changed'));
         }
-        if(!target&&!state.files.some(file=>file.path==='package.json')){
+        if(needsTemplate&&!target&&!state.files.some(file=>file.path==='package.json')){
             if(!approved.template && !(await window.StudioConfirm.ask('当前是画布游戏工程。是否添加标准 Web 起步模板？原文件保留；现有玩法不会自动迁移。')))return null;
             await api('/template','POST',{baseRevision:state.revision});
             document.dispatchEvent(new Event('game-native-source-changed'));state=await workspace();
@@ -135,6 +159,12 @@
     async function quick(action) {
         if(action==='develop' && !$('nativePrompt').value.trim()){$('nativePrompt').focus();throw new Error('先写下想实现的玩法或修改要求。');}
         await refresh();
+        const selected=selectedSession();
+        if(action==='develop' && selected?.repositoryPath){
+            if(!(await window.StudioConfirm.ask('在当前 Git worktree 中调用所选 Agent，可能产生模型费用。继续？')))return;
+            if(!queueCancelled)await start('agent',selected.sessionId,!!selected.agentSessionId);
+            return;
+        }
         const target=$('nativeTarget').value;
         if((action==='develop'||!target)&&!overview.tools[action==='develop'?$('nativeAgent').value:'npm'])throw new Error(action==='develop'?'未找到所选 Agent，请先安装登录或在高级工具配置路径。':'未找到 npm，请先安装 Node.js 后再运行试玩。');
         const state=await workspace();
@@ -169,10 +199,112 @@
             await start('dev',session.sessionId);notice('正在启动试玩，准备好后会显示「打开游戏」。');
         }
     }
+    async function loadParties() {
+        partiesLoaded=true;
+        try{
+            const response=await fetch('/api/packs/parties');
+            if(!response.ok)throw new Error('无法加载已保存的小队');
+            const {parties}=await response.json();
+            const eligible=parties.filter(party=>party.captain&&party.members.some(member=>member!==party.captain));
+            options($('nativeParty'),eligible,'id',party=>party.name);
+            $('nativePartyStatus').textContent=eligible.length?'':'请先在人设库保存包含队长和开发成员的小队。';
+            controls();
+        }catch(error){$('nativePartyStatus').textContent=error.message;}
+    }
+    async function runParty() {
+        const team=$('nativeParty').value, session=selectedSession(), need=$('nativePrompt').value.trim();
+        if(partyRunning||!team)return;
+        if(!need){$('nativePrompt').focus();return;}
+        if(need.length>2000){notice('小队任务最多 2000 字。',true);return;}
+        partyRunning=true;controls();
+        const output=$('nativePartyStatus'), rows=new Map();
+        try{
+            if(!(await window.StudioConfirm.ask('让队长拆分需求并在独立工程副本调用 Agent？可能产生模型费用。')))return;
+            if(!document.dispatchEvent(new Event('game-native-before-operation',{cancelable:true}))){
+                notice('请先保存源码或数值草稿，再开始组队开发。',true);return;
+            }
+            const source=session?.repositoryPath?session:await prepare({},'',false);
+            if(!source)return;
+            output.textContent='队长正在分工…';
+            const response=await fetch('/api/packs/parties/'+encodeURIComponent(team)+'/run',{
+                method:'POST',headers:{Accept:'text/event-stream','Content-Type':'application/json','X-Art-Runtime':'1'},
+                body:JSON.stringify({need,project_id:projectId,session_id:source.sessionId,agent:$('nativeAgent').value})
+            });
+            if(!response.ok){
+                const error=await response.json();
+                throw new Error(typeof error.detail==='string'?error.detail:'小队启动失败');
+            }
+            output.replaceChildren();
+            for await(const item of ChatSession.readEvents(response)){
+                if(!rows.has(item.id)){
+                    const row=document.createElement('p');rows.set(item.id,row);output.append(row);
+                }
+                const row=rows.get(item.id);
+                row.textContent=(item.name||item.id)+' · '+(item.status==='running'?'运行中':item.text);
+                if(item.sessionId){
+                    await refresh();
+                    const button=document.createElement('button');button.type='button';button.textContent='打开 '+item.branch;
+                    button.onclick=()=>{$('nativeSessions').value=item.sessionId;$('nativeSessions').onchange();};
+                    row.append(button);
+                }
+            }
+        }catch(error){output.textContent=error.message;}
+        finally{partyRunning=false;controls();void refresh().catch(error=>notice(error.message,true));}
+    }
+    function clearGitReview(){
+        reviewFiles=[];
+        $('nativeGitReview').hidden=true;
+        $('nativeDiffLines').replaceChildren();
+    }
+    function renderGitDiff(){
+        const file=reviewFiles.find(item=>item.path===$('nativeDiffFile').value);
+        const output=$('nativeDiffLines');
+        output.replaceChildren();
+        if(!file)return;
+        let oldLine=0,newLine=0,inHunk=false;
+        file.diff.split('\n').forEach((text,row)=>{
+            const header=/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+            if(header){oldLine=Number(header[1]);newLine=Number(header[2]);inHunk=true;}
+            const changed=inHunk&&!header&&(text.startsWith('+')||text.startsWith('-'));
+            const oldNumber=inHunk&&/^[ -]/.test(text)?oldLine++:'';
+            const newNumber=inHunk&&/^[ +]/.test(text)?newLine++:'';
+            const line=document.createElement(changed?'button':'div');
+            line.textContent=changed?`${oldNumber||newNumber} ${text}`:text;
+            line.className='native-diff-line';
+            if(changed){
+                line.type='button';
+                line.disabled=!selectedSession()?.agentSessionId||!selectedSession()?.agentReady||!!selectedSession()?.archived;
+                line.onclick=()=>void sendReview(file,row);
+            }
+            output.append(line);
+        });
+    }
+    async function sendReview(file,row){
+        const session=selectedSession();
+        if(busy||!session)return;
+        busy=true;controls();
+        try{
+            const feedback=(await window.StudioTextDialog.ask({
+                title:'反馈给当前 Agent · '+file.path,maxlength:4000,okText:'发送并继续'
+            }))?.trim();
+            if(!feedback)return;
+            const run=await api('/sessions/'+encodeURIComponent(session.sessionId)+'/review-feedback','POST',{
+                requestId:crypto.randomUUID(),path:file.path,revision:file.revision,row,feedback
+            });
+            clearGitReview();
+            await refresh();$('nativeRuns').value=run.runId;await showRun();
+        }catch(error){notice(error.message,true);}
+        finally{busy=false;controls();}
+    }
+    $('nativeDiffFile').onchange=renderGitDiff;
     async function perform(action) {
-        if(action==='stop'){
+        if(action==='party')return await runParty();
+        if(action==='stop'||action==='stopAll'){
             queueCancelled=true;
-            try{await api('/stop','POST');await refresh();notice('已停止本机任务。');}catch(error){notice(error.message,true);}return;
+            try{const sid=$('nativeSessions').value;
+                if(action==='stop'&&!sid)return;
+                const scope=action==='stop'?'?sessionId='+encodeURIComponent(sid):'';
+                await api('/stop'+scope,'POST');await refresh();notice(scope?'已停止当前副本的任务。':'已停止所有本机任务。');}catch(error){notice(error.message,true);}return;
         }
         if(busy)return;
         busy=true;queueCancelled=false;controls();
@@ -209,13 +341,42 @@
                 if(!(await window.StudioConfirm.ask('将源码合并到当前工程；同路径文件会被替换，并保存恢复点。继续？')))return;
                 const body=new FormData();body.append('file',file);body.append('baseRevision',(await workspace()).revision);
                 await api('/import','POST',body);document.dispatchEvent(new Event('game-native-source-changed'));
+            } else if(action==='archive') {
+                const session=selectedSession();
+                if(!session)return;
+                await api('/sessions/'+encodeURIComponent(session.sessionId)+'/archive','PUT',{archived:!session.archived});
+                clearGitReview();await refresh();return;
+            } else if(action==='gitSession') {
+                const repositoryPath=(await window.StudioTextDialog.ask({
+                    title:'本机 Git 仓库路径',value:selectedSession()?.repositoryPath||'',maxlength:1000
+                }))?.trim();
+                if(!repositoryPath)return;
+                const gitRef=(await window.StudioTextDialog.ask({
+                    title:'起始分支或提交',value:'HEAD',maxlength:255
+                }))?.trim();
+                if(!gitRef)return;
+                if(!overview.enabled){
+                    if(!(await window.StudioConfirm.ask('为此项目开启本机执行。仅开启你信任的工程。继续？')))return;
+                    await api('','PUT',{enabled:true});
+                }
+                const session=await api('/sessions','POST',{repositoryPath,gitRef});
+                await refresh();$('nativeSessions').value=session.sessionId;
+                $('nativeSessions').onchange();return;
             } else if(action==='session') {
-                const session=await api('/sessions','POST',$('nativeSessions').value?{parentSessionId:$('nativeSessions').value}:{});await refresh();$('nativeSessions').value=session.sessionId;reviewedSession=null;return;
+                const session=await api('/sessions','POST',$('nativeSessions').value?{parentSessionId:$('nativeSessions').value}:{});await refresh();$('nativeSessions').value=session.sessionId; $('nativeSessions').onchange();return;
             } else if(action==='changes' || action==='adopt') {
                 const sid=$('nativeSessions').value;if(!sid)throw new Error('尚无工程副本，请先开发或运行试玩。');
                 if(action==='adopt' && reviewedSession!==sid)throw new Error('请先审阅这份工程的改动。');
                 if(action==='adopt' && !(await window.StudioConfirm.ask('将已审阅改动保存到项目？当前版本会保留恢复点。')))return;
                 const value=await api('/sessions/'+encodeURIComponent(sid)+'/changes','POST',{apply:action==='adopt'});
+                if(selectedSession()?.repositoryPath&&value.changes?.length){
+                    reviewFiles=value.changes;
+                    options($('nativeDiffFile'),reviewFiles,'path',item=>item.path);
+                    $('nativeGitReview').hidden=false;
+                    $('nativeDiff').textContent='';
+                    renderGitDiff();return;
+                }
+                clearGitReview();
                 $('nativeDiff').textContent=(value.changes||[]).map(change=>change.diff||change.path).join('\n\n')||value.message||'改动已保存。';
                 reviewedSession=action==='changes'&&value.changes?.length?sid:null;
                 if(action==='adopt'){document.dispatchEvent(new Event('game-native-source-changed'));notice('改动已保存到项目，可运行试玩。');}
@@ -246,7 +407,7 @@
             title.textContent=`${round.agent}${round.targetPlugin?' · '+round.targetPlugin:''} · ${stateNames[round.status]||round.status}`;
             text.style.whiteSpace='pre-wrap';text.textContent=`你：${round.prompt}\n\n${round.answer||round.message||'回复尚未完成；详细工具输出见运行记录。'}`;
             item.append(title,text);
-            for(const restore of round.roundId?(round.targetPlugin?[false]:[false,true]):[]){
+            for(const restore of round.roundId&&!selectedSession()?.repositoryPath?(round.targetPlugin?[false]:[false,true]):[]){
                 const button=document.createElement('button');button.dataset.round=round.roundId;
                 button.textContent=restore?'撤销到此轮之前':round.targetPlugin?'分支对话（外部文件保持当前状态）':'从此轮之前分支';
                 button.onclick=async ()=>void (await forkRound(sid,round.roundId,restore));item.append(button);
@@ -271,13 +432,21 @@
         }catch(error){notice(error.message,true);}finally{busy=false;controls();}
     }
     $('nativePlugin').onchange=pluginFields;
+    $('nativeParty').onchange=controls;
     $('nativeAgent').onchange=()=>{
         try{localStorage.setItem('game-agent:'+projectId,$('nativeAgent').value);}catch{}
         $('nativeAgentPath').value=overview?.agents?.[$('nativeAgent').value]||'';$('nativeModel').value='';
         notice('下一轮使用所选 Agent，已有对话会自动交接。');
     };
     $('nativeRuns').onchange=()=>void showRun().catch(error=>notice(error.message,true));
-    $('nativeSessions').onchange=()=>{reviewedSession=null;$('nativeDiff').textContent='';renderPreview();controls();void conversation().catch(error=>notice(error.message,true));$('nativeReview').hidden=!overview?.runs.some(r=>r.sessionId===$('nativeSessions').value&&r.operation==='agent'&&!r.plugin);};
+    $('nativeSessions').onchange=()=>{
+        clearGitReview();
+        const latest=overview?.runs.find(r=>r.sessionId===$('nativeSessions').value);
+        $('nativeRuns').value=latest?.runId||'';
+        $('nativeLog').textContent='';
+        $('nativeExport').hidden=true;
+        if(latest)void showRun().catch(error=>notice(error.message,true));
+reviewedSession=null;$('nativeDiff').textContent='';renderPreview();controls();void conversation().catch(error=>notice(error.message,true));$('nativeReview').hidden=!overview?.runs.some(r=>r.sessionId===$('nativeSessions').value&&r.operation==='agent'&&!r.plugin);};
     window.addEventListener('beforeunload',()=>{if(timer)clearTimeout(timer);});
     void refresh().catch(error=>notice(error.message+'；可继续使用试玩和源码页面。',true));
 })();

@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<script src="/static/modules/text-dialog.js?v=99e29b38c31f87be"></script>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="/static/logo.png" type="image/png">
     <title>TTS 语音合成 | IsleChain</title>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
     <script>
         (function(){
             try {
@@ -22,19 +24,20 @@
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+    <script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
     <script src="/static/modules/gallery/prompt-panel.js?v=4786dd6733e3d332"></script>
     <script src="/static/modules/gallery/actions.js?v=71da88ee426993b0"></script>
-    <script src="/static/modules/gallery/list.js?v=f871ff3312eb5ea0"></script>
+    <script src="/static/modules/gallery/list.js?v=01155e4c8d354356"></script>
 <script src="/static/modules/gallery/card.js?v=ee23162f674e66ac"></script>
     <script src="/static/modules/gallery/context-menu.js?v=f9aec83224d856c7"></script>
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
-    <script src="/static/modules/gallery/display.js?v=cdf991001b5fa923"></script>
+    <script src="/static/modules/gallery/display.js?v=d69839a3b0f25c97"></script>
     <style>
         /* === 基础变量（复用 zimage） === */
         :root { --bg-base: #f8f8f8; --text-main: #1a1a1a; --max-w: 1280px; --easing: cubic-bezier(0.4, 0, 0.2, 1); --accent: #0b0b0a; }
@@ -1046,7 +1049,7 @@
                                 <label class="text-xs font-medium text-gray-600">推理步数</label>
                                 <span id="stepsValue" class="text-xs font-mono text-gray-500">32</span>
                             </div>
-                            <input id="stepsSlider" type="range" min="4" max="64" step="1" value="32" class="w-full" oninput="document.getElementById('stepsValue').textContent=this.value">
+                            <input id="stepsSlider" type="range" min="4" max="64" step="1" value="32" class="w-full" data-range-output="stepsValue">
                             <p class="text-[10px] text-gray-400 mt-0.5">越高通常质量越好，速度越慢。</p>
                         </div>
 
@@ -1056,7 +1059,7 @@
                                 <label class="text-xs font-medium text-gray-600">引导强度</label>
                                 <span id="cfgValue" class="text-xs font-mono text-gray-500">2.0</span>
                             </div>
-                            <input id="cfgSlider" type="range" min="0" max="10" step="0.1" value="2.0" class="w-full" oninput="document.getElementById('cfgValue').textContent=this.value">
+                            <input id="cfgSlider" type="range" min="0" max="10" step="0.1" value="2.0" class="w-full" data-range-output="cfgValue">
                             <p class="text-[10px] text-gray-400 mt-0.5">默认 2.0。</p>
                         </div>
 
@@ -1066,7 +1069,7 @@
                                 <label class="text-xs font-medium text-gray-600">语速</label>
                                 <span id="speedValue" class="text-xs font-mono text-gray-500">1.0</span>
                             </div>
-                            <input id="speedSlider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" class="w-full" oninput="document.getElementById('speedValue').textContent=this.value">
+                            <input id="speedSlider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" class="w-full" data-range-output="speedValue">
                             <p class="text-[10px] text-gray-400 mt-0.5">1.0 为默认语速。</p>
                         </div>
 
@@ -1113,7 +1116,7 @@
                                 <label class="text-xs font-medium text-gray-600">时间步偏移 (t_shift)</label>
                                 <span id="tShiftValue" class="text-xs font-mono text-gray-500">0.1</span>
                             </div>
-                            <input id="tShiftSlider" type="range" min="0" max="1" step="0.05" value="0.1" class="w-full" oninput="document.getElementById('tShiftValue').textContent=this.value">
+                            <input id="tShiftSlider" type="range" min="0" max="1" step="0.05" value="0.1" class="w-full" data-range-output="tShiftValue">
                             <p class="text-[10px] text-gray-400 mt-0.5">噪声调度的时间步偏移，较小值强调早期解码步骤。</p>
                         </div>
 
@@ -1123,7 +1126,7 @@
                                     <label class="text-xs font-medium text-gray-600">位置温度</label>
                                     <span id="posTempValue" class="text-xs font-mono text-gray-500">5.0</span>
                                 </div>
-                                <input id="posTempSlider" type="range" min="0" max="10" step="0.5" value="5.0" class="w-full" oninput="document.getElementById('posTempValue').textContent=this.value">
+                                <input id="posTempSlider" type="range" min="0" max="10" step="0.5" value="5.0" class="w-full" data-range-output="posTempValue">
                                 <p class="text-[10px] text-gray-400 mt-0.5">掩码位置选择温度，0=贪婪。</p>
                             </div>
                             <div class="advanced-item">
@@ -1131,7 +1134,7 @@
                                     <label class="text-xs font-medium text-gray-600">类别温度</label>
                                     <span id="classTempValue" class="text-xs font-mono text-gray-500">0.0</span>
                                 </div>
-                                <input id="classTempSlider" type="range" min="0" max="2" step="0.1" value="0.0" class="w-full" oninput="document.getElementById('classTempValue').textContent=this.value">
+                                <input id="classTempSlider" type="range" min="0" max="2" step="0.1" value="0.0" class="w-full" data-range-output="classTempValue">
                                 <p class="text-[10px] text-gray-400 mt-0.5">Token 采样温度，0=贪婪。</p>
                             </div>
                         </div>
@@ -1141,7 +1144,7 @@
                                 <label class="text-xs font-medium text-gray-600">层级惩罚</label>
                                 <span id="layerPenaltyValue" class="text-xs font-mono text-gray-500">5.0</span>
                             </div>
-                            <input id="layerPenaltySlider" type="range" min="0" max="10" step="0.5" value="5.0" class="w-full" oninput="document.getElementById('layerPenaltyValue').textContent=this.value">
+                            <input id="layerPenaltySlider" type="range" min="0" max="10" step="0.5" value="5.0" class="w-full" data-range-output="layerPenaltyValue">
                             <p class="text-[10px] text-gray-400 mt-0.5">深层码本层惩罚，鼓励较低层先解掩码。</p>
                         </div>
 
@@ -1206,7 +1209,7 @@
                         <span id="actualModeTag" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-400" style="display:none;"></span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button type="button" id="mainGenBtn" onclick="handleGenerate()" class="h-8 px-5 btn-render rounded-xl font-bold text-[11px] uppercase flex items-center justify-center gap-2">
+                        <button type="button" id="mainGenBtn" onclick="handleGenerate()" class="ui-btn h-8 px-5 btn-render rounded-xl font-bold text-[11px] uppercase flex items-center justify-center gap-2">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-yellow-400"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                             <span id="btnText">生成</span>
                         </button>
@@ -1438,80 +1441,7 @@
     </div>
 
     <script>
-/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
-   语义与原生 prompt 对齐：
-     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
-     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
-     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
-   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
-   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
-function askText(o) {
-  o = o || {};
-  return new Promise(function (resolve) {
-    var opener = document.activeElement;
-    var dlg = document.createElement('dialog');
-    dlg.className = 'ui-modal';
-
-    var card = document.createElement('div');
-    card.className = 'ui-modal-card';
-
-    var head = document.createElement('div');
-    head.className = 'ui-modal-head';
-    head.textContent = o.title || '请输入';
-
-    var body = document.createElement('div');
-    body.className = 'ui-modal-body';
-    var input = document.createElement('input');
-    input.className = 'ui-input';
-    input.type = 'text';
-    input.style.width = '100%';
-    input.value = (o.value == null) ? '' : String(o.value);
-    if (o.placeholder) input.placeholder = o.placeholder;
-    body.appendChild(input);
-
-    var foot = document.createElement('div');
-    foot.className = 'ui-modal-foot';
-    var cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ui-btn ui-btn-ghost';
-    cancel.textContent = o.cancelText || '取消';
-    var ok = document.createElement('button');
-    ok.type = 'button';
-    ok.className = 'ui-btn ui-btn-primary';
-    ok.textContent = o.okText || '确定';
-    foot.appendChild(cancel);
-    foot.appendChild(ok);
-
-    card.appendChild(head);
-    card.appendChild(body);
-    card.appendChild(foot);
-    dlg.appendChild(card);
-    document.body.appendChild(dlg);
-
-    var settled = false;
-    function close(v) {
-      if (settled) return;
-      settled = true;
-      try { dlg.close(); } catch (e) {}
-      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
-      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
-      resolve(v);
-    }
-
-    cancel.addEventListener('click', function () { close(null); });
-    ok.addEventListener('click', function () { close(input.value); });
-    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
-    });
-
-    dlg.showModal();
-    input.focus();
-    try { input.select(); } catch (e) {}
-  });
-}
+const askText = StudioTextDialog.ask;
     // ==================== 状态 ====================
     let currentMode = 'clone';
     let currentRefAudio = null;
@@ -1727,37 +1657,23 @@ function askText(o) {
     }
 
     // ==================== 模式切换 ====================
+    const ttsMenus = new Map();
+    function getTtsMenu(menu) {
+        if (!ttsMenus.has(menu)) ttsMenus.set(menu, UIKit.menuSurface(menu, {
+            items: '.anima-ctrl-menu-item[onclick], button',
+            show: on => { menu.classList.toggle('is-open', on); menu.style.display = ''; }
+        }));
+        return ttsMenus.get(menu);
+    }
+    function closeTtsMenu(id) { const menu = document.getElementById(id); if (menu) getTtsMenu(menu).close(); }
     function toggleMenu(menuId) {
         const menu = document.getElementById(menuId);
         if (!menu) return;
-        const isOpen = menu.classList.contains('is-open');
-        // 关闭所有菜单
-        document.querySelectorAll('.anima-ctrl-menu').forEach(m => {
-            m.classList.remove('is-open');
-            if (m.style.display) m.style.display = '';
-        });
-        if (!isOpen) {
-            menu.classList.add('is-open');
-            // 定位到触发按钮下方
-            const btn = menu.previousElementSibling || menu.parentElement.querySelector('button');
-            if (btn) {
-                const rect = btn.getBoundingClientRect();
-                let top = rect.bottom + 4;
-                let left = rect.left;
-                // 边界检测：如果超出右边界，向左对齐
-                const menuWidth = menu.offsetWidth || 160;
-                if (left + menuWidth > window.innerWidth - 8) {
-                    left = window.innerWidth - menuWidth - 8;
-                }
-                // 边界检测：如果超出底部，改为向上展开
-                const menuHeight = menu.offsetHeight || 200;
-                if (top + menuHeight > window.innerHeight - 8) {
-                    top = rect.top - menuHeight - 4;
-                }
-                menu.style.left = left + 'px';
-                menu.style.top = Math.max(4, top) + 'px';
-            }
-        }
+        const surface = getTtsMenu(menu);
+        if (surface.isOpen) { surface.close(); return; }
+        const btn = menu.previousElementSibling || menu.parentElement.querySelector('button');
+        const rect = btn.getBoundingClientRect();
+        surface.open({x: rect.left, y: rect.bottom + 4, anchor: true}, btn);
     }
 
     function selectMode(mode) {
@@ -1772,7 +1688,7 @@ function askText(o) {
             design: '智能配音',
             multi: '多人对话'
         }[mode];
-        document.getElementById('modeMenu').classList.remove('is-open');
+        closeTtsMenu('modeMenu');
         updateModeUI();
     }
 
@@ -2912,7 +2828,7 @@ function askText(o) {
         if (!text) { UIKit.toast('请先输入要转换的内容', { type: 'info' }); return; }
 
         // 关闭菜单
-        document.getElementById('genreMenu').classList.remove('is-open');
+        closeTtsMenu('genreMenu');
 
         const btn = document.getElementById('genreBtn');
         const btnText = document.getElementById('genreBtnText');
@@ -3018,7 +2934,7 @@ function askText(o) {
             item.classList.toggle('active', i + 1 === n);
             item.querySelector('.chk').style.opacity = i + 1 === n ? '1' : '0';
         });
-        document.getElementById('speakerCountMenu').classList.remove('is-open');
+        closeTtsMenu('speakerCountMenu');
         renderSpeakerCards();
     }
 
@@ -3289,7 +3205,7 @@ function askText(o) {
 
         try {
             for (let i = 0; i < batchCount; i++) {
-                updateProgress(i + 1, batchCount);
+                updateProgress(i, batchCount, `正在生成 ${i + 1}/${batchCount}...`);
                 const res = await fetch('/api/tts/generate' + window.location.search, {
                     method: 'POST',
                     body: formData
@@ -3320,7 +3236,8 @@ function askText(o) {
                 // 显示结果
                 if (result.audio && result.audio.length > 0) {
                     addAudioCard(result);
-                }
+                } else { throw new Error('未返回音频结果'); }
+                updateProgress(i + 1, batchCount);
             }
         } catch(e) {
             UIKit.toast('生成失败: ' + e.message, { type: 'error' });
@@ -3330,28 +3247,18 @@ function askText(o) {
         }
     }
 
+    const ttsRanges = new Map();
+    document.querySelectorAll('input[type="range"][data-range-output]').forEach(input => {
+        ttsRanges.set(input.id, UIKit.range(input, {output:input.dataset.rangeOutput}));
+    });
+    const ttsProgress = ComfyProgress.create({container:'progressBar', fill:'progressFill', percent:null, status:'progressText'});
     function updateGeneratingUI(generating, total = 1) {
-        const btn = document.getElementById('mainGenBtn');
-        const btnText = document.getElementById('btnText');
-        const progress = document.getElementById('progressBar');
-
-        btn.disabled = generating;
-        btnText.textContent = generating ? '生成中...' : '生成';
-        progress.classList.toggle('active', generating);
-
-        if (generating) {
-            document.getElementById('progressFill').style.width = '0%';
-            document.getElementById('progressText').textContent = `准备生成 ${total} 条...`;
-            updateStatus('busy');
-        } else {
-            updateStatus('idle');
-        }
+        UIKit.busy(document.getElementById('mainGenBtn'), generating, '语音生成中');
+        if (generating) { ttsProgress.start(`准备生成 ${total} 条...`); updateStatus('busy'); }
+        else { ttsProgress.hide(); updateStatus('idle'); }
     }
-
-    function updateProgress(current, total) {
-        const percent = (current / total) * 100;
-        document.getElementById('progressFill').style.width = percent + '%';
-        document.getElementById('progressText').textContent = `正在生成 ${current}/${total}...`;
+    function updateProgress(completed, total, label) {
+        ttsProgress.paint(total > 0 ? completed / total * 100 : null, label || `已完成 ${completed}/${total}`);
     }
 
     function addAudioCard(result, animate = true) {
@@ -3526,7 +3433,7 @@ function askText(o) {
             item.classList.toggle('active', i + 1 === count);
             item.querySelector('.chk').style.opacity = i + 1 === count ? '1' : '0';
         });
-        document.getElementById('batchMenu').classList.remove('is-open');
+        closeTtsMenu('batchMenu');
     }
 
     // ==================== 工具栏功能 ====================
@@ -3623,19 +3530,17 @@ function askText(o) {
     // ==================== 右键菜单 ====================
     let contextMenuTarget = { cardId: '', timestamp: 0, audioUrl: '' };
 
+    let audioMenuSurface;
     function showAudioContextMenu(e, cardId, timestamp, audioUrl) {
-        e.preventDefault();
-        e.stopPropagation();
-        contextMenuTarget = { cardId, timestamp, audioUrl };
+        e.preventDefault(); e.stopPropagation();
+        contextMenuTarget = {cardId, timestamp, audioUrl};
         const menu = document.getElementById('audioContextMenu');
-        menu.style.display = 'block';
-        menu.style.left = Math.min(e.clientX, window.innerWidth - 180) + 'px';
-        menu.style.top = Math.min(e.clientY, window.innerHeight - 200) + 'px';
+        if (!audioMenuSurface) audioMenuSurface = UIKit.menuSurface(menu, {
+            items: '.context-menu-item', show: on => { menu.style.display = on ? 'block' : 'none'; }
+        });
+        audioMenuSurface.open({x:e.clientX, y:e.clientY}, e.currentTarget);
     }
-
-    function hideContextMenu() {
-        document.getElementById('audioContextMenu').style.display = 'none';
-    }
+    function hideContextMenu() { audioMenuSurface?.close(); }
 
     // ==================== 合成文本工具 ====================
     let _lastSynthOriginal = null;
@@ -3855,7 +3760,6 @@ function askText(o) {
         }
     }
 
-    document.addEventListener('click', hideContextMenu);
     document.addEventListener('contextmenu', (e) => {
         if (!e.target.closest('.audio-result-card')) hideContextMenu();
     });
@@ -4470,14 +4374,15 @@ function askText(o) {
         setCheckbox('postprocessCheck', p.postprocess);
         // 更新按钮文字
         document.getElementById('presetText').textContent = p.label;
-        document.getElementById('presetMenu').classList.remove('is-open');
+        closeTtsMenu('presetMenu');
     }
 
     function setSlider(sliderId, valueId, value) {
         const slider = document.getElementById(sliderId);
         const display = document.getElementById(valueId);
         if (slider) slider.value = value;
-        if (display) display.textContent = value;
+        if (ttsRanges.has(sliderId)) ttsRanges.get(sliderId).sync();
+        else if (display) display.textContent = value;
     }
 
     function setCheckbox(id, checked) {
@@ -4566,15 +4471,6 @@ function askText(o) {
         renderVoiceGrid(document.getElementById('voiceSearchInput')?.value || '');
     }
 
-    // ==================== 点击菜单外部关闭 ====================
-    document.addEventListener('click', (e) => {
-        if (!e.target.closest('.anima-ctrl-wrap')) {
-            document.querySelectorAll('.anima-ctrl-menu').forEach(m => {
-                m.classList.remove('is-open');
-                if (m.style.display) m.style.display = '';
-            });
-        }
-    });
     </script>
 </body>
 </html>

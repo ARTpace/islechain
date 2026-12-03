@@ -21,6 +21,36 @@
      *  默认配置
      * ============================================================ */
     var config;
+    let stopImageUpdates = null;
+    function listenForImages(historyType) {
+        const receive = message => {
+            if (message?.type === 'new_image' && message.data?.type === historyType)
+                global.GalleryList?.pushNewImage(message.data);
+        };
+        // Cached tools share their shell's reconnecting connection.
+        try {
+            if (global.parent !== global && global.parent.StudioStats)
+                return global.parent.StudioStats.subscribe(receive);
+        } catch (_) { /* Independently hosted pages use a local connection. */ }
+        let socket = null, timer = null, stopped = false, delay = 1000;
+        function connect() {
+            if (stopped) return;
+            try {
+                socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/stats`);
+                socket.onopen = () => { delay = 1000; };
+                socket.onmessage = event => { try { receive(JSON.parse(event.data)); } catch (_) {} };
+                socket.onclose = () => {
+                    if (stopped) return;
+                    timer = setTimeout(connect, delay); delay = Math.min(delay * 2, 30000);
+                };
+            } catch (_) { timer = setTimeout(connect, delay); delay = Math.min(delay * 2, 30000); }
+        }
+        connect();
+        return () => { stopped = true; clearTimeout(timer); socket?.close(); };
+    }
+    global.addEventListener('pagehide', event => {
+        if (!event.persisted) { stopImageUpdates?.(); stopImageUpdates = null; }
+    });
     const DEFAULTS = {
         // 容器选择器
         masonrySelector: '#masonry',
@@ -97,6 +127,8 @@
      * ============================================================ */
     function init(userConfig) {
         config = Object.assign({}, DEFAULTS, userConfig || {});
+        stopImageUpdates?.();
+        stopImageUpdates = config.liveImages ? listenForImages(config.historyType) : null;
 
         // 1. 注入基础 CSS + Load-More Trigger（[Task 7 迁移]）
         if (window.GalleryDisplay?.GalleryCore) {
@@ -156,8 +188,7 @@
             window.GalleryDisplay.ScrollTop.init({ mainSelector: config.mainSelector });
         }
 
-        // 9. 加载历史
-        if (window.GalleryList) GalleryList.load(0);
+        // GalleryList.init owns the initial history request.
 
         // 10. 自动扫描新图片（[Task 4 迁移] 默认 60s/次，首次 3s 延迟）
         if (config.autoScan !== false && window.GalleryDisplay?.AutoScan) {

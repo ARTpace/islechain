@@ -35,20 +35,38 @@
     function create(ids, options) {
         var map = Object.assign({}, DEFAULT_IDS, ids || {});
         var titles = (options && options.nodeTitles) || {};
+        var visibility = options && options.visibility;
+        var display = (options && options.display) || 'block';
 
         // 所有取元素都做空值保护：页面精简掉某个节点时不应该整页报错
-        function paint(percent, text) {
+        function paint(percent, text, state) {
+            var known = percent !== null && percent !== undefined && isFinite(Number(percent));
+            percent = known ? Math.round(Math.max(0, Math.min(100, Number(percent)))) : null;
             var fill = byId(map.fill);
             var pct = byId(map.percent);
             var status = byId(map.status);
-            if (fill) fill.style.width = percent + '%';
-            if (pct) pct.textContent = percent + '%';
-            if (status && text) status.textContent = text;
+            if (fill) fill.style.width = (known ? percent : 0) + '%';
+            if (pct) pct.textContent = known ? percent + '%' : '—';
+            if (status && text !== undefined) status.textContent = text;
+            var box = byId(map.container);
+            if (box) {
+                box.setAttribute('role', 'progressbar');
+                box.setAttribute('aria-valuemin', '0');
+                box.setAttribute('aria-valuemax', '100');
+                if (known) box.setAttribute('aria-valuenow', String(percent));
+                else box.removeAttribute('aria-valuenow');
+                if (text !== undefined) box.setAttribute('aria-valuetext', text);
+                box.dataset.state = state || 'running';
+            }
         }
 
         function show() {
             var box = byId(map.container);
-            if (box) box.classList.add('active');
+            if (box) {
+                if (visibility === 'display') box.style.display = display;
+                else if (visibility === 'hidden') box.hidden = false;
+                else box.classList.add('active');
+            }
         }
 
         function nodeTitle(id) {
@@ -89,12 +107,18 @@
 
             complete: function (text) {
                 show();
-                paint(100, text || '生成完成！');
+                paint(100, text || '生成完成！', 'done');
             },
+
+            fail: function (text) { show(); paint(null, text || '生成失败', 'error'); },
 
             hide: function () {
                 var box = byId(map.container);
-                if (box) box.classList.remove('active');
+                if (box) {
+                    if (visibility === 'display') box.style.display = 'none';
+                    else if (visibility === 'hidden') box.hidden = true;
+                    else box.classList.remove('active');
+                }
             }
         };
     }

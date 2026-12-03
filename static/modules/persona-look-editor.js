@@ -12,6 +12,7 @@
   var HAT_NAMES = {none: '不戴', beret: '贝雷帽', goggles: '护目镜', cap: '棒球帽', bun: '发髻'};
   var PROP_NAMES = {none: '空手', wrench: '扳手', brush: '画笔', tablet: '数位板', cube: '方块', camera: '相机', leaf: '树叶'};
   var ISLAND_NAMES = {grass: '草地岛', sand: '沙丘岛', blossom: '花岛'};
+  var SPECIES_NAMES = {human: '人类', cat: '猫', fox: '狐狸', rabbit: '兔子', panda: '熊猫', bear: '熊'};
   var AVATARS = [['pixel', '像素小人', '和角色库统一'], ['portrait', '立绘', '用生成的写实头像']];
 
   function labelled(text, control, className) {
@@ -86,13 +87,20 @@
 
     var parts = document.createElement('div');
     parts.className = 'look-parts';
+    var species = select(LOOK.SPECIES || ['human'], look.species || 'human', SPECIES_NAMES);
     var hat = select(LOOK.HATS, look.hat, HAT_NAMES);
     var prop = select(LOOK.PROPS, look.prop, PROP_NAMES);
     var island = select(LOOK.ISLANDS, look.island, ISLAND_NAMES);
+    species.onchange = function () { look.species = species.value; commit(); };
     hat.onchange = function () { look.hat = hat.value; commit(); };
     prop.onchange = function () { look.prop = prop.value; commit(); };
     island.onchange = function () { look.island = island.value; commit(); };
-    parts.append(labelled('帽子', hat, 'look-row'), labelled('道具', prop, 'look-row'), labelled('底座', island, 'look-row'));
+    parts.append(
+      labelled('人种', species, 'look-row'),
+      labelled('帽子', hat, 'look-row'),
+      labelled('道具', prop, 'look-row'),
+      labelled('底座', island, 'look-row')
+    );
 
     var styleRow = document.createElement('div');
     styleRow.className = 'yuan-row';

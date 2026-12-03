@@ -1,0 +1,40 @@
+/* 斜杠命令预检条：贴在输入框上方，只做提示与格式拦截。 */
+.chat-cmd-bar {
+    position: fixed;
+    z-index: 180;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ui-card, #1b1f28) 92%, transparent);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .32);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ui-text, inherit);
+    pointer-events: none;
+}
+.chat-cmd-bar[hidden] { display: none; }
+.chat-cmd-tag {
+    flex: 0 0 auto;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--ui-soft, rgba(255, 255, 255, .08));
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+}
+.chat-cmd-msg { flex: 1 1 200px; min-width: 0; }
+.chat-cmd-msg b { font-weight: 600; }
+.chat-cmd-note {
+    flex: 0 0 auto;
+    color: var(--ui-muted, #8b929c);
+    font-size: 11px;
+}
+.chat-cmd-bar[data-cmd-state="ok"] .chat-cmd-tag { background: rgba(94, 176, 122, .22); }
+.chat-cmd-bar[data-cmd-state="warn"] { border-color: rgba(245, 185, 66, .55); }
+.chat-cmd-bar[data-cmd-state="warn"] .chat-cmd-tag { background: rgba(245, 185, 66, .2); }
+.chat-cmd-bar[data-cmd-state="error"] { border-color: rgba(232, 96, 96, .65); }
+.chat-cmd-bar[data-cmd-state="error"] .chat-cmd-tag { background: rgba(232, 96, 96, .22); }
+.chat-cmd-bar[data-cmd-state="error"] .chat-cmd-msg { color: #ff9b9b; }

@@ -1,0 +1,66 @@
+/* 计划任务：顶栏图标 + 右侧抽屉。配色跟随画布工具条与通知中心。 */
+.schedule-btn { position: relative; }
+.sched-badge {
+    position: absolute; top: 2px; right: 2px; min-width: 15px; height: 15px; padding: 0 4px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10px; line-height: 1; font-weight: 600; color: #fff;
+    background: #4f8bff; border-radius: 999px; box-shadow: 0 0 0 2px var(--ca-bg, #1b1d22);
+}
+.sched-badge[hidden] { display: none; }
+.schedule-btn.has-plan { color: #9fc4ff; }
+
+.sched-drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 400px; max-width: 94vw; z-index: 60;
+    display: flex; flex-direction: column;
+    background: rgba(24, 26, 31, .97); color: #d8dbe0;
+    border-left: 1px solid #2a2f36; box-shadow: -24px 0 60px rgba(0, 0, 0, .45);
+    backdrop-filter: blur(10px);
+    animation: sched-slide .18s ease-out;
+}
+.sched-drawer[hidden] { display: none; }
+@keyframes sched-slide { from { transform: translateX(18px); opacity: .4; } to { transform: none; opacity: 1; } }
+.sched-drawer > header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px; border-bottom: 1px solid #2a2f36;
+}
+.sched-drawer > header strong { font-size: 13px; font-weight: 600; color: #e6e9ed; }
+.sched-close { border: 0; background: none; color: #8b929c; font-size: 18px; line-height: 1; cursor: pointer; }
+.sched-close:hover { color: #e6e9ed; }
+.sched-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 18px; }
+.sched-empty { margin: 18px 4px; color: #8b929c; font-size: 12px; line-height: 1.7; }
+.sched-tip {
+    position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0;
+    padding: 8px 10px; border-radius: 8px; font-size: 12px;
+    background: rgba(217, 83, 93, .16); border: 1px solid rgba(217, 83, 93, .4); color: #ffb3b3;
+}
+.sched-group { margin: 12px 2px 6px; font-size: 11px; letter-spacing: .04em; color: #8b929c; }
+.sched-card {
+    display: grid; gap: 6px; padding: 10px 11px; margin-bottom: 8px;
+    background: #1e2127; border: 1px solid #2a2f36; border-radius: 10px;
+}
+.sched-card.is-off { opacity: .62; }
+.sched-title { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.sched-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #8b929c; }
+.sched-dot.is-ok { background: #52c98a; }
+.sched-dot.is-error { background: #d9535d; }
+.sched-dot.is-paused { background: #8b929c; }
+.sched-dot.is-idle { background: #e0a03c; }
+.sched-warn { color: #ff9a8a; font-size: 11px; }
+.sched-meta { color: #8b929c; font-size: 11.5px; }
+.sched-result summary { color: #7fa6c9; font-size: 11.5px; cursor: pointer; }
+.sched-result pre {
+    margin: 6px 0 0; padding: 8px 9px; max-height: 180px; overflow: auto;
+    font: 11.5px/1.6 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+    background: #16181d; border: 1px solid #24282f; border-radius: 7px; color: #b9c0c9;
+}
+.sched-actions { display: flex; gap: 6px; }
+.sched-actions button {
+    font: inherit; font-size: 11.5px; color: #cfd4da; background: #23262c;
+    border: 1px solid #333941; border-radius: 7px; padding: 4px 9px; cursor: pointer;
+}
+.sched-actions button:hover { border-color: #47515c; color: #eef1f4; }
+.sched-actions button:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+    .sched-drawer { animation: none; }
+}

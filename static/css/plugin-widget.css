@@ -1,0 +1,55 @@
+/* 插件组件插槽：宿主给一个 [data-plugin-slot] 容器，已启用插件往里挂卡片。 */
+.pw-host {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 auto 8px;
+    max-width: 760px;
+    width: 100%;
+}
+.pw-host[hidden] { display: none; }
+
+.pw-card {
+    flex: 1 1 260px;
+    min-width: 0;
+    padding: 8px 10px;
+    background: var(--ui-panel, #1b1f28);
+    border: 1px solid var(--ui-line, #333a4a);
+    border-radius: 10px;
+    color: var(--ui-text, #e6e9f0);
+    font-size: 12px;
+}
+.pw-head { display: flex; align-items: center; gap: 8px; }
+.pw-head b { font-size: 12px; font-weight: 600; }
+.pw-head code { margin-left: auto; color: var(--ui-muted, #8d94a6); font-size: 10.5px; }
+.pw-more {
+    flex: 0 0 auto;
+    padding: 1px 8px;
+    color: var(--ui-muted, #8d94a6);
+    background: transparent;
+    border: 1px solid var(--ui-line, #333a4a);
+    border-radius: 6px;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+.pw-more:hover { color: var(--ui-text, #e6e9f0); border-color: var(--ui-accent, #5b8cff); }
+.pw-body { margin-top: 6px; color: var(--ui-muted, #8d94a6); line-height: 1.55; }
+.pw-body iframe { width: 100%; min-height: 96px; max-height: 220px; border: 0; border-radius: 8px; }
+.pw-err { color: #f87171; }
+
+/* 组件动作：插件让宿主帮忙做的事（填输入框 / 直接发 / 复制 / 抛事件） */
+.pw-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pw-action {
+    flex: 0 0 auto;
+    padding: 3px 10px;
+    color: var(--ui-text, #e6e9f0);
+    background: color-mix(in srgb, var(--ui-accent, #5b8cff) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ui-accent, #5b8cff) 34%, transparent);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+}
+.pw-action:hover { border-color: var(--ui-accent, #5b8cff); }
+.pw-action:disabled { opacity: .55; cursor: default; }

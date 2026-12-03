@@ -63,7 +63,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   margin: 0;
   padding: 22px 0 14px;
   background: var(--ui-bg);
@@ -104,8 +105,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .search-wrap {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 1 160px;
+  min-width: 140px;
   max-width: 360px;
   margin-left: auto;
   position: relative;
@@ -136,6 +137,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .top-actions {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 8px;
 }
 
@@ -201,6 +203,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .fav-toggle[aria-pressed="true"] svg { fill: var(--tone-star); stroke: var(--tone-star); }
 .filter-row::-webkit-scrollbar { display: none; }
+.filter-row > button { flex: none; }
 
 .pill {
   display: inline-flex;
@@ -228,7 +231,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- 第一层：纯图形化角色卡片 ---------- */
 .roster-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 244px));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
   gap: 16px;
 }
 
@@ -267,7 +270,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .stage-mini {
   position: relative;
-  height: 146px;
+  height: clamp(120px, 16vw, 146px);
   display: grid;
   place-items: center;
   margin: 4px 0 6px;
@@ -285,7 +288,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   pointer-events: none;
   transition: opacity var(--ui-t) var(--ui-ease);
 }
-.stage-mini .island-svg { position: relative; z-index: 1; }
+.stage-mini .island-svg { position: relative; z-index: 1; max-width: 100%; max-height: 132px; height: auto; }
 
 /* 左上角职业徽记：category → 现有 Lucide 图标 */
 .rc-badge {
@@ -314,8 +317,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* 名字是真名，职业降为名字旁边的小字；两者分开显示，别再把岗位当人名 */
+.rc-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.rc-occupation {
+  font-size: 11px;
+  color: var(--ui-faint);
+  letter-spacing: .02em;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rc-occupation:empty { display: none; }
 
-.stage-mini img { height: 132px; width: auto; object-fit: contain; image-rendering: pixelated; }
+.stage-mini img { height: auto; max-height: 132px; width: auto; max-width: 100%; object-fit: contain; image-rendering: pixelated; }
 .char-card.is-hidden { opacity: .45; }
 .skill-card { position: relative; }
 .skill-remove { position: absolute; top: 8px; right: 8px; }
@@ -764,7 +779,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- 技能库视图：紧凑目录卡 ---------- */
 .skill-library-grid {
   align-items: stretch;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
   gap: 12px;
 }
 /* 技能卡不吃人设卡的最小高度，内容多高就多高 */
@@ -1070,8 +1085,16 @@ dialog::backdrop {
 .detail-layout { grid-template-columns:minmax(0, 1fr); gap:8px; }
 .detail-layout .hero-card { display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 10px; }
 .detail-identity { display:flex; align-items:center; gap:8px; flex:1 1 180px; min-width:0; position:relative; }
-.detail-identity .hero-name { margin:0; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1 1 auto; min-width:0; }
-.detail-identity .detail-edit, .detail-identity .detail-transfer { flex:none; }
+/* 名字贴着头像靠左，职业跟在名字后面，右侧动作整体推到行尾 */
+.detail-identity .hero-name { margin:0; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; text-align:left; }
+.hero-occupation {
+  flex:0 1 auto; min-width:0; font-size:12px; color:var(--ui-faint);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; letter-spacing:.02em;
+}
+.hero-occupation:empty { display:none; }
+.detail-identity .detail-transfer { flex:none; margin-left:auto; }
+.detail-auto-actions { display:flex; align-items:center; gap:6px; flex:none; }
+.detail-auto-actions .detail-auto-btn { height:26px; padding:0 9px; font-size:12px; }
 /* 详情页不再单独占一行顶栏：返回 / 启用并入 hero，全部是图标按钮 */
 .detail-actions { display:flex; align-items:center; gap:6px; flex:none; }
 .detail-identity .detail-action { flex:none; width:34px; height:34px; min-width:34px; padding:0; }
@@ -1181,7 +1204,7 @@ dialog::backdrop {
 
 #skillSortBtn span { white-space: nowrap; }
 /* 所有槽位恒等尺寸：行高固定，卡片内容不参与撑高，名称再长也不变形 */
-.compact-skills { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr)); gap:12px; grid-auto-rows:72px; }
+.compact-skills { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr)); gap:12px; grid-auto-rows:72px; }
 .compact-skill { display:flex; align-items:center; gap:8px; height:72px; min-height:72px; overflow:hidden;
   border-radius:var(--ui-r); background:var(--ui-panel); border:1px solid var(--ui-line); padding:8px 10px; box-shadow:var(--ui-shadow);
   transition:transform var(--ui-t-fast) var(--ui-ease-bounce), box-shadow var(--ui-t-fast) var(--ui-ease),
@@ -1267,7 +1290,7 @@ dialog::backdrop {
 }
 .roster-card-wrap {
   --tone:var(--ui-line); --aura:0;
-  position:relative; min-width:0; min-height:290px; perspective:850px;
+  position:relative; min-width:0; min-height:clamp(236px, 22vw, 290px); perspective:850px;
   border-radius:var(--ui-r-lg); background:var(--ui-panel); box-shadow:var(--ui-shadow);
   transform:perspective(850px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
   transition:transform var(--ui-t) var(--ui-ease), box-shadow var(--ui-t) var(--ui-ease);
@@ -1279,7 +1302,7 @@ dialog::backdrop {
 .roster-card-wrap[data-tier="full"] { --tone:var(--tone-habit); --aura:.78; }
 .roster-card-wrap[data-tier="active"] { --tone:var(--tone-auto); --aura:1; }
 
-.roster-faces { display:grid; min-height:290px; transform-style:preserve-3d; transition:transform 360ms var(--ui-ease); }
+.roster-faces { display:grid; min-height:0; transform-style:preserve-3d; transition:transform 360ms var(--ui-ease); }
 .roster-card-wrap.is-flipped .roster-faces { transform:rotateY(180deg); }
 .roster-face { position:relative; grid-area:1/1; min-width:0; backface-visibility:hidden; border-radius:inherit; }
 /* 档位描边：1px 渐变内描边，整圈有底色、对角更亮，不做整圈粗边 */
@@ -1299,7 +1322,7 @@ dialog::backdrop {
   box-shadow:inset 0 0 24px color-mix(in srgb,var(--tone) 7%,transparent);
 }
 
-.roster-back { transform:rotateY(180deg); height:290px; padding:40px 18px 38px; box-sizing:border-box; overflow:auto; }
+.roster-back { transform:rotateY(180deg); min-height:0; padding:40px 18px 38px; box-sizing:border-box; overflow:auto; }
 .roster-back:not(.skill-back) {
   padding:14px 14px 36px;
   display:flex; flex-direction:column; justify-content:space-between;
@@ -1455,7 +1478,7 @@ dialog::backdrop {
 .dossier-card > h3 { display:flex; align-items:baseline; gap:8px; margin-bottom:8px; }
 .dossier-card > h3 small { color:var(--ui-faint); font-size:11.5px; font-weight:400; }
 /* 装备槽复用技能区整套卡片样式（.compact-skill / .skill-slot）：固定行高、单行省略、虚线空槽 */
-.equipment-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,232px),1fr)); gap:12px; grid-auto-rows:72px; }
+.equipment-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr)); gap:12px; grid-auto-rows:72px; }
 .equipment-grid > button { position:relative; }
 .equipment-card .skill-slot-copy { flex:1; }
 .equipment-card > .slot-icon { width:36px; height:36px; }
@@ -1470,18 +1493,276 @@ dialog::backdrop {
 .mini-form > .ui-btn { justify-self:end; min-width:88px; }
 .mini-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .mini-actions .ui-btn { height:32px; padding:0 10px; }
-.memory-row { display:flex; align-items:flex-start; gap:8px; }
-.memory-row p { flex:1; min-width:0; margin:0; }
+.memory-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:10px 4px; }
+.memory-row + .memory-row { border-top:1px solid var(--ui-line); }
+.memory-content { flex:1 1 18rem; min-width:0; }
+.memory-content p { margin:0; line-height:1.55; overflow-wrap:anywhere; }
+.memory-metadata { display:flex; flex-wrap:wrap; gap:4px 8px; margin-top:4px; }
+.memory-metadata:empty { display:none; }
+.memory-row .mini-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.memory-row .mini-actions .ui-btn:not(.is-armed) { box-shadow:none; background:transparent; }
+.memory-row .mini-actions .ui-btn:hover { background:var(--ui-soft); }
+.memory-list { margin-top:10px; }
 .memory-source { flex:none; padding:1px 6px; border-radius:999px; font-size:11px; color:var(--ui-muted); border:1px solid color-mix(in srgb, var(--ui-line) 70%, transparent); }
 .memory-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
+.memory-filters > .ui-search { flex:1 1 14rem; min-width:0; max-width:28rem; }
+.memory-filters > .ui-select { width:auto; min-width:7rem; }
+.memory-management { padding-top:10px; border-top:1px solid var(--ui-line); }
+/* 后台自动总结失败时的一行提示：只占一行，不弹窗、不挡列表 */
+.memory-health { margin-top:10px; padding:7px 10px; border-radius:6px; font-size:12px; line-height:1.5;
+  color:color-mix(in srgb, #e0603f 78%, var(--ui-text)); background:color-mix(in srgb, #e0603f 10%, transparent);
+  border-left:2px solid color-mix(in srgb, #e0603f 55%, transparent); word-break:break-word; }
 .memory-auto { display:inline-flex; align-items:center; gap:8px; font-size:12px; color:var(--ui-muted); cursor:pointer; }
+/* 全局规则：跨角色共用的一份，页面顶栏弹窗里维护，不进任何角色详情 */
+.global-rules-modal { width:min(700px, 92vw); }
+.global-rules-modal .ui-modal-card { width:100%; box-sizing:border-box; }
+.global-rules-modal .modal-sub { margin-left:6px; font-size:11px; font-weight:400; color:var(--ui-muted); }
+.global-rules-body { display:flex; flex-direction:column; gap:10px; }
+.global-rules-list { max-height:min(46vh, 320px); overflow:auto; font-size:12px; line-height:1.5; }
+.global-rules-add { display:flex; gap:8px; }
+.global-rules-add .ui-input { flex:1 1 auto; min-width:0; }
+.memory-global-row { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:4px 0; font-size:12px; line-height:1.5; }
+.memory-global-row + .memory-global-row { border-top:1px dashed color-mix(in srgb, var(--ui-line) 55%, transparent); }
+.memory-global-row > span { flex:1; word-break:break-word; }
+/* 工作目录：全局设置，跟全局规则同住一个弹窗 */
+.memory-workspace { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-top:10px;
+  border-top:1px dashed color-mix(in srgb, var(--ui-line) 55%, transparent); font-size:12px; }
+.memory-workspace > span { color:var(--ui-muted); }
+.memory-workspace > .ui-input { flex:1 1 220px; min-width:0; }
+.memory-workspace > small { flex:1 1 100%; color:var(--ui-muted); font-size:11px; line-height:1.5; }
+/* 访问档位：完全访问要显式开，文案写清代价 */
+.memory-access { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-top:10px;
+  border-top:1px dashed color-mix(in srgb, var(--ui-line) 55%, transparent); font-size:12px; }
+.memory-access > span { color:var(--ui-muted); }
+.memory-access > .ui-select { flex:0 1 300px; min-width:0; }
+.memory-access > small { flex:1 1 100%; color:var(--ui-muted); font-size:11px; line-height:1.5; }
 /* 「自动记」复用技能区开关的轨道 + 滑块外观 */
 .memory-auto > .ui-switch { opacity:1; }
 .ui-switch:disabled { opacity:.5; cursor:default; }
+/* 全局技能：和全局规则同住一个弹窗，装一次全角色共带 */
+.global-skills { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-top:10px;
+  border-top:1px dashed color-mix(in srgb, var(--ui-line) 55%, transparent); font-size:12px; }
+.global-skills > span { color:var(--ui-muted); }
+.global-skills-pick { flex:0 1 240px; min-width:0; }
+.global-skills-search { flex:0 1 150px; min-width:0; }
+.global-skills-list { flex:1 1 100%; max-height:min(32vh, 220px); overflow:auto; font-size:12px; line-height:1.5; }
+.global-skills > small { flex:1 1 100%; color:var(--ui-muted); font-size:11px; line-height:1.5; }
+.global-skill-row { display:flex; align-items:center; gap:8px; padding:5px 0; }
+.global-skill-row + .global-skill-row { border-top:1px dashed color-mix(in srgb, var(--ui-line) 55%, transparent); }
+.global-skill-row > span { flex:1; min-width:0; word-break:break-word; }
+.global-skill-row > span small { color:var(--ui-muted); }
+.global-skill-row > .ui-select { flex:none; width:auto; }
+.global-skill-row.is-off > span { color:var(--ui-muted); }
+/* 库里已经删掉的技能：行变警告色，提醒清掉这条全局绑定 */
+.global-skill-row.is-missing > span { color:color-mix(in srgb, #e0603f 78%, var(--ui-text)); }
+.global-skill-row.is-missing small { color:inherit; }
+.global-skill-row select:disabled { opacity:.45; cursor:default; }
+/* 强制 / 可关：强制这条角色关不掉，用实心小标签和前端的可选态分开 */
+.global-skill-lock {
+  flex:none; padding:1px 6px; border-radius:6px; cursor:pointer; font-size:11px; line-height:1.5;
+  color:var(--ui-muted); background:transparent; border:1px dashed color-mix(in srgb, var(--ui-line) 70%, transparent);
+}
+.global-skill-lock.is-on {
+  color:color-mix(in srgb, var(--ui-accent) 82%, var(--ui-text));
+  border:1px solid color-mix(in srgb, var(--ui-accent) 40%, transparent);
+  background:color-mix(in srgb, var(--ui-accent) 12%, transparent);
+}
+.global-skill-lock:disabled { opacity:.45; cursor:default; }
 /* 记忆条目的两段式删除确认态，与技能槽的危险色一致 */
 .memory-remove.is-armed { color:var(--tone-danger-ink); border:1px solid var(--tone-danger);
   background:var(--tone-danger-bg); }
 .desk-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
 .desk-status { font-size:11px; color:var(--ui-faint); }
 .desk-status:empty { display:none; }
+
+/* ---------- 档案页：简介/分类/标签由 AI 生成，只显示不填 ---------- */
+.role-auto { border:1px solid var(--ui-line); border-radius:var(--ui-r); background:var(--ui-panel); padding:10px 12px; }
+.role-auto-head { display:flex; align-items:center; gap:8px; min-width:0; }
+.role-auto-head h3 { margin:0; flex:none; font-size:13.5px; font-weight:var(--ui-fw-medium); }
+.role-auto-head small { flex:1 1 auto; min-width:0; color:var(--ui-faint); font-size:11.5px;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.role-auto-head .auto-state { flex:none; color:var(--ui-faint); font-size:11px; }
+.role-auto-head .auto-state:empty { display:none; }
+.role-auto-head button[data-digest] { height:26px; padding:0 8px; font-size:12px; }
+.role-auto-head button[data-hide] { height:26px; padding:0 8px; font-size:12px; }
+/* 左边是信息，右边是内边框里的角色风格雷达；窄屏才折行 */
+.role-auto-body { display:flex; align-items:flex-start; gap:14px; margin-top:8px; }
+.role-auto-main { flex:1 1 auto; min-width:0; }
+.role-style { flex:none; width:268px; padding:6px 8px 4px; border:1px solid var(--ui-line);
+  border-radius:var(--ui-r-sm); background:var(--ui-soft); }
+.role-style-head { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.role-style-head span { font-size:11.5px; color:var(--ui-muted); }
+.role-style-head .ui-btn { height:22px; padding:0 7px; font-size:11.5px; }
+.role-style-stage { display:flex; justify-content:center; }
+/* 团队罗盘：九个角色围一圈，中心显示当前主角色 */
+.role-team-grid { display:flex; justify-content:center; }
+.role-team-compass { position:relative; box-sizing:border-box; width:232px; height:232px; margin:2px auto 0; }
+.rtc-spoke { position:absolute; left:50%; top:50%; width:80px; height:0; border-top:1px dashed var(--ui-line);
+  opacity:.55; transform-origin:0 50%; transition:opacity .26s ease, border-color .26s ease; }
+.rtc-spoke.is-main { border-top:1px solid var(--ui-accent); opacity:.85; }
+.rtc-core { position:absolute; box-sizing:border-box; left:50%; top:50%; width:88px; height:88px; margin:-44px 0 0 -44px; border-radius:50%;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:6px;
+  border:1px solid var(--ui-line); background:radial-gradient(circle at 50% 32%, var(--ui-soft), var(--ui-panel));
+  text-align:center; }
+.rtc-core b { display:flex; width:22px; height:22px; }
+.rtc-core b svg, .rtc-node i svg { display:block; width:100%; height:100%; }
+.rtc-core span { font-size:11.5px; font-weight:600; color:var(--ui-faint); }
+.rtc-core.is-set span { color:var(--ui-text); }
+.rtc-core.is-preview { border-color:var(--ui-accent); }
+.rtc-core { transition:border-color .16s ease; }
+.rtc-core i { font-style:normal; font-size:9.5px; line-height:1.25; color:var(--ui-faint); max-width:74px; }
+.rtc-ask { font-style:normal; font-size:15px; line-height:1; color:var(--ui-faint); }
+.rtc-core.is-swap b, .rtc-core.is-swap span, .rtc-core.is-swap i { animation:rtc-swap .22s cubic-bezier(.22,.8,.3,1) both; }
+.rtc-core.is-swap span { animation-delay:.02s; }
+.rtc-core.is-swap i { animation-delay:.04s; }
+.rtc-node { position:absolute; box-sizing:border-box; left:50%; top:50%; width:44px; height:44px; margin:-22px 0 0 -22px; padding:0;
+  transform:translate(var(--x), var(--y)); border-radius:50%; border:1px solid var(--ui-line);
+  background:var(--ui-panel); color:var(--ui-muted); display:flex; flex-direction:column;
+  align-items:center; justify-content:center; cursor:pointer;
+  transition:transform .2s cubic-bezier(.22,.8,.3,1), background .16s, color .16s, border-color .16s, box-shadow .2s;
+  animation:rtc-in .3s cubic-bezier(.22,.8,.3,1) both; }
+.rtc-node i { display:flex; width:13px; height:13px; }
+.rtc-node em { font-style:normal; font-size:10px; line-height:1.1; white-space:nowrap; }
+.rtc-node:hover { border-color:var(--ui-accent); color:var(--ui-text);
+  transform:translate(var(--x), var(--y)) scale(1.09); z-index:2; }
+.rtc-node:active { transform:translate(var(--x), var(--y)) scale(.94); transition-duration:.08s; }
+.rtc-node.is-sub { border-color:var(--ui-accent); border-style:dashed; color:var(--ui-text); }
+.rtc-node.is-main { background:var(--ui-accent); border-color:var(--ui-accent); color:var(--ui-accent-fg, #08130d);
+  transform:translate(var(--x), var(--y)) scale(1.04);
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--ui-accent) 22%, transparent); }
+.rtc-node.is-main:hover { transform:translate(var(--x), var(--y)) scale(1.1); }
+.rtc-node.is-main em { font-weight:600; }
+.rtc-node.no-intro { animation:none; }
+.rtc-node:focus-visible { outline:2px solid var(--ui-accent); outline-offset:2px; }
+@keyframes rtc-in { from { opacity:0; filter:blur(2px); } to { opacity:1; filter:blur(0); } }
+@keyframes rtc-swap { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .rtc-node, .rtc-core.is-swap b, .rtc-core.is-swap span, .rtc-core.is-swap i { animation:none !important; }
+  .rtc-node, .rtc-core { transition:none !important; }
+}
+.role-team-hint { display:block; margin-top:4px; font-size:10.5px; color:var(--ui-faint); text-align:center; }
+.style-radar { display:block; flex:none; touch-action:none; }
+.rs-grid line { stroke:var(--ui-line); stroke-width:1; }
+.rs-grid polygon { fill:none; stroke:var(--ui-line); stroke-width:1; opacity:.5; }
+.rs-bar { stroke:var(--ui-accent); stroke-width:2; stroke-linecap:round; opacity:.7; }
+.rs-handle { fill:var(--ui-panel); stroke:var(--ui-accent); stroke-width:2; cursor:grab; }
+.rs-handle:focus-visible { outline:none; stroke-width:3; }
+.rs-handle.is-drag { cursor:grabbing; fill:var(--ui-accent); }
+.rs-center { fill:var(--ui-faint); opacity:.6; }
+.rs-pole text { font-size:11px; fill:var(--ui-muted); }
+.rs-pole .rs-num { font-size:9.5px; fill:var(--ui-faint); font-variant-numeric:tabular-nums; }
+.rs-pole.is-on text { fill:var(--ui-text); }
+.rs-pole.is-on .rs-num { fill:var(--ui-accent); }
+@media (max-width: 760px) { .role-auto-body { flex-wrap:wrap; } .role-style { width:100%; } }
+.role-auto-intro { margin:8px 0 0; color:var(--ui-text); font-size:13px; line-height:1.65;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.role-auto-body .role-auto-intro { margin-top:0; }
+.role-auto-intro.is-empty { color:var(--ui-faint); }
+.role-auto-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+.role-auto-meta:empty { display:none; }
+.role-auto-cat { padding:1px 9px; border-radius:999px; font-size:11.5px;
+  color:var(--tone-auto-ink); background:var(--tone-auto-bg); }
+.role-auto-tags { display:inline-flex; flex-wrap:wrap; gap:6px; }
+/* 团队角色：AI 从九类里判定，只做展示，不参与运行时提示词 */
+.role-auto-team { padding:1px 9px; border-radius:999px; font-size:11.5px; color:var(--ui-text);
+  border:1px solid var(--ui-line); background:var(--ui-panel); }
+.role-auto-team[hidden] { display:none; }
+.role-auto-tag { padding:1px 8px; border-radius:999px; font-size:11.5px; color:var(--ui-muted);
+  border:1px solid var(--ui-line); }
+.role-auto-facts { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:8px; padding-top:8px;
+  border-top:1px dashed var(--ui-line); }
+.role-auto-fact { display:inline-flex; align-items:baseline; gap:5px; min-width:0; max-width:100%;
+  font-size:12px; color:var(--ui-muted); }
+.role-auto-fact b { flex:none; color:var(--ui-faint); font-size:11px; font-weight:400; }
+.role-auto-fact span { min-width:0; max-width:26em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.role-auto-fact.is-empty span { color:var(--ui-faint); }
+/* 心性滑条：五档等距，进度用渐变直接在轨道上画，拖动先预览、松手才落库 */
+.role-yuan { display:flex; align-items:flex-start; gap:8px; margin-top:8px; }
+.role-yuan-label { flex:none; padding-top:5px; color:var(--ui-faint); font-size:11px; }
+.role-yuan-set { display:flex; flex-direction:column; flex:1 1 auto; gap:2px; min-width:0; }
+/* 选择器带到 3 个类级，压过 theme.css 里的 dark 通用 range 皮肤，否则轨道会被换成虚线粗条 */
+.role-yuan .role-yuan-range[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:14px; margin:0; padding:0;
+  background:transparent; border:0; box-shadow:none; cursor:pointer; }
+.role-yuan .role-yuan-range[type=range]:focus-visible { outline:none; }
+.role-yuan .role-yuan-range[type=range]:focus-visible::-webkit-slider-thumb { box-shadow:0 0 0 3px color-mix(in srgb, var(--ui-accent) 28%, transparent); }
+/* theme.css 用了 !important 改通用 range 皮肤，这里必须同级压回去 */
+.role-yuan .role-yuan-range[type=range]::-webkit-slider-runnable-track { height:3px; border-radius:999px;
+  background:linear-gradient(to right, var(--ui-accent) 0 var(--pct, 0%), var(--ui-line) var(--pct, 0%) 100%) !important;
+  box-shadow:none !important; }
+.role-yuan .role-yuan-range[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; margin-top:-5px;
+  border-radius:50%; background:var(--ui-accent) !important; border:2px solid var(--ui-panel);
+  box-shadow:0 0 0 1px var(--ui-accent) !important; }
+.role-yuan .role-yuan-range[type=range]::-moz-range-track { height:3px; border-radius:999px; background:var(--ui-line) !important; box-shadow:none; }
+.role-yuan .role-yuan-range[type=range]::-moz-range-progress { height:3px; border-radius:999px; background:var(--ui-accent) !important; }
+.role-yuan .role-yuan-range[type=range]::-moz-range-thumb { width:13px; height:13px; border:2px solid var(--ui-panel); border-radius:50%;
+  background:var(--ui-accent); }
+/* 标签按档位绝对定位，和滑块刻度对齐（等分格子会把文字挤在两个刻度中间） */
+.role-yuan-ticks { position:relative; height:14px; }
+.role-yuan-tick { position:absolute; top:0; transform:translateX(-50%); padding:0; border:0; background:none;
+  color:var(--ui-faint); font-size:11px; line-height:14px; white-space:nowrap; cursor:pointer; transition:color .15s; }
+.role-yuan-tick:first-child { transform:none; }
+.role-yuan-tick:last-child { transform:translateX(-100%); }
+.role-yuan-tick:hover { color:var(--ui-text); }
+.role-yuan-tick.is-on { color:var(--ui-accent); }
+/* 折叠卡片：规则、风格、触发词默认收起，首屏只留自动档案与角色指令 */
+.role-fold { padding:0; }
+/* 间距交给 .setup-sheet 的 gap，卡片不再各自留底边距，整页更紧 */
+.setup-sheet > .dossier-card, .setup-sheet > .role-auto { margin-bottom:0; }
+.role-fold > summary { display:flex; align-items:baseline; gap:8px; cursor:pointer; padding:9px 12px;
+  font-size:13.5px; font-weight:var(--ui-fw-medium); list-style:none; }
+.role-fold > summary::-webkit-details-marker { display:none; }
+.role-fold > summary::after { content:'＋'; margin-left:auto; color:var(--ui-faint); font-weight:400; }
+.role-fold[open] > summary::after { content:'－'; }
+.role-fold > summary small { color:var(--ui-faint); font-size:11.5px; font-weight:400; }
+.role-fold[open] > summary { border-bottom:1px solid var(--ui-line); }
+.role-fold > div, .role-fold > .dossier-rule-area { margin:10px 12px 12px; }
+/* textarea 是替换元素，width:auto 会退回默认列宽，这里按卡片内宽铺满 */
+.role-fold > .dossier-rule-area { display:block; width:calc(100% - 24px); }
+.brief-state { color:var(--ui-faint); font-size:11.5px; }
+.brief-state:empty { display:none; }
+.dossier-rule-area.brief-area { min-height:150px; max-height:none; }
+/* 标题栏名称就地编辑 */
+.detail-identity .hero-name { cursor:text; padding:2px 4px; margin:0 -4px; border-radius:var(--ui-r-sm); }
+.detail-identity .hero-name:hover, .detail-identity .hero-name:focus-visible { background:var(--ui-soft); outline:none; }
+.hero-name-input { flex:1 1 auto; min-width:0; height:28px; padding:0 6px; border:0;
+  border-radius:var(--ui-r-sm); background:var(--ui-soft); color:var(--ui-text);
+  font-family:inherit; font-size:17px; font-weight:600; text-align:inherit;
+  outline:2px solid var(--ui-accent); }
+
+/* ---------- 列表视图响应式：随界面宽度调整列数与工具栏排布 ---------- */
+@media (max-width: 900px) {
+  .roster-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+  .skill-library-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+  .roster-card-wrap { min-height: clamp(226px, 26vw, 270px); }
+}
+
+@media (max-width: 640px) {
+  .topbar { align-items: center; }
+  .search-wrap { flex: 1 1 100%; max-width: none; order: 3; }
+  .top-actions { margin-left: auto; }
+  .roster-grid,
+  .skill-library-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); }
+  .char-card { padding: 24px 10px 26px; }
+  .roster-card-wrap { min-height: clamp(212px, 32vw, 248px); }
+  .stage-mini { height: clamp(108px, 18vw, 132px); }
+  .stage-mini .island-svg,
+  .stage-mini img { max-height: 118px; }
+}
+
+@media (max-width: 460px) {
+  .roster-grid,
+  .skill-library-grid,
+  .compact-skills,
+  .equipment-grid { grid-template-columns: 1fr; }
+}
 .mini-form textarea { padding:8px; border-radius:var(--ui-r-sm); resize:vertical; background:var(--ui-soft); color:var(--ui-text); border:1px solid var(--ui-line); }
+
+/* 角色信息里 Markdown 文本框的「编辑/预览」切换 */
+.dossier-md-toggle {
+  margin-left:auto; flex:none; padding:2px 9px; border:1px solid var(--ui-line); border-radius:8px;
+  background:transparent; color:var(--ui-faint); font-size:11px; cursor:pointer;
+}
+.dossier-md-toggle:hover { color:var(--ui-accent); border-color:var(--ui-accent); }
+.dossier-md-box > .rail-prompt-md {
+  min-height:200px; max-height:none; background:var(--ui-soft);
+}

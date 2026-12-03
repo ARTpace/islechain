@@ -107,8 +107,17 @@
         shell.id = 'promptPickerShell';
         shell.className = 'prompt-picker-shell';
         // 不再套任何外壳：没有标签栏、工具条，也没有关闭标题栏，提示词库界面直接铺满（点外面关闭）
-        shell.innerHTML = '<div id="promptPickerBody"></div>';
+        // 智能补全并到这一个入口里：输入栏不再并排两个按钮
+        shell.innerHTML = '<div id="promptPickerBody"></div>'
+            + '<button type="button" id="promptPickerSmart" title="按当前一句话补全标签">✨ 智能补全</button>';
         document.body.appendChild(shell);
+        var smartBtn = shell.querySelector('#promptPickerSmart');
+        if (smartBtn) smartBtn.onclick = function (event) {
+            event.stopPropagation();
+            closePromptPicker();
+            var raw = document.querySelector('#smartPromptContainer button');
+            if (raw) raw.click();
+        };
         shell.querySelectorAll('[data-prompt-tab]').forEach(function (btn) {
             btn.onclick = function (event) {
                 event.stopPropagation();

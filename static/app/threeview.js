@@ -12,6 +12,7 @@
     let isGenerating = false;
     let currentPromptId = null;
     let currentBranch = -1;
+    let progressHideTimer = null;
 
     const $ = id => document.getElementById(id);
     const mainGenBtn = $('mainGenBtn');
@@ -156,6 +157,7 @@
         const engine = TVUI.currentEngine();
         const preset = TVUI.currentPreset();
         const { div: placeholder, progress } = createPlaceholder();
+        let completed = false;
         try {
             const base = await ensureWorkflow(engine);
             const wf = JSON.parse(JSON.stringify(base));
@@ -219,16 +221,17 @@
                     $('progressStatus').textContent = '任务已提交，等待执行…';
                 }).catch(reject);
             });
+            completed = true;
         } catch (e) {
             placeholder?.remove();
             progress?.destroy?.();
-            alert(e.message || '生成失败');
-            progress?.update?.({ status: 'failed' });
+            inlineProgress.fail(e.message || '生成失败');
+            UIKit.toast(e.message || '生成失败', {type:'error'});
         } finally {
             isGenerating = false;
             currentBranch = -1;
-            completeProgress();
-            setTimeout(() => hideProgress(), 900);
+            if (completed) { completeProgress(); progressHideTimer = setTimeout(() => hideProgress(), 900); }
+            else currentPromptId = null;
             setLoading(false);
             updateGenButtonState();
         }
@@ -294,72 +297,45 @@
             });
         } catch (e) {
             placeholder?.remove();
-            alert('获取结果失败: ' + e.message);
+            throw new Error('获取结果失败: ' + e.message);
         }
     }
 
     /* ============ 按钮 / 进度 ============ */
     /* 按钮与文生图 #mainGenBtn 同款：图标 + 「生成」，生成中只换文字与转圈 */
+    const inlineProgress = ComfyProgress.create({}, {visibility:'display'});
     function setLoading(on) {
+        UIKit.busy(mainGenBtn, on, '三视图生成中');
         mainGenBtn.disabled = on || !uploadedImageName;
-        mainGenBtn.innerHTML = on
-            ? '<span class="gen-spin"></span><span class="btn-text">生成中</span>'
-            : '<i data-lucide="zap" class="gen-run-icon"></i><span class="btn-text">生成</span>';
-        if (!on && typeof lucide !== 'undefined') lucide.createIcons();
     }
-
     function startProgress() {
-        $('progressInline').style.display = 'block';
-        $('progressFill').style.width = '0%';
-        $('progressPercent').textContent = '0%';
-        $('progressStatus').textContent = '正在提交任务…';
+        clearTimeout(progressHideTimer); progressHideTimer = null;
+        inlineProgress.start('正在提交任务…');
     }
-
     function updateInline(msg) {
-        const fill = $('progressFill');
-        const percent = $('progressPercent');
-        const status = $('progressStatus');
         const views = TVUI.currentEngine().views || ['输出'];
-        const total = views.length;
+        const total = Math.max(1, views.length);
         const branch = currentBranch >= 0 ? `${views[currentBranch]} (${currentBranch + 1}/${total}) · ` : '';
-        if (msg.status === 'started') {
-            fill.style.width = '2%'; percent.textContent = '2%';
-            status.textContent = 'ComfyUI 开始执行（首次加载模型约 2~4 分钟）';
-        } else if (msg.status === 'executing') {
-            fill.style.width = '6%'; percent.textContent = '6%';
-            status.textContent = `${branch}准备采样…`;
-        } else if (msg.status === 'sampling') {
-            const value = msg.value || 0, max = msg.max || 1;
-            const overall = Math.round(((Math.max(0, currentBranch) + value / max) / total) * 92) + 4;
-            fill.style.width = `${overall}%`; percent.textContent = `${overall}%`;
-            status.textContent = `${branch}采样中 ${value}/${max}`;
-        } else if (msg.status === 'done') {
-            fill.style.width = '96%'; percent.textContent = '96%';
-            status.textContent = '解码并保存中…';
-        }
+        if (msg.status === 'started') inlineProgress.paint(null, 'ComfyUI 开始执行，正在加载模型…');
+        else if (msg.status === 'executing') inlineProgress.paint(null, `${branch}准备采样…`);
+        else if (msg.status === 'sampling') {
+            const value = Number(msg.value), max = Number(msg.max);
+            const overall = max > 0 && Number.isFinite(value) ? ((Math.max(0, currentBranch) + Math.max(0, Math.min(1, value / max))) / total) * 92 + 4 : null;
+            inlineProgress.paint(overall, `${branch}采样中 ${value}/${max}`);
+        } else if (msg.status === 'done') inlineProgress.paint(null, '解码并保存中…');
     }
-
-    function completeProgress() {
-        $('progressFill').style.width = '100%';
-        $('progressPercent').textContent = '100%';
-        $('progressStatus').textContent = '三视图生成完成';
-    }
-    function hideProgress() {
-        $('progressInline').style.display = 'none';
-        currentPromptId = null;
-    }
+    function completeProgress() { inlineProgress.complete('三视图生成完成'); }
+    function hideProgress() { inlineProgress.hide(); currentPromptId = null; }
 
     window.addEventListener('DOMContentLoaded', async () => {
         TVUI.init();
         mainGenBtn.addEventListener('click', handleRender);
-        await loadConfig();
-        try { await ensureWorkflow(TVUI.currentEngine()); } catch (e) { console.warn(e); }
-        checkServerConnection();
-        setInterval(checkServerConnection, 5000);
-        GalleryList.load(0).then(() => {
-            const trigger = $('loadMoreTrigger');
-            trigger.classList.remove('hidden');
-            trigger.onclick = () => GalleryList.load(1);
-        });
+        // History is independent of workflow/server readiness.
+        loadConfig().then(() => {
+            checkServerConnection();
+            window.PageLifecycle.poll(checkServerConnection, 5000);
+            return ensureWorkflow(TVUI.currentEngine());
+        }).catch(e => console.warn(e));
+        // GalleryDisplay / GalleryList own initial loading and pagination.
     });
 })();

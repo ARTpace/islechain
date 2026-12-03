@@ -1,0 +1,23 @@
+/* 通知中心：顶栏铃铛角标与右侧抽屉。配色跟随画布工具条与计划任务抽屉（本页为暗色）。 */
+.notify-bell{position:relative}
+.notify-bell svg{width:15px;height:15px}
+.notify-badge{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:#d9535d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-weight:600;box-shadow:0 0 0 2px var(--ca-bg,#1b1d22)}
+.notify-badge[hidden]{display:none!important}
+.notify-bell.has-unread{color:#9fc4ff}
+.notify-drawer{position:fixed;top:0;right:0;bottom:0;z-index:80;width:min(360px,92vw);display:flex;flex-direction:column;background:rgba(24,26,31,.97);color:#d8dbe0;border-left:1px solid #2a2f36;box-shadow:-24px 0 60px rgba(0,0,0,.45);backdrop-filter:blur(10px);animation:notify-slide .18s ease-out}
+.notify-drawer[hidden]{display:none!important}
+.notify-drawer>header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #2a2f36;font-size:13.5px;color:#e7eaee}
+.notify-close{border:0;background:none;color:inherit;font-size:20px;line-height:1;padding:2px 6px;border-radius:6px;cursor:pointer;opacity:.62}
+.notify-close:hover{opacity:1;background:rgba(255,255,255,.08)}
+.notify-list{flex:1;min-height:0;overflow:auto;padding:6px 0}
+.notify-item{display:block;padding:11px 16px 11px 20px;border-bottom:1px solid #23272e;text-decoration:none;color:inherit;position:relative;cursor:default}
+.notify-item[href]{cursor:pointer}
+.notify-item:hover{background:rgba(255,255,255,.04)}
+.notify-item.is-unread::before{content:"";position:absolute;left:8px;top:16px;width:3px;height:14px;border-radius:2px;background:#4f8bff}
+.notify-item strong{display:block;font-size:13px;font-weight:600;margin-bottom:3px;color:#e7eaee}
+.notify-item p{margin:0;font-size:12.5px;line-height:1.55;color:#9aa1ab;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.notify-item p[hidden]{display:none}
+.notify-item small{display:block;margin-top:5px;font-size:11px;color:#6f7681}
+.notify-empty{padding:36px 16px;text-align:center;font-size:12.5px;color:#6f7681;margin:0}
+@keyframes notify-slide{from{transform:translateX(12px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.notify-drawer{animation:none}}

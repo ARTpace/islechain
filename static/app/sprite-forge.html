@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="/static/logo.png" type="image/png">
+<title>动作精灵</title>
+<script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
+<script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
+<script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
+<script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+<link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<link rel="stylesheet" href="/static/css/tool-ui.css?v=89995590acfdb8e3">
+<link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
+<style>
+/* 页面专属：只有帧带、帧格和打包条，控件与状态全部走公共样式 */
+.sf-poses{display:flex;flex-wrap:wrap;gap:6px}
+.sf-pose{height:30px;min-width:64px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;line-height:1;color:var(--ui-muted);background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:var(--ui-r-xs);cursor:pointer}
+.sf-pose svg{width:14px;height:14px}
+.sf-pose:hover{color:var(--ui-text);border-color:var(--ui-line-strong)}
+.sf-pose[aria-pressed="true"]{color:var(--ui-accent);background:var(--ui-accent-soft);border-color:var(--ui-accent)}
+.sf-pose:active{transform:scale(.97)}
+.sf-master{position:relative}
+/* 立绘是竖图，不该塞进公共的 4:3 上传框：按 3:4 给框并居中，不撑满整列 */
+.sf-master .upload-zone{box-sizing:border-box;aspect-ratio:3/4;max-width:300px;margin:0 auto;overflow:hidden}
+.sf-master .upload-zone img{width:100%;height:100%;object-fit:contain;background:conic-gradient(#80808026 25%,transparent 0 50%,#80808026 0 75%,transparent 0) 0 0/16px 16px}
+.sf-master .upload-hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sf-master.has-image .upload-hint{display:none}
+.sf-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:300px;margin:10px auto 0;font-size:12px;color:var(--ui-muted)}
+.sf-meta b{font-weight:600;color:var(--ui-text)}
+.sf-overlay{position:absolute;right:8px;top:8px;z-index:2;display:flex;gap:2px}
+.sf-overlay .ui-btn{width:32px;min-width:32px;height:32px;padding:0;border:0;background:transparent;color:var(--ui-text)}
+.sf-overlay .ui-btn:hover{color:var(--ui-accent);background:transparent}
+.sf-overlay[hidden]{display:none}
+/* 朝向：正面立绘在上方主槽，侧面/背面各一个小槽；每向一套帧，导出名带朝向后缀 */
+.sf-views{display:flex;gap:8px;justify-content:center;max-width:300px;margin:10px auto 0}
+.sf-view-slot{position:relative;flex:0 0 auto}
+.sf-view-thumb{position:relative;width:84px;height:112px;display:grid;place-items:center;border:1px dashed var(--ui-line-strong);border-radius:var(--ui-r-xs);background:var(--ui-soft);cursor:pointer;overflow:hidden}
+.sf-view-thumb span{font-size:11px;color:var(--ui-muted)}
+.sf-view-thumb img{width:100%;height:100%;object-fit:contain;background:conic-gradient(#80808026 25%,transparent 0 50%,#80808026 0 75%,transparent 0) 0 0/12px 12px}
+.sf-view-thumb.is-set{border-style:solid;border-color:var(--ui-line)}
+.sf-view-thumb.is-set span{display:none}
+.sf-view-clear{position:absolute;right:-4px;top:-4px;width:20px;height:20px;display:grid;place-items:center;padding:0;border:1px solid var(--ui-line);border-radius:50%;background:var(--ui-panel);color:var(--ui-muted);cursor:pointer}
+.sf-view-clear[hidden]{display:none}
+.sf-view-clear svg{width:12px;height:12px}
+.sf-view-clear:hover{color:var(--ui-accent);border-color:var(--ui-accent)}
+.sf-results{display:grid;gap:14px;margin-top:18px;min-width:0}
+.sf-group{min-width:0;padding:12px 14px 14px;background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:var(--ui-r)}
+.sf-group-head{display:flex;align-items:center;gap:10px;min-width:0}
+.sf-group-name{display:flex;align-items:baseline;gap:8px;min-width:0}
+.sf-group-name b{font-size:13px;font-weight:600}
+.sf-group-name span{font-size:11px;color:var(--ui-faint);letter-spacing:.04em;text-transform:uppercase}
+.sf-group-meta{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--ui-muted);font-variant-numeric:tabular-nums;min-width:0}
+.sf-group-meta em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}
+.sf-group-act{display:flex;gap:2px}
+.sf-strip{display:flex;gap:6px;margin-top:10px;overflow-x:auto;padding-bottom:2px}
+.sf-frame{position:relative;flex:0 0 auto;width:96px;height:124px;padding:0;border:1px solid var(--ui-line);border-radius:var(--ui-r-xs);background:conic-gradient(#80808026 25%,transparent 0 50%,#80808026 0 75%,transparent 0) 0 0/12px 12px;cursor:pointer;overflow:hidden}
+.sf-frame img{width:100%;height:100%;object-fit:contain;display:block}
+.sf-frame:hover{border-color:var(--ui-line-strong)}
+.sf-frame[aria-current="true"]{border-color:var(--ui-accent);box-shadow:0 0 0 1px var(--ui-accent)}
+.sf-frame i{position:absolute;left:4px;bottom:3px;font-style:normal;font-size:10px;color:var(--ui-muted);background:color-mix(in srgb,var(--ui-panel) 78%,transparent);padding:0 3px;border-radius:3px}
+.sf-frame.is-busy{display:grid;place-items:center;cursor:default}
+.sf-empty{padding:10px 0 2px}
+.sf-export{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px;padding:12px 14px;background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:var(--ui-r)}
+.sf-export .sf-export-title{margin-right:auto;font-size:12px;color:var(--ui-muted)}
+.sf-export .sf-export-title b{color:var(--ui-text);font-weight:600}
+.sf-export a.ui-btn{text-decoration:none}
+.sf-export a.ui-btn[aria-disabled="true"]{opacity:.45;pointer-events:none}
+.sf-note{margin-top:10px;font-size:12px;color:var(--ui-faint)}
+.sf-gifs{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+.sf-gifs[hidden]{display:none}
+.sf-gif{margin:0;display:flex;flex-direction:column;gap:6px;align-items:center;padding:10px;background:conic-gradient(#80808026 25%,transparent 0 50%,#80808026 0 75%,transparent 0 0/16px 16px);border:1px solid var(--ui-line);border-radius:var(--ui-r-sm)}
+.sf-gif img{height:180px;width:auto;display:block}
+.sf-gif figcaption{font-size:12px;color:var(--ui-muted)}
+/* 转圈截帧：一条转圈视频切八个朝向；候选条带上点一下就是新的 0 度，切图全在本机完成 */
+.sf-turn{margin-top:18px;padding:12px 14px 14px;background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:var(--ui-r);min-width:0}
+.sf-turn[hidden]{display:none}
+.sf-turn-strip{display:flex;gap:4px;margin-top:10px;overflow-x:auto;padding-bottom:4px}
+.sf-turn-cand{position:relative;flex:0 0 auto;width:54px;height:80px;padding:0;border:1px solid var(--ui-line);border-radius:var(--ui-r-xs);background:conic-gradient(#80808026 25%,transparent 0 50%,#80808026 0 75%,transparent 0) 0 0/10px 10px;cursor:pointer;overflow:hidden}
+.sf-turn-cand img{width:100%;height:100%;object-fit:contain;display:block}
+.sf-turn-cand:hover{border-color:var(--ui-line-strong)}
+.sf-turn-cand[aria-current="true"]{border-color:var(--ui-accent);box-shadow:0 0 0 1px var(--ui-accent)}
+.sf-turn-cand b{position:absolute;left:2px;top:2px;padding:0 3px;border-radius:3px;font-size:10px;font-weight:600;line-height:13px;letter-spacing:.2px;color:var(--ui-accent);background:color-mix(in srgb,var(--ui-panel) 92%,transparent);border:1px solid color-mix(in srgb,var(--ui-accent) 38%,transparent)}
+.sf-turn-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sf-turn-tools .ui-btn[aria-pressed="true"]{color:var(--ui-accent);border-color:var(--ui-accent)}
+.sf-turn-cuts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.sf-turn-cuts[hidden]{display:none}
+.sf-turn-cut{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0}
+.sf-turn-cut img{width:76px;height:114px;object-fit:contain;border:1px solid var(--ui-line);border-radius:var(--ui-r-xs);background:conic-gradient(#80808026 25%,transparent 0 50%,#80808026 0 75%,transparent 0) 0 0/12px 12px}
+.sf-turn-cut figcaption{font-size:11px;color:var(--ui-muted)}
+.sf-turn-hint{margin-top:8px;font-size:12px;color:var(--ui-faint)}
+@media (max-width:720px){
+  .sf-frame{width:72px;height:94px}
+  .tool-page .tool-generate{width:100%}
+  .sf-export .sf-export-title{width:100%}
+  .tool-page .tool-field{grid-template-columns:minmax(0,1fr);row-gap:6px}
+  .sf-group-head{flex-wrap:wrap;row-gap:6px}
+  .sf-group-name{order:1}
+  .sf-group-head>.ui-badge{order:2}
+  .sf-group-act{order:3;margin-left:auto}
+  .sf-group-meta{order:4;margin-left:0;width:100%;flex-wrap:wrap;font-size:11px}
+  .sf-group-meta em{max-width:100%}
+}
+</style>
+</head>
+<body class="gen-flat-toolbar">
+<main class="tool-page">
+  <div class="layout-container">
+    <section class="tool-workspace">
+      <div class="tool-status"><span id="statusText">准备就绪</span></div>
+
+      <div class="tool-columns">
+        <div class="tool-input">
+          <div class="tool-upload-wrap sf-master" id="masterWrap">
+            <div class="upload-zone" id="masterZone" role="button" tabindex="0" aria-label="上传定稿立绘">
+              <img id="masterImg" alt="" hidden>
+              <div class="upload-hint">
+                <div class="tool-upload-icon"><i data-lucide="image-plus"></i></div>
+                <div>拖入定稿立绘，或点击选择</div>
+              </div>
+              <input type="file" id="masterFile" accept="image/*" hidden>
+            </div>
+            <div class="sf-overlay" id="masterOps" hidden>
+              <button class="ui-btn" type="button" id="masterPick" title="换一张" aria-label="换一张立绘"><i data-lucide="refresh-cw"></i></button>
+              <button class="ui-btn" type="button" id="masterClear" title="清除" aria-label="清除立绘"><i data-lucide="x"></i></button>
+            </div>
+          </div>
+          <div class="sf-meta">
+            <span id="masterName">未选择立绘</span>
+            <span id="masterSize"></span>
+          </div>
+          <div class="sf-views" id="viewSlots" aria-label="各朝向的定稿立绘">
+            <div class="sf-view-slot" data-slot="side">
+              <div class="sf-view-thumb" role="button" tabindex="0" aria-label="上传侧面立绘">
+                <img alt="" hidden>
+                <span>侧面</span>
+                <input type="file" accept="image/*" hidden>
+              </div>
+              <button class="sf-view-clear" type="button" title="清除" aria-label="清除侧面立绘" hidden><i data-lucide="x"></i></button>
+            </div>
+            <div class="sf-view-slot" data-slot="back">
+              <div class="sf-view-thumb" role="button" tabindex="0" aria-label="上传背面立绘">
+                <img alt="" hidden>
+                <span>背面</span>
+                <input type="file" accept="image/*" hidden>
+              </div>
+              <button class="sf-view-clear" type="button" title="清除" aria-label="清除背面立绘" hidden><i data-lucide="x"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tool-parameters">
+          <div class="tool-field">
+            <span>动作</span>
+            <div class="sf-poses" id="poseList" role="group" aria-label="要生成的动作"></div>
+          </div>
+
+          <div class="tool-field">
+            <span>朝向</span>
+            <div class="sf-poses" id="viewList" role="group" aria-label="要生成哪些朝向"></div>
+          </div>
+
+          <div class="tool-field">
+            <span>帧数</span>
+            <label class="tool-range">
+              <input type="range" id="frames" min="4" max="24" step="1" value="12" aria-label="每个动作的帧数">
+              <output for="frames">8</output>
+            </label>
+          </div>
+
+          <div class="tool-field">
+            <span>帧率</span>
+            <label class="tool-range">
+              <input type="range" id="fps" min="6" max="30" step="1" value="12" aria-label="播放帧率">
+              <output for="fps">12</output>
+            </label>
+          </div>
+
+          <div class="tool-field">
+            <span>画布</span>
+            <select class="ui-select" id="canvasSize" aria-label="单帧画布尺寸">
+              <option value="128,192">128 × 192</option>
+              <option value="256,384" selected>256 × 384</option>
+              <option value="384,576">384 × 576</option>
+            </select>
+          </div>
+
+          <div class="tool-field">
+            <span>视频模型</span>
+            <select class="ui-select" id="videoModel" aria-label="动作视频使用的模型"></select>
+          </div>
+
+          <div class="tool-scale">
+            <button class="ui-btn tool-toggle" id="loopToggle" aria-pressed="true">循环</button>
+            <button class="ui-btn tool-toggle" id="alignToggle" aria-pressed="true">对齐脚底</button>
+            <span class="tool-help" title="循环动作首尾帧对得上才播得顺；脚底对齐把每帧锚到同一基线">?</span>
+            <button class="ui-btn tool-generate" id="runBtn" disabled><i data-lucide="sparkles"></i><span>生成精灵集</span></button>
+          </div>
+
+          <div class="tool-execution-status" id="feedback" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sf-turn" id="turnPanel" aria-label="转圈截帧">
+      <div class="sf-group-head">
+        <div class="sf-group-name"><b>转圈截帧</b><span>8 directions</span></div>
+        <div class="sf-group-meta"><em id="turnMeta">一条转圈视频切出八个朝向，同源不漂移</em></div>
+        <div class="sf-group-act">
+          <button class="ui-btn" type="button" id="turnUpload"><i data-lucide="folder-input"></i><span>用已有转圈视频</span></button>
+          <button class="ui-btn" type="button" id="turnBtn" disabled><i data-lucide="orbit"></i><span>生成转圈视频</span></button>
+          <input type="file" id="turnFile" accept="video/*" hidden>
+        </div>
+      </div>
+      <div id="turnBody" hidden>
+        <div class="sf-turn-strip" id="turnStrip" aria-label="候选帧"></div>
+        <div class="sf-turn-tools">
+          <button class="ui-btn" type="button" id="turnDir"><i data-lucide="repeat"></i><span>反向</span></button>
+          <button class="ui-btn" type="button" id="turnPrev"><i data-lucide="chevron-left"></i><span>0° 前一帧</span></button>
+          <button class="ui-btn" type="button" id="turnNext"><i data-lucide="chevron-right"></i><span>0° 后一帧</span></button>
+          <button class="ui-btn" type="button" id="turnApply"><i data-lucide="layout-grid"></i><span>侧面/背面填槽</span></button>
+          <button class="ui-btn" type="button" id="turnPack"><i data-lucide="package"></i><span>打包八向图集</span></button>
+        </div>
+        <div class="sf-turn-cuts" id="turnCuts" hidden></div>
+        <p class="sf-turn-hint">点候选条任意一帧就是新的 0°（正面），其余朝向按等角度自动重切；这一步不再调用模型，也不花钱。</p>
+      </div>
+    </section>
+
+    <section class="sf-results" id="results" aria-label="动作帧结果"></section>
+
+    <div class="sf-export">
+      <span class="sf-export-title">打包 <b id="packInfo">还没有可打包的帧</b></span>
+      <a class="ui-btn" id="expAtlas" aria-disabled="true" download><i data-lucide="grid-3x3"></i><span>图集 PNG</span></a>
+      <a class="ui-btn" id="expJson" aria-disabled="true" download><i data-lucide="file-json"></i><span>animation.json</span></a>
+      <a class="ui-btn" id="expGif" aria-disabled="true" download><i data-lucide="clapperboard"></i><span>GIF</span></a>
+      <a class="ui-btn" id="expGodot" aria-disabled="true" download><i data-lucide="gamepad-2"></i><span>Godot</span></a>
+    </div>
+    <div class="sf-gifs" id="gifList" aria-label="分组 GIF 预览"></div>
+    <p class="sf-note">每个动作走一次图生视频，再在本机抽帧、抠像、对齐基线后打包；失败的动作会标出具体漂移指标，不会混进图集。</p>
+  </div>
+</main>
+
+<dialog class="ui-modal" id="frameModal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head"><strong id="frameTitle">帧</strong><button class="ui-icon-btn ui-icon-btn--sm" id="frameClose" aria-label="关闭"><i data-lucide="x"></i></button></div>
+    <div class="ui-modal-body" style="display:grid;place-items:center;background:conic-gradient(#80808026 25%,transparent 0 50%,#80808026 0 75%,transparent 0) 0 0/20px 20px;border-radius:var(--ui-r-sm)">
+      <div id="frameBig" style="height:340px;display:grid;place-items:center"></div>
+    </div>
+    <div class="ui-modal-foot"><span id="frameHint" style="margin-right:auto;font-size:12px;color:var(--ui-muted)"></span><button class="ui-btn" id="frameRetry"><i data-lucide="refresh-cw"></i><span>重跑这一组</span></button></div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  const POSES = [
+    {id:'idle', label:'待机', icon:'person-standing'},
+    {id:'walk', label:'行走', icon:'footprints'},
+    {id:'run', label:'奔跑', icon:'wind'},
+    {id:'attack', label:'攻击', icon:'swords'},
+    {id:'jump', label:'跳跃', icon:'move-up'},
+    {id:'hurt', label:'受击', icon:'shield-alert'}
+  ];
+
+  // 朝向各自需要一张对应视角的立绘：视频模型不会自己转身，只用正面图生不出侧面
+  const VIEWS = [
+    {id:'front', label:'正面', icon:'user'},
+    {id:'side', label:'侧面', icon:'square-user'},
+    {id:'back', label:'背面', icon:'user-round'}
+  ];
+  const viewLabel = id => (VIEWS.find(v => v.id === id) || {}).label || id;
+  const poseLabel = id => (POSES.find(p => p.id === id) || {}).label || id;
+  const groupKey = (pose, view) => `${pose}:${view}`;
+
+  // 与后端 DIRECTION_CATALOG 同序：转圈截帧切出来的八张按这个顺序贴标签
+  const DIRS = [
+    {id:'front', label:'正面'},
+    {id:'front-right', label:'右前'},
+    {id:'right', label:'右侧'},
+    {id:'back-right', label:'右后'},
+    {id:'back', label:'背面'},
+    {id:'back-left', label:'左后'},
+    {id:'left', label:'左侧'},
+    {id:'front-left', label:'左前'}
+  ];
+  const turn = {cands: [], start: 0, dir: 1, count: 8, info: null, busy: false};
+
+  const state = {
+    master: null,          // 正面立绘 {url, name, w, h}
+    masters: {},           // 侧面 / 背面立绘：view -> {url, name}
+    views: new Set(['front']),
+    models: [],
+    actions: {},           // '动作:朝向' -> {status:'idle'|'running'|'ok'|'error', frames:[], qa, note}
+    packed: null,
+    busy: false,
+    playing: null
+  };
+
+  const $ = sel => document.querySelector(sel);
+  const el = {
+    zone: $('#masterZone'), img: $('#masterImg'), file: $('#masterFile'),
+    ops: $('#masterOps'), wrap: $('#masterWrap'), name: $('#masterName'), size: $('#masterSize'),
+    poses: $('#poseList'), status: $('#statusText'), feedback: $('#feedback'),
+    results: $('#results'), run: $('#runBtn'), packInfo: $('#packInfo'),
+    video: $('#videoModel'), frames: $('#frames'), fps: $('#fps'), canvas: $('#canvasSize'),
+    alignToggle: $('#alignToggle'), loopToggle: $('#loopToggle'),
+    viewList: $('#viewList'), viewSlots: $('#viewSlots'),
+    turnBtn: $('#turnBtn'), turnBody: $('#turnBody'), turnStrip: $('#turnStrip'),
+    turnMeta: $('#turnMeta'), turnCuts: $('#turnCuts'), turnDir: $('#turnDir'),
+    turnUpload: $('#turnUpload'), turnFile: $('#turnFile')
+  };
+
+  const icons = () => { if (window.lucide) lucide.createIcons(); };
+
+  async function api(url, options = {}) {
+    const res = await fetch(url, {headers: {'Content-Type': 'application/json'}, ...options});
+    let data = null;
+    try { data = await res.json(); } catch (e) { data = null; }
+    if (!res.ok) throw new Error((data && (data.detail || data.message)) || `请求失败（${res.status}）`);
+    return data;
+  }
+
+  /* ---------- 立绘 ---------- */
+  function setMaster(url, name) {
+    state.master = {url, name};
+    el.img.src = url;
+    el.img.hidden = false;
+    el.wrap.classList.add('has-image');
+    el.ops.hidden = false;
+    el.name.textContent = name || '已选择立绘';
+    el.img.onload = () => {
+      el.size.textContent = `${el.img.naturalWidth} × ${el.img.naturalHeight}`;
+      el.name.innerHTML = `<b>${esc(name || '立绘')}</b>`;
+    };
+    el.img.onerror = () => { el.size.textContent = ''; };
+    syncRun();
+  }
+
+  function clearMaster() {
+    state.master = null;
+    el.img.removeAttribute('src');
+    el.img.hidden = true;
+    el.wrap.classList.remove('has-image');
+    el.ops.hidden = true;
+    el.name.textContent = '未选择立绘';
+    el.size.textContent = '';
+    el.file.value = '';
+    syncRun();
+  }
+
+  async function uploadMaster(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const body = new FormData();
+    body.append('files', file);
+    body.append('folder', 'sprite-forge');
+    el.status.textContent = '上传立绘中';
+    try {
+      const res = await fetch('/api/local-assets/upload', {method: 'POST', body});
+      const data = await res.json();
+      if (!res.ok || !data.files || !data.files.length) throw new Error((data && data.detail) || '上传失败');
+      const item = data.files[0];
+      setMaster(item.url, item.name || file.name);
+      el.status.textContent = '准备就绪';
+    } catch (err) {
+      el.status.textContent = '立绘上传失败';
+      showBanner('error', '立绘上传失败', err.message);
+    }
+  }
+
+  el.zone.addEventListener('click', () => el.file.click());
+  el.zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.file.click(); } });
+  el.file.addEventListener('change', () => uploadMaster(el.file.files[0]));
+  el.ops.querySelector('#masterPick').addEventListener('click', e => { e.stopPropagation(); el.file.click(); });
+  el.ops.querySelector('#masterClear').addEventListener('click', e => { e.stopPropagation(); clearMaster(); });
+  ['dragenter', 'dragover'].forEach(type => el.zone.addEventListener(type, e => { e.preventDefault(); }));
+  el.zone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadMaster(e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+
+  /* ---------- 侧面 / 背面立绘 ---------- */
+  async function uploadViewImage(view, file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const body = new FormData();
+    body.append('files', file);
+    body.append('folder', 'sprite-forge');
+    el.status.textContent = `上传${viewLabel(view)}立绘中`;
+    try {
+      const res = await fetch('/api/local-assets/upload', {method: 'POST', body});
+      const data = await res.json();
+      if (!res.ok || !data.files || !data.files.length) throw new Error((data && data.detail) || '上传失败');
+      const item = data.files[0];
+      state.masters[view] = {url: item.url, name: item.name || file.name};
+      syncViewSlots();
+      el.status.textContent = '准备就绪';
+    } catch (err) {
+      el.status.textContent = '立绘上传失败';
+      showBanner('error', '立绘上传失败', err.message);
+    }
+  }
+
+  function syncViewSlots() {
+    el.viewSlots.querySelectorAll('.sf-view-slot').forEach(slot => {
+      const view = slot.dataset.slot;
+      const item = state.masters[view];
+      const thumb = slot.querySelector('.sf-view-thumb');
+      const img = slot.querySelector('img');
+      const clear = slot.querySelector('.sf-view-clear');
+      const input = slot.querySelector('input[type=file]');
+      if (item) {
+        img.src = item.url;
+        img.hidden = false;
+        thumb.classList.add('is-set');
+        clear.hidden = false;
+      } else {
+        img.removeAttribute('src');
+        img.hidden = true;
+        thumb.classList.remove('is-set');
+        clear.hidden = true;
+        input.value = '';
+      }
+    });
+    syncRun();
+  }
+
+  el.viewSlots.querySelectorAll('.sf-view-slot').forEach(slot => {
+    const view = slot.dataset.slot;
+    const thumb = slot.querySelector('.sf-view-thumb');
+    const input = slot.querySelector('input[type=file]');
+    thumb.addEventListener('click', () => input.click());
+    thumb.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+    input.addEventListener('change', () => uploadViewImage(view, input.files[0]));
+    slot.querySelector('.sf-view-clear').addEventListener('click', e => {
+      e.stopPropagation();
+      delete state.masters[view];
+      syncViewSlots();
+    });
+  });
+
+  /* 某朝向用哪张立绘：正面用主槽，其余用各自的槽；没配就回落到正面并在结果里标出 */
+  function masterFor(view) {
+    if (view === 'front') return state.master;
+    return state.masters[view] || state.master;
+  }
+
+  function pickedViews() {
+    return [...el.viewList.querySelectorAll('.sf-pose')]
+      .filter(b => b.getAttribute('aria-pressed') === 'true')
+      .map(b => b.dataset.view);
+  }
+
+  function hasAnyMaster() {
+    return Boolean(state.master);
+  }
+
+  /* ---------- 动作与模型 ---------- */
+  POSES.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sf-pose';
+    b.dataset.pose = p.id;
+    b.setAttribute('aria-pressed', String(p.id === 'idle'));
+    b.innerHTML = `<i data-lucide="${p.icon}"></i><span>${p.label}</span>`;
+    b.addEventListener('click', () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'));
+    el.poses.append(b);
+  });
+
+  VIEWS.forEach(v => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sf-pose';
+    b.dataset.view = v.id;
+    b.setAttribute('aria-pressed', String(v.id === 'front'));
+    b.innerHTML = `<i data-lucide="${v.icon}"></i><span>${v.label}</span>`;
+    b.addEventListener('click', () => {
+      const on = b.getAttribute('aria-pressed') === 'true';
+      // 至少留一个朝向，避免「一个都没选」的空跑
+      if (on && pickedViews().length === 1) return;
+      b.setAttribute('aria-pressed', String(!on));
+      state.views = new Set(pickedViews());
+      syncRun();
+    });
+    el.viewList.append(b);
+  });
+
+  async function loadModels() {
+    try {
+      const data = await api('/api/chat-video/models');
+      state.models = (data.providers || []).filter(p => p.image_to_video);
+      el.video.innerHTML = '';
+      if (!state.models.length) {
+        el.video.innerHTML = '<option value="">先在 API 设置里配置图生视频模型</option>';
+        el.video.disabled = true;
+        return;
+      }
+      state.models.forEach(p => (p.models || []).forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = `${p.id}::${m}`;
+        opt.textContent = `${p.name} · ${m}`;
+        el.video.append(opt);
+      }));
+    } catch (err) {
+      el.video.innerHTML = '<option value="">模型列表读取失败</option>';
+      el.video.disabled = true;
+    }
+  }
+
+  function pickedModels() {
+    const raw = el.video.value || '';
+    const [provider, model] = raw.split('::');
+    return {provider, model};
+  }
+
+  function pickedPoses() {
+    return [...el.poses.querySelectorAll('.sf-pose')]
+      .filter(b => b.getAttribute('aria-pressed') === 'true')
+      .map(b => b.dataset.pose);
+  }
+
+  function syncRun() {
+    const ready = hasAnyMaster() && !state.busy && Boolean(el.video.value);
+    el.run.disabled = !ready;
+    el.run.title = hasAnyMaster() ? (el.video.value ? '' : '先配置图生视频模型') : '先上传定稿立绘';
+    el.run.querySelector('span').textContent = state.busy ? '生成中…' : '生成精灵集';
+    el.turnBtn.disabled = !(hasAnyMaster() && el.video.value) || turn.busy;
+    el.turnBtn.querySelector('span').textContent = turn.busy ? '转圈视频生成中…' : '生成转圈视频';
+  }
+
+  /* ---------- 渲染 ---------- */
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const loopOn = () => document.getElementById('loopToggle').getAttribute('aria-pressed') === 'true';
+
+  function groupHtml(key) {
+    const [pose, view] = key.split(':');
+    const meta = {id: pose, label: poseLabel(pose), view, viewLabel: viewLabel(view)};
+    const rec = state.actions[key] || {status: 'idle', frames: [], qa: null};
+    const fps = Number(el.fps.value) || 12;
+    const dur = (rec.frames.length / fps).toFixed(2);
+    const title = `${meta.label} · ${meta.viewLabel}`;
+    const badge = rec.status === 'ok' ? '<span class="ui-badge ui-badge--ok">质检通过</span>'
+      : rec.status === 'running' ? '<span class="ui-badge ui-badge--muted">生成中</span>'
+      : rec.status === 'error' ? '<span class="ui-badge ui-badge--error">需重拍</span>' : '';
+
+    let strip = '';
+    if (rec.status === 'running') {
+      const have = rec.frames.length;
+      strip = '<div class="sf-strip">';
+      for (let i = 0; i < have; i++) {
+        strip += `<button class="sf-frame" type="button" data-pose="${key}" data-i="${i}" aria-current="${i === 0}" aria-label="${title} 第 ${i + 1} 帧"><img src="${esc(rec.frames[i].url)}" alt=""><i>${i + 1}</i></button>`;
+      }
+      strip += '<button class="sf-frame is-busy" type="button" aria-label="正在生成"><span class="ui-spinner"></span></button></div>';
+    } else if (rec.frames.length) {
+      strip = '<div class="sf-strip" data-strip="' + key + '">';
+      rec.frames.forEach((f, i) => {
+        strip += `<button class="sf-frame" type="button" data-pose="${key}" data-i="${i}" aria-current="${i === 0}" aria-label="${title} 第 ${i + 1} 帧"><img src="${esc(f.url)}" alt=""><i>${i + 1}</i></button>`;
+      });
+      strip += '</div>';
+    } else if (rec.status === 'error') {
+      strip = `<div class="sf-empty"><div class="ui-empty"><div class="ui-empty-title">这一组没有可用帧</div><div class="ui-empty-hint">${esc(rec.note || '可重跑这一组')}</div></div></div>`;
+    } else {
+      strip = '<div class="sf-empty"><div class="ui-empty"><div class="ui-empty-hint">还没生成</div></div></div>';
+    }
+
+    const qaText = rec.qa ? (rec.qa.pass
+      ? `基线偏差 ${(Math.max(rec.qa.feet_drift, rec.qa.center_drift) * 100).toFixed(1)}%`
+      : rec.qa.issues.join('；')) : (rec.note || '——');
+
+    return `<article class="sf-group" data-group="${key}">
+      <div class="sf-group-head">
+        <div class="sf-group-name"><b>${meta.label}</b><span>${pose} · ${view}</span></div>
+        ${badge}
+        <div class="sf-group-meta">
+          <span>${rec.frames.length} 帧${rec.frames.length ? ` · ${dur}s` : ''} · ${loopOn() ? '循环' : '单次'}</span>
+          <em title="${esc(qaText)}">${esc(qaText)}</em>
+        </div>
+        <div class="sf-group-act">
+          <button class="ui-icon-btn ui-icon-btn--sm" title="播放" aria-label="播放 ${title}" data-play="${key}" ${rec.frames.length ? '' : 'disabled'}><i data-lucide="play"></i></button>
+          <button class="ui-icon-btn ui-icon-btn--sm" title="重跑这一组" aria-label="重跑 ${title}" data-rerun="${key}"><i data-lucide="rotate-ccw"></i></button>
+        </div>
+      </div>
+      ${strip}
+    </article>`;
+  }
+
+  function render() {
+    const ids = Object.keys(state.actions);
+    if (!ids.length) {
+      el.results.innerHTML = `<article class="sf-group"><div class="ui-empty">
+        <div class="ui-empty-icon"><i data-lucide="images"></i></div>
+        <div class="ui-empty-title">还没有动作帧</div>
+        <div class="ui-empty-hint">勾选动作与朝向后点「生成精灵集」，每个「动作 × 朝向」出一组帧</div>
+      </div></article>`;
+    } else {
+      el.results.innerHTML = ids.map(groupHtml).join('');
+    }
+    bindResults();
+    icons();
+    renderPack();
+  }
+
+  function renderPack() {
+    const ok = Object.entries(state.actions).filter(([, r]) => r.status === 'ok' && r.frames.length);
+    const total = ok.reduce((n, [, r]) => n + r.frames.length, 0);
+    if (state.packed) {
+      const p = state.packed;
+      el.packInfo.textContent = `${p.actions.length} 组动画 · ${p.frames} 帧 · ${p.atlas.width} × ${p.atlas.height}`;
+    } else {
+      el.packInfo.textContent = total
+        ? `${ok.length} 组动画 · ${total} 帧 · 待打包`
+        : '还没有可打包的帧';
+    }
+    const links = [['#expAtlas', 'atlas'], ['#expJson', 'animation'], ['#expGif', 'gif'], ['#expGodot', 'godot']];
+    links.forEach(([sel, key]) => {
+      const node = $(sel);
+      const item = state.packed && state.packed[key];
+      if (item) {
+        node.href = item.url;
+        node.setAttribute('download', item.name);
+        node.setAttribute('aria-disabled', 'false');
+      } else {
+        node.removeAttribute('href');
+        node.setAttribute('aria-disabled', 'true');
+      }
+    });
+    el.run.disabled = !(hasAnyMaster() && el.video.value) || state.busy;
+    el.run.querySelector('span').textContent = state.busy ? '生成中…' : '生成精灵集';
+    el.turnBtn.disabled = !(hasAnyMaster() && el.video.value) || turn.busy;
+    renderGifList();
+  }
+
+  function renderGifList() {
+    const list = $('#gifList');
+    if (!list) return;
+    const gifs = (state.packed && state.packed.gifs) || [];
+    list.innerHTML = gifs.map(g => `
+      <figure class="sf-gif">
+        <img src="${g.url}" alt="${g.label}" />
+        <figcaption>${g.label}</figcaption>
+      </figure>`).join('');
+    list.hidden = !gifs.length;
+  }
+
+  function bindResults() {
+    el.results.querySelectorAll('.sf-frame[data-pose]').forEach(btn => {
+      btn.addEventListener('click', () => openFrame(btn.dataset.pose, Number(btn.dataset.i)));
+    });
+    el.results.querySelectorAll('[data-play]').forEach(btn => {
+      btn.addEventListener('click', () => togglePlay(btn.dataset.play, btn));
+    });
+    el.results.querySelectorAll('[data-rerun]').forEach(btn => {
+      btn.addEventListener('click', () => runOne(btn.dataset.rerun));
+    });
+  }
+
+  function togglePlay(id, btn) {
+    const strip = el.results.querySelector(`[data-strip="${id}"]`);
+    if (!strip) return;
+    stopPlay();
+    const frames = [...strip.querySelectorAll('.sf-frame[data-i]')];
+    if (!frames.length) return;
+    let i = 0;
+    btn.innerHTML = '<i data-lucide="pause"></i>';
+    icons();
+    const fps = Number(el.fps.value) || 12;
+    state.playing = {btn, timer: setInterval(() => {
+      frames.forEach(f => f.setAttribute('aria-current', 'false'));
+      frames[i % frames.length].setAttribute('aria-current', 'true');
+      i++;
+    }, 1000 / fps)};
+  }
+
+  function stopPlay() {
+    if (!state.playing) return;
+    clearInterval(state.playing.timer);
+    state.playing.btn.innerHTML = '<i data-lucide="play"></i>';
+    state.playing = null;
+    icons();
+  }
+
+  function openFrame(key, index) {
+    const rec = state.actions[key];
+    if (!rec || !rec.frames[index]) return;
+    const [pose, view] = key.split(':');
+    $('#frameTitle').textContent = `${poseLabel(pose)} · ${viewLabel(view)} · 第 ${index + 1} 帧`;
+    $('#frameBig').innerHTML = `<img src="${esc(rec.frames[index].url)}" alt="" style="max-width:100%;max-height:340px">`;
+    const m = rec.frames[index];
+    $('#frameHint').textContent = `脚底 ${(m.feet * 100).toFixed(1)}% · 水平中心 ${(m.center * 100).toFixed(1)}% · 内容高度 ${(m.height * 100).toFixed(1)}%`;
+    $('#frameRetry').dataset.pose = key;
+    const dlg = $('#frameModal');
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  }
+
+  $('#frameClose').addEventListener('click', () => $('#frameModal').close());
+  $('#frameModal').addEventListener('click', e => { if (e.target.id === 'frameModal') e.target.close(); });
+  $('#frameRetry').addEventListener('click', e => {
+    const id = e.currentTarget.dataset.pose;
+    $('#frameModal').close();
+    if (id) runOne(id);
+  });
+
+  /* ---------- 反馈 ---------- */
+  function showBanner(kind, title, hint) {
+    el.feedback.innerHTML = `<div class="ui-banner ui-banner--${kind}"><div class="ui-banner-main"><div class="ui-banner-title">${esc(title)}</div>${hint ? `<div class="ui-banner-hint">${esc(hint)}</div>` : ''}</div></div>`;
+  }
+
+  function showProgress(label, done, total) {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    el.feedback.innerHTML = `<div class="ui-progress" data-state="running"><div class="ui-progress-label"><span>${esc(label)}</span><span>${done} / ${total} 帧</span></div><div class="ui-progress-track"><div class="ui-progress-bar" style="width:${pct}%"></div></div></div>`;
+  }
+
+  /* ---------- 转圈截帧 ---------- */
+  function turnIndices() {
+    const n = turn.cands.length;
+    if (!n) return [];
+    const step = n / turn.count;
+    return Array.from({length: turn.count}, (_, k) => {
+      const raw = turn.start + turn.dir * Math.round(step * k);
+      return ((raw % n) + n) % n;
+    });
+  }
+
+  function renderTurn() {
+    const has = turn.cands.length > 0;
+    el.turnBody.hidden = !has;
+    if (!has) { el.turnCuts.hidden = true; el.turnCuts.innerHTML = ''; return; }
+    const picked = turnIndices();
+    const slots = new Map(picked.map((index, k) => [index, k]));
+    el.turnStrip.innerHTML = turn.cands.map((c) => {
+      const k = slots.get(c.index);
+      const badge = k === undefined ? '' : `<b>${k === 0 ? '0°' : DIRS[k] ? DIRS[k].label : ''}</b>`;
+      return `<button class="sf-turn-cand" type="button" data-cand="${c.index}" aria-current="${c.index === turn.start}" aria-label="候选第 ${c.index + 1} 帧${k === undefined ? '' : '，' + (DIRS[k] ? DIRS[k].label : '')}"><img src="${esc(c.url)}" alt="">${badge}</button>`;
+    }).join('');
+    el.turnCuts.hidden = false;
+    el.turnCuts.innerHTML = picked.map((index, k) => {
+      const dir = DIRS[k] || {id: `d${k}`, label: `${k * 45}°`};
+      const cand = turn.cands[index];
+      return `<figure class="sf-turn-cut"><img src="${esc(cand.url)}" alt="${dir.label}"><figcaption>${dir.label} · #${index + 1}</figcaption></figure>`;
+    }).join('');
+    el.turnStrip.querySelectorAll('[data-cand]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        turn.start = Number(btn.dataset.cand);
+        renderTurn();
+      });
+    });
+    const info = turn.info || {};
+    el.turnMeta.textContent = info.turned === false
+      ? '这段视频没转够一圈，切出来的朝向会偏，建议重拍'
+      : `${turn.cands.length} 张候选 · 0° 在第 ${turn.start + 1} 帧 · ${turn.dir > 0 ? '正序' : '反向'}`;
+    el.turnDir.setAttribute('aria-pressed', String(turn.dir < 0));
+  }
+
+  async function runTurntable(videoUrl) {
+    const [cw, ch] = el.canvas.value.split(',').map(Number);
+    el.status.textContent = '转圈截帧中';
+    el.turnMeta.textContent = '抽候选帧、抠像、对齐、切八个朝向';
+    const data = await api('/api/sprite-forge/turntable', {
+      method: 'POST',
+      body: JSON.stringify({
+        video_url: videoUrl,
+        candidates: 32,
+        start: -1,
+        direction: 1,
+        count: 8,
+        canvas_w: cw,
+        canvas_h: ch,
+        front_ref: state.master ? state.master.url : ''
+      })
+    });
+    turn.cands = data.candidates || [];
+    turn.start = data.turn.start;
+    turn.dir = data.turn.direction;
+    turn.count = data.count;
+    turn.info = data.turn;
+    el.status.textContent = `八向已切出 · 容差 ${data.tolerance}`;
+    if (data.turn.turned) {
+      showBanner('ok', '八个朝向已切出', '点候选条改 0°，满意后填进侧面/背面槽，再去生成走跑');
+    } else {
+      showBanner('warn', '这段视频没转够一圈', '朝向往回切出来的会偏，建议换一条真正原地转 360° 的素材');
+    }
+    renderTurn();
+    icons();
+  }
+
+  async function uploadTurnVideo(file) {
+    if (!file) return;
+    turn.busy = true;
+    syncRun();
+    el.status.textContent = '上传转圈视频';
+    try {
+      const body = new FormData();
+      body.append('files', file);
+      body.append('folder', 'sprite-forge');
+      const res = await fetch('/api/local-assets/upload', {method: 'POST', body});
+      const data = await res.json();
+      if (!res.ok || !(data.files || []).length) throw new Error((data && data.detail) || '上传失败');
+      await runTurntable(data.files[0].url);
+    } catch (err) {
+      el.status.textContent = '转圈截帧失败';
+      showBanner('error', '转圈截帧失败', err.message);
+    } finally {
+      turn.busy = false;
+      el.turnFile.value = '';
+      syncRun();
+      icons();
+    }
+  }
+
+  async function makeTurn() {
+    if (turn.busy) return;
+    if (!state.master) { showBanner('warn', '还没有定稿立绘', '先上传一张正面全身立绘'); return; }
+    const {provider, model} = pickedModels();
+    if (!provider || !model) { showBanner('warn', '还没有图生视频模型', '到 API 设置里添加一个支持图生视频的模型'); return; }
+    const [cw, ch] = el.canvas.value.split(',').map(Number);
+
+    turn.busy = true;
+    el.turnBtn.disabled = true;
+    el.turnBtn.querySelector('span').textContent = '转圈视频生成中…';
+    el.status.textContent = '生成转圈视频';
+    el.turnMeta.textContent = '正在生成一段原地转圈视频（1–4 分钟）';
+
+    try {
+      const prompt = await api('/api/sprite-forge/turn-prompt');
+      const video = await api('/api/canvas-video', {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: prompt.prompt,
+          provider_id: provider,
+          model,
+          duration: 5,
+          aspect_ratio: '3:4',
+          resolution: '720p',
+          images: [{url: state.master.url, name: state.master.name || 'master.png'}],
+          generate_audio: false,
+          watermark: false
+        })
+      });
+      const videoUrl = (video.videos || [])[0];
+      if (!videoUrl) throw new Error('视频模型没有返回视频');
+
+      el.status.textContent = '转圈截帧中';
+      el.turnMeta.textContent = '抽候选帧、抠像、对齐、切八个朝向';
+      const data = await api('/api/sprite-forge/turntable', {
+        method: 'POST',
+        body: JSON.stringify({
+          video_url: videoUrl,
+          candidates: 32,
+          start: -1,
+          direction: 1,
+          count: 8,
+          canvas_w: cw,
+          canvas_h: ch,
+          front_ref: state.master.url
+        })
+      });
+      turn.cands = data.candidates || [];
+      turn.start = data.turn.start;
+      turn.dir = data.turn.direction;
+      turn.count = data.count;
+      turn.info = data.turn;
+      el.status.textContent = `八向已切出 · 容差 ${data.tolerance}`;
+      showBanner('ok', '八个朝向已切出', '点候选条改 0°，满意后填进侧面/背面槽，再去生成走跑');
+      renderTurn();
+      icons();
+    } catch (err) {
+      el.status.textContent = '转圈截帧失败';
+      el.turnMeta.textContent = '一条转圈视频切出八个朝向，同源不漂移';
+      showBanner('error', '转圈截帧失败', err.message);
+    } finally {
+      turn.busy = false;
+      syncRun();
+      icons();
+    }
+  }
+
+  function applyTurnToSlots() {
+    const picked = turnIndices();
+    if (picked.length < 8) return;
+    const at = k => ({url: turn.cands[picked[k]].url, name: `${DIRS[k].id}.png`});
+    state.masters.side = at(2);   // 右侧 90°
+    state.masters.back = at(4);   // 背面 180°
+    syncViewSlots();
+    showBanner('ok', '已填入侧面与背面', '走跑可以直接用这两张对应朝向的立绘生成了');
+  }
+
+  async function packTurn() {
+    const picked = turnIndices();
+    if (!picked.length) return;
+    const [cw, ch] = el.canvas.value.split(',').map(Number);
+    try {
+      const packed = await api('/api/sprite-forge/pack', {
+        method: 'POST',
+        body: JSON.stringify({
+          actions: [{name: 'turn', label: '八方向', loop: true, fps: 6,
+                     frames: picked.map(i => turn.cands[i].url)}],
+          canvas_w: cw, canvas_h: ch, columns: 8, filename: 'turn'
+        })
+      });
+      state.packed = packed;
+      renderPack();
+      icons();
+      showBanner('ok', '八向图集已打包', `${packed.atlas.width} × ${packed.atlas.height}`);
+    } catch (err) {
+      showBanner('error', '打包失败', err.message);
+    }
+  }
+
+  /* ---------- 生成流程 ---------- */
+  function durationFor(frames, fps) {
+    return Math.min(8, Math.max(4, Math.ceil((frames / fps) + 1)));
+  }
+
+  async function runOne(key) {
+    if (state.busy) return;
+    const [pose, view] = key.split(':');
+    const master = masterFor(view);
+    if (!master) { showBanner('warn', '还没有定稿立绘', '先上传一张正面全身的立绘再生成'); return; }
+    const {provider, model} = pickedModels();
+    if (!provider || !model) { showBanner('warn', '还没有图生视频模型', '到 API 设置里添加一个支持图生视频的模型'); return; }
+
+    const frames = Number(el.frames.value) || 8;
+    const fps = Number(el.fps.value) || 12;
+    const [cw, ch] = el.canvas.value.split(',').map(Number);
+    const label = `${poseLabel(pose)} · ${viewLabel(view)}`;
+    const fallback = view !== 'front' && !state.masters[view];
+
+    state.busy = true;
+    state.packed = null;
+    state.actions[key] = {status: 'running', frames: [], qa: null, note: '正在生成动作视频'};
+    render();
+    el.status.textContent = `生成中 · ${label}`;
+    showProgress(`${label} · 动作视频`, 0, frames);
+
+    try {
+      const promptData = await api(`/api/sprite-forge/prompt?action=${encodeURIComponent(pose)}&view=${encodeURIComponent(view)}`);
+      const video = await api('/api/canvas-video', {
+        method: 'POST',
+        body: JSON.stringify({
+          prompt: promptData.prompt,
+          provider_id: provider,
+          model,
+          duration: durationFor(frames, fps),
+          aspect_ratio: '3:4',
+          resolution: '720p',
+          images: [{url: master.url, name: master.name || 'master.png'}],
+          generate_audio: false,
+          watermark: false
+        })
+      });
+      const videoUrl = (video.videos || [])[0];
+      if (!videoUrl) throw new Error('视频模型没有返回视频');
+
+      state.actions[key].note = '正在抽帧、抠像、对齐';
+      render();
+      const result = await api('/api/sprite-forge/process', {
+        method: 'POST',
+        body: JSON.stringify({
+          video_url: videoUrl,
+          action: pose,
+          view,
+          frames,
+          canvas_w: cw,
+          canvas_h: ch,
+          matte: true,
+          align: el.alignToggle.getAttribute('aria-pressed') === 'true'
+        })
+      });
+
+      state.actions[key] = {
+        status: result.qa.pass ? 'ok' : 'error',
+        frames: result.frames,
+        qa: result.qa,
+        note: fallback ? '未配该朝向立绘，用正面图生成（可能不转身）' : (result.qa.pass ? '' : result.qa.issues.join('；'))
+      };
+      el.status.textContent = result.qa.pass ? `${label} 通过质检` : `${label} 未过质检`;
+      if (!result.qa.pass) showBanner('error', `${label} 未过质检`, result.qa.issues.join('；') + '。可整组重跑，或调大背景容差后重试。');
+      else showBanner('ok', `${label} 已出 ${result.frames.length} 帧`, `脚底偏差 ${(result.qa.feet_drift * 100).toFixed(1)}% · 水平偏移 ${(result.qa.center_drift * 100).toFixed(1)}%`);
+    } catch (err) {
+      state.actions[key] = {status: 'error', frames: [], qa: null, note: err.message};
+      el.status.textContent = `${label} 失败`;
+      showBanner('error', `${label} 处理失败`, err.message);
+    } finally {
+      state.busy = false;
+      render();
+      await maybePack();
+    }
+  }
+
+  async function runAll() {
+    const picked = pickedPoses();
+    const views = pickedViews();
+    if (!picked.length) { showBanner('warn', '还没有选动作', '至少勾一个动作再生成'); return; }
+    if (!views.length) { showBanner('warn', '还没有选朝向', '至少勾一个朝向再生成'); return; }
+    for (const pose of picked) {
+      for (const view of views) {
+        await runOne(groupKey(pose, view));
+      }
+    }
+  }
+
+  /* 全部跑完后自动打包一次，导出按钮才有东西可点 */
+  async function maybePack() {
+    const ok = Object.entries(state.actions).filter(([, r]) => r.status === 'ok' && r.frames.length);
+    if (!ok.length) return;
+    const [cw, ch] = el.canvas.value.split(',').map(Number);
+    const fps = Number(el.fps.value) || 12;
+    const base = (state.master && state.master.name ? state.master.name : 'sprite').replace(/\.[^.]+$/, '');
+    try {
+      const packed = await api('/api/sprite-forge/pack', {
+        method: 'POST',
+        body: JSON.stringify({
+          actions: ok.map(([key, r]) => {
+            const [pose, view] = key.split(':');
+            return {
+              name: `${pose}-${view}`,
+              label: `${poseLabel(pose)} · ${viewLabel(view)}`,
+              loop: loopOn(),
+              fps,
+              frames: r.frames.map(f => f.url)
+            };
+          }),
+          canvas_w: cw,
+          canvas_h: ch,
+          columns: Math.min(8, Math.max(...ok.map(([, r]) => r.frames.length))),
+          filename: `${base}-${[...new Set(ok.map(([key]) => key.split(':')[1]))].join('-')}`
+        })
+      });
+      state.packed = packed;
+      renderPack();
+      icons();
+    } catch (err) {
+      showBanner('error', '打包失败', err.message);
+    }
+  }
+
+  el.run.addEventListener('click', runAll);
+  el.turnBtn.addEventListener('click', makeTurn);
+  el.turnUpload.addEventListener('click', () => el.turnFile.click());
+  el.turnFile.addEventListener('change', () => uploadTurnVideo(el.turnFile.files[0]));
+  el.turnDir.addEventListener('click', () => { turn.dir = -turn.dir; renderTurn(); });
+  $('#turnPrev').addEventListener('click', () => {
+    const n = turn.cands.length || 1;
+    turn.start = ((turn.start - 1) % n + n) % n;
+    renderTurn();
+  });
+  $('#turnNext').addEventListener('click', () => {
+    const n = turn.cands.length || 1;
+    turn.start = (turn.start + 1) % n;
+    renderTurn();
+  });
+  $('#turnApply').addEventListener('click', applyTurnToSlots);
+  $('#turnPack').addEventListener('click', packTurn);
+  el.video.addEventListener('change', syncRun);
+  document.querySelectorAll('.tool-range input[type=range]').forEach(input => {
+    const out = input.parentElement.querySelector('output');
+    const sync = () => { if (out) out.value = input.value; };
+    input.addEventListener('input', sync);
+    sync();
+  });
+  ['loopToggle', 'alignToggle'].forEach(id => {
+    const b = document.getElementById(id);
+    b.addEventListener('click', () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'));
+  });
+  el.canvas.addEventListener('change', () => { state.packed = null; renderPack(); });
+
+  render();
+  syncViewSlots();
+  renderTurn();
+  icons();
+  loadModels().then(syncRun);
+})();
+</script>
+</body>
+</html>

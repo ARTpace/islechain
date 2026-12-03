@@ -3,6 +3,15 @@
     const stage=document.querySelector('.stage');
     const shell=document.getElementById('workspace-loading');
     if(!stage||!shell)return;
+    const root=document.documentElement;
+    if(root?.classList.contains('desktop-startup')) {
+        shell.querySelector('.workspace-loading-label').textContent='正在准备首屏…';
+    }
+    function finishStartup(){
+        if(!root?.classList.contains('desktop-startup'))return;
+        root.classList.remove('desktop-startup');
+        shell.querySelector('.workspace-loading-label').textContent='正在打开工作区';
+    }
     const states=new WeakMap();
     const observed=new Set();
     let active=null;
@@ -16,18 +25,19 @@
         }catch(e){if(!loaded)return;}
         state.ready=true;
         frame.classList.remove('workspace-waiting');
-        if(frame===active){shell.classList.remove('is-visible');stage.setAttribute('aria-busy','false');}
+        if(frame===active){finishStartup();shell.classList.remove('is-visible');stage.setAttribute('aria-busy','false');}
     }
     window.WorkspaceLoading={
         forget(frame){const state=states.get(frame);if(state)state.ready=false;},
         activate(frame){
             active=frame;
-            if(!frame){shell.classList.remove('is-visible');stage.setAttribute('aria-busy','false');return;}
+            if(!frame){finishStartup();shell.classList.remove('is-visible');stage.setAttribute('aria-busy','false');return;}
             const src=frame.getAttribute('src')||frame.dataset.src;
             let state=states.get(frame);
             // load 兜底允许正常跳转（例如登录页），不能让加载层遮住跳转结果。
             if(!state){observed.add(frame);frame.addEventListener('load',()=>done(frame,true));}
             if(!state||state.src!==src){state={src,ready:false};states.set(frame,state);}
+            if(state.ready)finishStartup();
             frame.classList.toggle('workspace-waiting',!state.ready);
             shell.classList.toggle('is-visible',!state.ready);
             stage.setAttribute('aria-busy',String(!state.ready));

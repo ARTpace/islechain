@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>任务反馈交互样例</title>
+<script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script><script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+<link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798"><link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script><script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
+<style>body{padding:32px;background:var(--ui-bg);color:var(--ui-text)}.sample{max-width:600px;margin:24px 0}.sample-progress{margin:16px 0}.track{height:6px;background:var(--ui-soft);border-radius:4px;overflow:hidden}.fill{height:100%;background:var(--ui-accent);transition:width var(--ui-t-fast)}.meta{display:flex;justify-content:space-between;margin-top:8px}.controls{display:flex;gap:8px;flex-wrap:wrap}label{display:block;margin:20px 0}input[type=range]{width:240px}</style>
+<body><h1>任务反馈交互样例</h1><p>使用真实公共组件，全部操作仅修改样例内存，不连接模型。</p>
+<div class="sample">
+<div class="controls"><button class="ui-btn" id="run"><span>开始样例</span></button><button class="ui-btn" id="step">完成一条</button><button class="ui-btn" id="fail">模拟失败</button><button class="ui-btn" id="unknown">未知进度</button><button class="ui-btn" id="reset">重置</button></div>
+<div class="sample-progress" id="progress" hidden><div class="track"><div class="fill" id="fill"></div></div><div class="meta"><span id="label"></span><span id="percent"></span></div></div>
+<label>参数强度 <input type="range" id="range" min="0" max="2" step="0.1" value="0" aria-label="参数强度"><output id="value">0</output></label>
+<output id="status" aria-live="polite">等待操作</output>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const progress=ComfyProgress.create({container:'progress',fill:'fill',percent:'percent',status:'label'},{visibility:'hidden'});
+UIKit.range($('range'),{output:'value',format:v=>v.toFixed(1)});
+let count=0;
+$('run').onclick=()=>{count=0;UIKit.busy($('run'),true,'样例运行中');progress.start('准备生成 3 条');$('status').textContent='运行中';};
+$('step').onclick=()=>{count=Math.min(3,count+1);progress.show();progress.paint(count/3*100,`已完成 ${count}/3`);if(count===3){progress.complete('全部完成');UIKit.busy($('run'),false);$('status').textContent='已完成';}};
+$('fail').onclick=()=>{progress.fail('模拟失败，可重试');UIKit.busy($('run'),false);$('status').textContent='失败后可重新开始';};
+$('unknown').onclick=()=>{progress.show();progress.paint(null,'正在处理，暂无百分比');$('status').textContent='处理中';};
+$('reset').onclick=()=>{progress.hide();UIKit.busy($('run'),false);$('status').textContent='等待操作';};
+</script></body></html>

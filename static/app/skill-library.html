@@ -1,22 +1,132 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="library-loading">
 <head>
+<script src="/static/modules/text-dialog.js?v=99e29b38c31f87be"></script>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  const libraryEntry = new URLSearchParams(location.search);
+  if (libraryEntry.get('embed') === '1' && libraryEntry.get('persona') && libraryEntry.get('tab') === 'prompt') {
+    document.documentElement.classList.add('role-detail-embed');
+  }
+</script>
+<style>
+  #roleDetailLoading { display: none; }
+  .role-recent > summary { display: inline-flex; cursor: pointer; }
+  .role-recent > summary::after { content: '⌄'; margin-inline-start: 8px; }
+  .role-recent[open] > summary::after { transform: rotate(180deg); }
+  .role-recent-list {
+    width: min(100%, 440px);
+    margin-block-start: 8px;
+    padding: 8px;
+    border: 1px solid var(--ui-line);
+    border-radius: 14px;
+    background: var(--ui-panel);
+  }
+  .role-recent-row { display: flex; gap: 8px; padding: 3px; border-radius: 10px; }
+  .role-recent-row:hover, .role-recent-row:focus-within { background: var(--ui-soft); }
+  .role-recent-row > a { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-content: center; }
+  .role-recent-row > button { flex: none; }
+  .role-conversation-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .library-loading .app-shell { visibility: hidden; }
+  .library-loading #roleDetailLoading {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    inset: 0;
+    color: var(--ui-muted);
+  }
+  button.detail-avatar {
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform var(--ui-t-fast), box-shadow var(--ui-t-fast);
+  }
+  button.detail-avatar:hover, button.detail-avatar:focus-visible {
+    box-shadow: 0 0 0 2px var(--ui-accent);
+  }
+  button.detail-avatar:active { transform: scale(.94); }
+  button.detail-avatar > :is(img, svg) { width: 100%; height: 100%; object-fit: contain; }
+  @media (prefers-reduced-motion: reduce) {
+    button.detail-avatar { transition: none; }
+    button.detail-avatar:active { transform: none; }
+  }
+</style>
 <title>技能库</title>
 <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
 <script src="/static/modules/chat-session.js?v=39fdab3718a75746"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+<script src="/static/js/canvas-agent-markdown.js?v=ab4e07a1e3fe8b90"></script>
 <script src="/static/modules/persona-visual-editor.js?v=8bc581621fe288e5"></script>
-<script src="/static/modules/persona-look.js?v=806396d27592d2b1"></script>
-<script src="/static/modules/persona-look-editor.js?v=9c488453bdb35fab"></script>
+<script src="/static/modules/persona-look.js?v=60bd06267cd43732"></script>
+<script src="/static/modules/persona-look-editor.js?v=6f81c5423342b447"></script>
 <script src="/static/modules/skill-drop.js?v=612dd6707ee91d46"></script>
 <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-<link rel="stylesheet" href="/static/app/skill-library.css?v=d3d9b1ffb7751934">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<script src="/static/js/portrait-appearance.js?v=9ab8a0caab0faf8f"></script>
+<script src="/static/modules/persona-portraits.js?v=583ccd4e931b2e2c"></script>
+<link rel="stylesheet" href="/static/app/skill-library.css?v=c3ddd861c57e256f">
+<link rel="stylesheet" href="/static/css/persona-library-rails.css?v=734764670182cfa1">
+<style>
+.ui-modal.portrait-generator { width:min(1120px, calc(100% - 40px)); max-width:calc(100% - 40px); }
+.portrait-generator .ui-modal-card { width:100%; box-sizing:border-box; }
+.portrait-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.portrait-toolbar h3 { margin:0 12px 0 0; }
+.portrait-toolbar [role=status] { flex:1; min-width:0; font-size:12px; color:var(--ui-muted); }
+.portrait-generator button, .portrait-model { color:inherit; background:transparent; border:0; }
+.portrait-toolbar button, .portrait-stage button, .portrait-model { display:inline-flex; align-items:center; justify-content:center; min-height:36px; gap:6px; cursor:pointer; }
+.portrait-generator button:disabled { opacity:.5; cursor:default; }
+.portrait-toolbar svg, .portrait-stage button svg { width:18px; height:18px; }
+.portrait-model { position:relative; width:36px; }
+.portrait-model select { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+.portrait-model:focus-within { outline:2px solid var(--ui-accent); }
+.portrait-workspace { display:grid; grid-template-columns:minmax(180px, 1fr) minmax(0, 2fr); gap:20px; }
+.portrait-preview { display:grid; grid-template-rows:1fr auto auto; gap:4px; padding:10px; text-align:center; background:var(--ui-panel); border-radius:var(--ui-r-lg); }
+.portrait-preview small { color:var(--ui-accent); }
+.portrait-stage { position:relative; display:grid; place-items:center; min-height:140px; background:var(--ui-soft); border-radius:var(--ui-r); }
+.portrait-stage > svg { width:48px; height:48px; color:var(--ui-muted); }
+.portrait-stage button { position:absolute; right:6px; bottom:6px; width:36px; }
+.portrait-candidates { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:clamp(140px, 22vh, 210px); gap:14px; }
+.portrait-candidates button { background:var(--ui-panel); border:1px solid transparent; border-radius:var(--ui-r-lg); cursor:pointer; padding:8px; min-width:0; }
+.portrait-candidates button:empty { border:1px dashed var(--ui-line); }
+.portrait-candidates button[aria-pressed=true] { border-color:var(--ui-accent); }
+.portrait-candidates img, .portrait-stage img { display:block; width:100%; height:100%; object-fit:contain; }
+.portrait-stage img { position:absolute; inset:8px; width:calc(100% - 16px); height:calc(100% - 16px); }
+img[data-portrait-pixel] { image-rendering:pixelated; }
+@media (prefers-reduced-motion:no-preference) {
+  .portrait-generator button { transition:transform 160ms ease,color 160ms ease; }
+  .portrait-generator button:enabled:hover { transform:translateY(-2px); color:var(--ui-accent); }
+  .portrait-generator button:enabled:active { transform:scale(.95); }
+  .portrait-candidates img, .portrait-stage img { animation:portrait-reveal 220ms ease-out; }
+  .portrait-generator[aria-busy=true] [data-generate] svg { animation:portrait-reveal 600ms ease-in-out infinite alternate; }
+}
+@keyframes portrait-reveal { from { opacity:.35; } to { opacity:1; } }
+@media (max-width:540px) {
+  .portrait-workspace { grid-template-columns:1fr; }
+  .portrait-candidates { grid-auto-rows:90px; }
+}
+/* 角色立绘图库内嵌弹窗：卡片撑满视口，内容交给 iframe */
+.plib-modal { width: min(96vw, 1560px); height: 88vh; padding: 0; }
+.plib-card {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.plib-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--ui-line); }
+.plib-head h3 { margin: 0; font-size: 14px; white-space: nowrap; }
+.plib-head-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.plib-body { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
+.plib-body iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--ui-bg); }
+</style>
+<link rel="stylesheet" href="/static/css/persona-portraits.css?v=1c7fdd0cc53025e1">
 </head>
 <body data-ui-kit="1">
-<div class="app-shell">
+<div id="roleDetailLoading" role="status">正在加载…</div>
+<div class="app-shell lib-wide">
   <header class="topbar">
     <div id="topLeft">
       <div class="ui-seg" role="tablist">
@@ -41,6 +151,8 @@
     </div>
 
     <div class="top-actions">
+      <button type="button" class="ui-btn ui-btn-ghost" id="portraitLibraryBtn" title="打开角色立绘图库：按性别/年龄筛选，标注保留或删除">角色图库</button>      <button type="button" class="ui-btn ui-btn-ghost" id="partyOpenBtn" title="把角色组成小队，在对话里派工">组队</button>
+      <button type="button" class="ui-btn ui-btn-ghost" id="globalRulesBtn" title="全局规则、全局技能与工作目录：所有角色共用，不属于任何一个角色">全局规则</button>
       <button type="button" class="ui-btn ui-btn-ghost" id="skillSortBtn" hidden title="排序"></button>
       <button type="button" class="ui-btn ui-btn-primary" id="primaryAction"></button>
       <input type="file" id="skillFolder" webkitdirectory multiple hidden aria-label="选择技能文件夹">
@@ -48,8 +160,26 @@
   </header>
 
   <nav class="filter-row" id="filterRow"></nav>
-  <main id="stage"></main>
+  <div class="lib-body" id="libBody">
+    <aside class="lib-rail lib-rail--left" id="partyRail" aria-label="小队编队"></aside>
+    <main id="stage"></main>
+    <aside class="lib-rail lib-rail--right" id="personaRail" aria-label="角色设定"></aside>
+  </div>
 </div>
+
+<!-- 角色立绘图库：内嵌在本页打开，不依赖新标签，避免被浏览器/内嵌壳拦掉 -->
+<dialog id="portraitLibraryDialog" class="ui-modal plib-modal">
+  <div class="ui-modal-card plib-card">
+    <div class="ui-modal-head plib-head">
+      <h3>角色立绘图库</h3>
+      <div class="plib-head-actions">
+        <a class="ui-btn ui-btn-sm" href="/static/app/character-library.html" target="_blank" rel="noopener">新窗口打开</a>
+        <button type="button" class="ui-icon-btn ui-icon-btn--boxed" id="portraitLibraryClose" aria-label="关闭">✕</button>
+      </div>
+    </div>
+    <div class="ui-modal-body plib-body"></div>
+  </div>
+</dialog>
 
 <!-- 选技能弹窗（纯图形网格） -->
 <dialog id="pickerDialog" class="ui-modal">
@@ -97,20 +227,11 @@
     <form id="createCharForm" class="form-grid ui-modal-body">
       <div class="field"><input class="ui-input" name="name" required maxlength="20" placeholder="角色名称"></div>
       <div class="field"><textarea class="ui-input" name="duty" maxlength="500" placeholder="这个角色要做的事"></textarea></div>
-      <div class="field">
-        <select class="ui-select" name="category">
-          <option value="建模与材质">建模与材质</option>
-          <option value="场景与美术">场景与美术</option>
-          <option value="游戏策划">游戏策划</option>
-          <option value="程序与技术美术">程序与技术美术</option>
-          <option value="图像与提示词">图像与提示词</option>
-        </select>
-      </div>
       <div class="field"><select class="ui-select" name="starterSkill" id="starterSkillSelect"></select></div>
     </form>
     <div class="ui-modal-foot">
       <input id="personaCardFile" type="file" accept="image/png,.png" hidden>
-      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" onclick="document.getElementById('personaCardFile').click()">导入角色卡</button>
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" onclick="importCardFile()">导入角色卡</button>
       <button type="submit" form="createCharForm" class="ui-btn ui-btn-primary ui-btn-sm">创建</button>
     </div>
   </div>
@@ -156,6 +277,8 @@
       <select id="partyHistory" class="ui-select" aria-label="小队任务历史" hidden></select>
       <select id="partyMode" class="ui-select" aria-label="小队运行方式"><option value="task">协作任务</option><option value="discussion">群聊讨论</option></select>
       <div class="field"><input class="ui-input" name="need" required maxlength="200" placeholder="这次要一起完成什么"></div>
+      <div class="field"><select id="partyMembers" class="ui-select" multiple size="6" aria-label="小队成员（可多选）"></select></div>
+      <div class="field"><select id="partyCaptain" class="ui-select" aria-label="队长"></select></div>
       <div id="partyDraft"></div>
     </form>
     <div class="ui-modal-foot">
@@ -167,7 +290,65 @@
   </div>
 </dialog>
 
-<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+<!-- 全局规则：所有角色共用的一份规则 + 工作目录，与具体角色无关，所以放在页面级而不是角色详情里 -->
+<dialog id="globalRulesDialog" class="ui-modal global-rules-modal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head modal-head">
+      <h3>全局规则 <span class="modal-sub">所有角色共用 · 规则 / 技能 / 工作目录</span></h3>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" onclick="this.closest('dialog').close()" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="ui-modal-body global-rules-body">
+      <div class="mini-log global-rules-list" aria-live="polite"></div>
+      <form class="mini-form global-rules-add"><input maxlength="400" aria-label="全局规则内容" placeholder="加一条所有角色都遵守的规则"><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">添加</button></form>
+      <div class="memory-workspace"><span>工作目录</span>
+        <input class="ui-input" maxlength="500" aria-label="全局工作目录" placeholder="例如 H:\\AI-Tools\\islechain">
+        <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm">保存</button>
+        <small>该目录链路上的 AGENTS.md / CLAUDE.md 会作为【项目规则】注入所有角色；留空则不注入。</small></div>
+      <div class="memory-access"><span>访问权限</span>
+        <select class="ui-select" aria-label="访问权限">
+          <option value="workspace">仅工作目录</option>
+          <option value="full">完全访问：终端 + 任意文件 + 联网</option>
+        </select>
+        <small>完全访问下 AI 能执行任意命令、读写本机任意位置；文件写入和终端命令仍会逐次弹确认。</small></div>
+      <div class="global-skills"><span>全局技能</span>
+        <input class="ui-input global-skills-search" maxlength="40" aria-label="搜索技能" placeholder="搜技能名或分类">
+        <select class="ui-select global-skills-pick" aria-label="选择要全局装备的技能"></select>
+        <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm global-skills-add">添加</button>
+        <div class="global-skills-list" aria-live="polite"></div>
+        <small>全局技能对所有对话生效，改一次全角色跟着变。「可关」的条目角色能在自己面板里关掉，「强制」的关不掉。普通对话也会带全局技能，出图/加工具仍看技能正文。</small></div>
+    </div>
+  </div>
+</dialog>
+
+<!-- 文本框放大编辑/查看 -->
+<dialog id="bigTextDialog" class="ui-modal big-text-modal">
+  <div class="ui-modal-card">
+    <div class="ui-modal-head modal-head">
+      <h3 id="bigTextTitle">编辑</h3>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" id="bigTextClose" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="ui-modal-body big-text-body">
+      <div class="big-text-tools">
+        <button type="button" class="big-text-tab is-on" data-big-mode="edit">编辑</button>
+        <button type="button" class="big-text-tab" data-big-mode="preview">预览</button>
+        <span class="big-text-count" id="bigTextCount"></span>
+      </div>
+      <textarea id="bigTextArea" class="big-text-area" spellcheck="false"></textarea>
+      <div id="bigTextPreview" class="rail-prompt-md ca-md big-text-preview" hidden></div>
+    </div>
+    <div class="ui-modal-foot">
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" id="bigTextCancel">取消</button>
+      <button type="button" class="ui-btn ui-btn-primary ui-btn-sm" id="bigTextSave">保存</button>
+    </div>
+  </div>
+</dialog>
+
+<script src="/static/modules/request-control.js?v=f8c1c5a9b3173774"></script>
+<script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
 <script>
 const ICONS = {
   cube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
@@ -199,14 +380,20 @@ const ICONS = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>',
   archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>',
-  flip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4M21 6H3m4 16-4-4 4-4M3 18h18"/></svg>'
+  flip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4M21 6H3m4 16-4-4 4-4M3 18h18"/></svg>',
+  expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>'
 };
 
 // 小人渲染统一在 modules/persona-look.js：名册、详情、对话选择器、编辑器共用一份
 function pixelIslandSVG(look) { return window.PersonaLook.svg(look); }
-function personaAvatar(persona, variant) {
-  if (persona.avatarStyle === 'portrait' && persona.thumbnail) {
-    return `<img src="${persona.thumbnail}" alt="">`;
+/* 角色图形：配了贴纸立绘（avatarStyle='portrait' 且有生成图）就用位图，
+   没有才退回代码画的像素小人；options.pixel 可以强制走 SVG。 */
+function personaAvatar(persona, variant, options) {
+  const forcePixel = !!(options && options.pixel);
+  const hasThumb = !!(persona && persona.thumbnail);
+  const wantsPortrait = !!(persona && (persona.avatarStyle === 'portrait' || (options && options.portrait)));
+  if (!forcePixel && hasThumb && wantsPortrait) {
+    return `<img data-persona-portrait alt="">`;
   }
   return variant === 'head' ? window.PersonaLook.avatar(persona.look) : pixelIslandSVG(persona.look);
 }
@@ -215,6 +402,18 @@ const SKILLS = [];
 const PERSONAS = [];
 const CATEGORIES = ['全部', '建模与材质', '场景与美术', '游戏策划', '程序与技术美术', '图像与提示词'];
 const TRAITS = [['严谨', '发散'], ['精简', '详尽'], ['审校', '提速'], ['听命', '主动']];
+// 和 core/persona_runtime.py 的 traits_line 保持同一口径：只有明显偏向才落文字，全中位等于没倾向
+const traitsText = (traits) => {
+  if (!Array.isArray(traits) || traits.length !== 4) return '';
+  const picked = [];
+  traits.forEach((value, index) => {
+    const score = Number(value);
+    if (!Number.isFinite(score)) return;
+    if (score <= 40) picked.push('偏' + TRAITS[index][0]);
+    else if (score >= 60) picked.push('偏' + TRAITS[index][1]);
+  });
+  return picked.length >= 2 ? picked.join('、') : '';
+};
 const HABIT_COLORS = ['#d98236', '#3b9c7a', '#7d68c8', '#4a8ec2'];
 
 const state = {
@@ -232,6 +431,8 @@ const state = {
 };
 
 const $ = id => document.getElementById(id);
+$('bigTextClose').onclick = () => $('bigTextDialog').close();
+$('bigTextCancel').onclick = () => $('bigTextDialog').close();
 const skillById = id => SKILLS.find(s => s.id === id);
 const personaById = id => PERSONAS.find(p => p.id === id);
 
@@ -324,7 +525,7 @@ function viewPersona(item) {
   const pin = bindings.filter(rule => rule.mode === 'pin').map(rule => rule.skill);
   const auto = bindings.filter(rule => rule.mode === 'auto').map(rule => rule.skill);
   return {
-    id: item.id, name: item.name, description: item.description || '', category: item.category || '通用',
+    id: item.id, name: item.name, occupation: item.occupation || '', description: item.description || '', category: item.category || '通用',
     level: item.level || 1, xp: Number(item.xp || 0) % 50, xpMax: 50, pinRatio: item.pin_ratio || 0,
     look: normalizeLook(item.look),
     avatarStyle: item.avatar_style === 'portrait' ? 'portrait' : 'pixel',
@@ -333,6 +534,8 @@ function viewPersona(item) {
     acceptance: item.acceptance || '',
     hidden: !!item.hidden,
     thumbnail: item.thumbnail || '',
+    avatar: item.avatar || '',
+    head: item.head || '',
     keywordLines: (item.skill_bindings || []).filter(rule => rule.mode === 'keyword')
       .map(rule => [rule.skill, (rule.keywords || []).join('、'), rule.reference || ''].filter(Boolean).join(' | '))
       .join('\n'),
@@ -340,8 +543,9 @@ function viewPersona(item) {
     tools: item.tools || [],
     habits: item.habits || [],
     traits: (item.traits && item.traits.length === 4) ? item.traits : [50, 50, 50, 50],
+    teamRole: (item.team_role && item.team_role.main) ? item.team_role : null,
     prompt: item.prompt || '',
-    yuan: item.yuan || 'hanako',
+    yuan: item.yuan || '',
     identity: item.identity || '',
     publicFace: item.public_face || '',
     visual: normalizeVisual(item.visual),
@@ -353,13 +557,18 @@ let equipmentCatalog = [];
 // 小人形象的选项目录（配色/帽子/道具/岛屿）由后端给，前端不自己维护一份
 let lookPalette = null;
 
-async function reload() {
-  const [people, library, packs, lookOptions] = await Promise.all([
+const runLibraryRead = RequestControl.gate();
+let roleOpenVersion = 0;
+function reload() { return runLibraryRead('reload', performReload); }
+async function performReload() {
+  const [people, library, packs, lookOptions, globalSkills] = await Promise.all([
     api('/api/packs/personas?include_hidden=true'),
     api('/api/packs/skills'),
     api('/api/packs/discover').catch(() => ({packs:[]})),
     api('/api/packs/persona-look/palette').catch(() => null),
+    api('/api/packs/skills/global').catch(() => ({items: [], catalog: []})),
   ]);
+  setGlobalSkills(globalSkills);
   if (lookOptions) lookPalette = lookOptions.palette || [];
   SKILLS.splice(0, SKILLS.length, ...(library.items || []).map(item => ({
     id: item.name, name: item.displayName || item.name, mode: item.mode || 'auto',
@@ -394,13 +603,14 @@ async function savePersona(p) {
   const payload = {
     name: p.name, description: p.description || '', prompt: p.prompt || '',
     category: p.category, habits: p.habits, traits: p.traits, skill_bindings: bindings,
+    team_role: p.teamRole || null,
     standards: p.standards || '', acceptance: p.acceptance || '',
     tags: p.tags || null, hidden: !!p.hidden,
     server_ids: p.raw?.server_ids || null, allowed_cli: p.raw?.allowed_cli || null,
     trusted_tools: p.raw?.trusted_tools || null, ref_images: p.raw?.ref_images || null,
     preferred_chat_model: p.raw?.preferred_chat_model || null,
     preferred_image_model: p.raw?.preferred_image_model || null,
-    yuan: p.yuan || 'hanako',
+    yuan: p.yuan || '',
     identity: p.identity || '',
     public_face: p.publicFace || '',
     visual: p.visual || null,
@@ -473,6 +683,9 @@ function renderChrome() {
 
   $('navRoster').setAttribute('aria-pressed', String(state.view === 'roster'));
   $('navSkills').setAttribute('aria-pressed', String(state.view === 'skills'));
+  // 角色图库只在人设库列表页露面；技能库和详情页藏起来
+  const libraryBtn = $('portraitLibraryBtn');
+  if (libraryBtn) libraryBtn.hidden = isDetail || state.view !== 'roster';
 
   const primary = $('primaryAction');
   if (!isDetail) {
@@ -725,13 +938,92 @@ function categoryIcon(category) {
 }
 
 /* ---------- 第一层：纯图形角色卡 ---------- */
+/* ---------- 卡片拖入小队：自绘指针拖拽，不走 HTML5 drop ---------- */
+var cardDrag = null;
+var cardDragSuppressClick = false;
+
+function cardDragGhost(node) {
+  const ghost = document.createElement('div');
+  ghost.className = 'card-ghost';
+  const face = node.querySelector('.stage-mini');
+  if (face) ghost.innerHTML = face.innerHTML;
+  const name = node.querySelector('.char-name');
+  if (name) {
+    const label = document.createElement('b');
+    label.textContent = name.textContent;
+    ghost.append(label);
+  }
+  document.body.append(ghost);
+  return ghost;
+}
+
+function cardDragHit(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const rail = document.getElementById('partyRail');
+  if (!el || !rail || rail.hidden || !rail.contains(el)) return null;
+  const slot = el.closest('[data-drop-index]');
+  return {rail: rail, slot: slot, index: slot ? Number(slot.dataset.dropIndex) : null};
+}
+
+function paintDragHints(target) {
+  document.querySelectorAll('.rail-slot.is-drop').forEach(node => node.classList.remove('is-drop'));
+  const rail = document.getElementById('partyRail');
+  if (!rail) return;
+  rail.classList.toggle('is-dropzone', !!target);
+  if (target && target.slot) target.slot.classList.add('is-drop');
+}
+
+function cardDragMove(event) {
+  if (!cardDrag) return;
+  if (!cardDrag.active) {
+    if (Math.abs(event.clientX - cardDrag.x0) < 8 && Math.abs(event.clientY - cardDrag.y0) < 8) return;
+    cardDrag.active = true;
+    cardDrag.ghost = cardDragGhost(cardDrag.el);
+    cardDrag.el.classList.add('is-dragging');
+    document.body.classList.add('is-card-dragging');
+  }
+  event.preventDefault();
+  cardDrag.ghost.style.left = event.clientX + 'px';
+  cardDrag.ghost.style.top = event.clientY + 'px';
+  cardDrag.target = cardDragHit(event.clientX, event.clientY);
+  paintDragHints(cardDrag.target);
+}
+
+function cardDragEnd() {
+  if (!cardDrag) return;
+  const drag = cardDrag;
+  cardDrag = null;
+  document.body.classList.remove('is-card-dragging');
+  drag.el.classList.remove('is-dragging');
+  paintDragHints(null);
+  if (drag.ghost) {
+    drag.ghost.classList.add('is-drop-out');
+    setTimeout(() => drag.ghost.remove(), 200);
+  }
+  if (!drag.active) return;
+  // 拖完这一下别再触发卡片选中或槽位按钮，否则松手会顺带选中别人
+  cardDragSuppressClick = true;
+  setTimeout(() => { cardDragSuppressClick = false; }, 60);
+  if (drag.target) railAddAt(drag.id, drag.target.index);
+}
+
+document.addEventListener('pointermove', cardDragMove);
+document.addEventListener('pointerup', cardDragEnd);
+document.addEventListener('pointercancel', cardDragEnd);
+document.addEventListener('click', event => {
+  if (!cardDragSuppressClick) return;
+  cardDragSuppressClick = false;
+  event.stopPropagation();
+  event.preventDefault();
+}, true);
+
 function renderRoster() {
   const q = state.query.trim().toLowerCase();
   const list = PERSONAS.filter(p => {
     if (state.favoritesOnly && !roleFavorites.has(p.id)) return false;
     if (state.category !== '全部' && p.category !== state.category) return false;
     if (!q) return true;
-    return `${p.name} ${p.category}`.toLowerCase().includes(q);
+    return `${p.name} ${p.occupation || ''} ${p.category}`.toLowerCase().includes(q);
   });
 
   const grid = document.createElement('div');
@@ -743,16 +1035,63 @@ function renderRoster() {
     card.classList.add('roster-face');
     card.innerHTML = `
       <span class="rc-badge">${categoryIcon(p.category)}</span>
-      <div class="stage-mini">${personaAvatar(p)}</div>
-      <h2 class="char-name"></h2>
       <span class="rc-role"></span>
+      <div class="stage-mini">${personaAvatar(p)}</div>
+      <div class="rc-name-row"><h2 class="char-name"></h2><span class="rc-detail" role="button" tabindex="0" title="打开角色详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></div>
     `;
+    mountSavedPortrait(card, p, { small: true });
     card.querySelector('.char-name').textContent = p.name;
-    card.querySelector('.rc-role').textContent = p.category || '';
-    card.onclick = () => openRole(p);
+    card.querySelector('.rc-role').textContent = p.occupation || p.category || '';
+    const detailEntry = card.querySelector('.rc-detail');
+    detailEntry.setAttribute('aria-label', p.name + ' 详情');
+    const openDetail = event => {
+      event.stopPropagation();
+      event.preventDefault();
+      selectRole(p);
+      openRole(p, 'skills');
+    };
+    detailEntry.onclick = openDetail;
+    detailEntry.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === ' ') openDetail(event);
+    };
+    card.classList.toggle('is-picked', railState.selectedId === p.id);
+    card.classList.toggle('is-multi', railState.multi.indexOf(p.id) >= 0);
+    card.onclick = event => {
+      const order = list.map(item => item.id);
+      /* Shift：从上次点的卡到这里，整段连选（浏览器列表的老规矩） */
+      if (event.shiftKey && railState.lastPick && railState.lastPick !== p.id) {
+        const from = order.indexOf(railState.lastPick);
+        const to = order.indexOf(p.id);
+        if (from >= 0 && to >= 0) {
+          event.preventDefault();
+          order.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(id => {
+            if (railState.multi.indexOf(id) < 0) railState.multi.push(id);
+          });
+          railState.lastPick = p.id;
+          renderRoster();
+          renderRails();
+          return;
+        }
+      }
+      if (railState.multiMode || event.ctrlKey || event.metaKey || event.shiftKey) {
+        event.preventDefault();
+        railState.lastPick = p.id;
+        railToggleMulti(p.id);
+        return;
+      }
+      railState.lastPick = p.id;
+      selectRole(p);
+    };
+    card.ondblclick = event => {
+      event.preventDefault();
+      selectRole(p);
+      openRole(p, 'skills');
+    };
     const wrapper = document.createElement('article');
     wrapper.className = 'roster-card-wrap';
     wrapper.dataset.tier = rosterTier(p);
+    wrapper.classList.toggle('is-picked', railState.selectedId === p.id);
+    wrapper.classList.toggle('is-multi', railState.multi.indexOf(p.id) >= 0);
     const favorite = document.createElement('button');
     favorite.type = 'button';
     favorite.className = 'ui-icon-btn ui-icon-btn--sm roster-icon roster-star';
@@ -768,6 +1107,7 @@ function renderRoster() {
       catch (error) { showToast(error.message); return; }
       roleFavorites = next;
       favorite.setAttribute('aria-pressed', String(next.has(p.id)));
+      popOnce(favorite);
       if (state.favoritesOnly) renderRoster();
     };
     const faces = document.createElement('div');
@@ -791,6 +1131,16 @@ function renderRoster() {
       flip.setAttribute('aria-label', flip.title);
     };
 
+    /* 入队角标：卡片上唯一的组队动作，避免「点一下就掉队」 */
+    const join = document.createElement('button');
+    join.type = 'button';
+    const inTeam = railState.team.members.indexOf(p.id) >= 0;
+    join.className = 'roster-join' + (inTeam ? ' is-on' : '');
+    join.dataset.join = p.id;
+    join.innerHTML = inTeam ? ICONS.check : ICONS.plus;
+    join.title = inTeam ? '移出小队' : '加入小队';
+    join.setAttribute('aria-label', (inTeam ? '移出小队 ' : '加入小队 ') + p.name);
+
     /* 卡面跟随指针轻微倾斜；触屏和减少动态效果时不启用 */
     if (window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
       wrapper.addEventListener('pointermove', event => {
@@ -808,7 +1158,16 @@ function renderRoster() {
       });
     }
 
-    wrapper.append(favorite, flip, faces);
+    /* 拖拽入队：卡面整个是 button，走 HTML5 drag 起不来也落不下（松手只看到禁止光标），
+       改成指针自己拖：不依赖浏览器的拖放协议，落点、预览、动效都能自己控 */
+    wrapper.draggable = false;
+    wrapper.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || wrapper.classList.contains('is-flipped')) return;
+      if (event.target.closest('[data-join], .roster-star, .roster-flip, .rc-detail')) return;
+      cardDrag = {id: p.id, el: wrapper, x0: event.clientX, y0: event.clientY, active: false, ghost: null, target: null};
+    });
+
+    wrapper.append(favorite, join, flip, faces);
     grid.append(wrapper);
   });
   $('stage').replaceChildren(grid);
@@ -828,8 +1187,9 @@ function renderRosterBack(p) {
 
   const head = document.createElement('div');
   head.className = 'rc-head';
-  head.innerHTML = '<h2 class="char-name"></h2>';
+  head.innerHTML = '<h2 class="char-name"></h2><span class="rc-occupation"></span>';
   head.querySelector('.char-name').textContent = p.name;
+  head.querySelector('.rc-occupation').textContent = p.occupation || '';
 
 
   const rule = document.createElement('div');
@@ -916,16 +1276,18 @@ function showRosterDetails(title, text) {
 }
 
 async function openRole(p, tab = 'prompt') {
+  const version = ++roleOpenVersion;
   try {
     await p.pendingSave?.catch(() => {});
-    const full = await api('/api/packs/personas/' + encodeURIComponent(p.id));
+    const full = await runLibraryRead('persona:'+p.id, () => api('/api/packs/personas/' + encodeURIComponent(p.id)));
+    if (version !== roleOpenVersion) return;
     Object.assign(p, viewPersona(full), { tools: p.tools });
     state.selectedId = p.id;
     state.detailTab = tab;
     state.addingHabit = false;
     state.view = 'detail';
     render();
-  } catch (error) { showToast(error.message); }
+  } catch (error) { if (version === roleOpenVersion) showToast(error.message); }
 }
 
 /* ---------- 第二层：角色详情 ---------- */
@@ -987,25 +1349,39 @@ function downloadCard(url, filename) {
 }
 
 function importCardFile() {
-  const picker = document.createElement('input');
-  picker.type = 'file';
-  picker.accept = 'image/png';
-  picker.onchange = async () => {
-    const file = picker.files[0];
-    picker.remove();
-    if (!file) return;
-    try {
-      const response = await fetch('/api/packs/personas/import-card?create=true', {method: 'POST', body: file});
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '角色卡导入失败');
-      const created = result.persona;
-      await reload();
-      const role = personaById(created.id);
-      showToast('已导入 ' + (created.name || '角色卡'));
-      if (role) openRole(role);
-    } catch (error) { showToast(error.message); }
+  $('personaCardFile').click();
+}
+
+/* 自动档案的两个动作：放在详情标题行，跟头像、名字同一行，不再单占一行 */
+let detailAuto = { digest: null, hide: null };
+
+function buildAutoActions(p) {
+  const wrap = document.createElement('span');
+  wrap.className = 'detail-auto-actions';
+
+  const digest = document.createElement('button');
+  digest.type = 'button';
+  digest.className = 'ui-btn ui-btn-ghost ui-btn-sm detail-auto-btn';
+  digest.dataset.digest = '';
+  digest.title = '按当前角色指令重新生成简介、分类和标签';
+  digest.textContent = '重新生成';
+
+  const hide = document.createElement('button');
+  hide.type = 'button';
+  hide.className = 'ui-btn ui-btn-ghost ui-btn-sm detail-auto-btn';
+  hide.dataset.hide = '';
+  hide.textContent = p.hidden ? '启用' : '停用';
+  hide.title = p.hidden ? '恢复出现在名册里' : '从名册里收起，记忆和配置都保留';
+  hide.onclick = async () => {
+    p.hidden = !p.hidden;
+    hide.textContent = p.hidden ? '启用' : '停用';
+    try { await savePersona(p); }
+    catch (error) { p.hidden = !p.hidden; hide.textContent = p.hidden ? '启用' : '停用'; showToast(error.message); }
   };
-  picker.click();
+
+  wrap.append(digest, hide);
+  detailAuto = { digest, hide };
+  return wrap;
 }
 
 function renderDetail() {
@@ -1020,16 +1396,28 @@ function renderDetail() {
   hero.innerHTML = `
     <div class="detail-identity">
       <span class="detail-back-slot"></span>
-      <div class="detail-avatar">${personaAvatar(p)}</div>
-      <h1 class="hero-name"></h1>
-      <button type="button" class="ui-icon-btn ui-icon-btn--boxed detail-edit" aria-label="编辑角色资料" title="编辑角色资料">${ICONS.sliders}</button>
+      <button type="button" class="ui-icon-btn detail-avatar" aria-label="编辑角色形象" title="编辑角色形象">${railAvatar(p, true)}</button>
+      <h1 class="hero-name" tabindex="0" role="button" title="点击修改名称"></h1>
+      <span class="hero-occupation" title="职业由角色指令生成"></span>
       <button type="button" class="ui-icon-btn ui-icon-btn--boxed detail-transfer" aria-label="导入导出角色卡" title="导入导出角色卡" aria-haspopup="true" aria-expanded="false">${ICONS.flip}</button>
       <span class="detail-actions"></span>
     </div>
-    <span class="role-badge">${p.category}</span>
+    <span class="role-badge" title="分类由 AI 根据角色指令生成"></span>
   `;
 
   hero.querySelector('.hero-name').textContent = p.name;
+  // 名字紧跟头像，职业跟在名字后面；两个自动档案按钮也挪到这一行，省掉单独一行
+  hero.querySelector('.hero-occupation').textContent = p.occupation || '';
+  hero.querySelector('.detail-actions').prepend(buildAutoActions(p));
+  hero.querySelector('.role-badge').textContent = p.category || '通用';
+  // 名称就地改：标题栏即入口，不必再进「角色资料」找输入框
+  const title = hero.querySelector('.hero-name');
+  title.onclick = () => editHeroName(p, title);
+  title.onkeydown = event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    editHeroName(p, title);
+  };
   // 返回与启用并入这一行：直接移动顶栏那两个 DOM 节点，id 与原有事件绑定都不变
   const back = $('backBtn');
   back.classList.add('detail-action');
@@ -1038,17 +1426,19 @@ function renderDetail() {
   const primary = $('primaryAction');
   hero.querySelector('.detail-actions').append(primary);
   syncDetailActions(p, primary);
-  hero.querySelector('.detail-edit').onclick = () => openRoleProfile(p);
+  mountRailPortraits(hero);
+  hero.querySelector('.detail-avatar').onclick = () => openPortraitGenerator(p);
   const transfer = hero.querySelector('.detail-transfer');
   transfer.onclick = () => toggleCardTransfer(p, transfer);
   const panel = document.createElement('section');
   panel.className = 'panel-card';
   panel.innerHTML = `
-    <div class="panel-tabs" role="tablist">
+    <div class="panel-tabs" role="tablist" style="flex-wrap:wrap">
       <button type="button" class="panel-tab" data-tab="prompt" aria-selected="${state.detailTab === 'prompt'}">${ICONS.book}档案</button>
       <button type="button" class="panel-tab" data-tab="memory" aria-selected="${state.detailTab === 'memory'}">${ICONS.pin}记忆</button>
       <button type="button" class="panel-tab" data-tab="skills" aria-selected="${state.detailTab === 'skills'}">${ICONS.sparkles}技能</button>
       <button type="button" class="panel-tab" data-tab="equipment" aria-selected="${state.detailTab === 'equipment'}">${ICONS.cube}装备</button>
+      <button type="button" class="panel-tab" data-tab="schedules" aria-selected="${state.detailTab === 'schedules'}">${ICONS.zap}任务</button>
     </div>
     <div id="tabBody"></div>
   `;
@@ -1068,20 +1458,151 @@ function renderDetail() {
   if (state.detailTab === 'memory') renderCharacterNotes(body, p);
   else if (state.detailTab === 'skills') renderSkillsTab(body, p);
   else if (state.detailTab === 'equipment') renderEquipment(body, p);
+  else if (state.detailTab === 'schedules') renderRoleSchedules(body, p);
   else renderSetup(body, p);
 }
 
-function openRoleProfile(p) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'ui-modal';
-  dialog.setAttribute('aria-label', '角色资料');
-  dialog.innerHTML = `<div class="ui-modal-card"><div class="ui-modal-head modal-head"><h3>角色资料</h3><button type="button" class="ui-icon-btn ui-icon-btn--boxed" aria-label="关闭">${ICONS.x}</button></div><div class="ui-modal-body"><div class="profile-mount"></div><details class="setup-rule"><summary>工作风格</summary><div class="style-mount"></div></details></div></div>`;
-  dialog.querySelector('button').onclick = () => dialog.close();
-  dialog.onclose = () => dialog.remove();
-  renderProfileTab(dialog.querySelector('.profile-mount'), p);
-  renderStyleTab(dialog.querySelector('.style-mount'), p);
-  document.body.append(dialog);
-  dialog.showModal();
+function renderRoleSchedules(container, persona) {
+  const endpoint = '/api/packs/personas/' + encodeURIComponent(persona.id) + '/schedules';
+  const dateText = seconds => new Date(seconds * 1000).toLocaleString('zh-CN', {hour12: false});
+  const states = {pending: '待执行', running: '执行中', done: '已完成', error: '失败', interrupted: '已中断'};
+  container.innerHTML = `<section class="setup-rule"><form class="mini-form">
+      <label class="ui-field ui-field-stack"><span class="ui-field-label">触发方式</span>
+        <select class="ui-select" name="trigger"><option value="cron">定时（Cron）</option>
+          <option value="desk">私有书桌投递</option></select></label>
+      <label class="ui-field ui-field-stack" data-cron><span class="ui-field-label">Cron 表达式（本机当前时区偏移）</span>
+        <input name="cron" class="ui-input" placeholder="0 9 * * 1-5" maxlength="80" required></label>
+      <label class="ui-field ui-field-stack"><span class="ui-field-label">任务内容</span>
+        <textarea name="task" class="ui-input" rows="3" required maxlength="4000"></textarea></label>
+      <button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">创建任务</button>
+    </form></section><p role="status"></p><div class="setup-sheet" aria-label="任务列表"></div>`;
+  const form = container.querySelector('form');
+  const list = container.querySelector('.setup-sheet');
+  const status = container.querySelector('[role="status"]');
+  const trigger = form.elements.namedItem('trigger');
+  const cron = form.elements.namedItem('cron');
+  const task = form.elements.namedItem('task');
+  const records = new Map();
+  let busy = false;
+  let revision = 0;
+  const empty = document.createElement('p');
+  empty.textContent = '暂无任务';
+
+  trigger.onchange = () => {
+    const isCron = trigger.value === 'cron';
+    cron.closest('[data-cron]').style.display = isCron ? '' : 'none';
+    cron.required = isCron;
+  };
+
+  function makeRow(item) {
+    const card = document.createElement('section');
+    const url = endpoint + '/' + encodeURIComponent(item.id);
+    card.className = 'setup-rule';
+    card.innerHTML = `<h3></h3><small></small><div class="mini-actions">
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" data-toggle></button>
+      <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" data-delete>删除</button>
+      </div><p class="mini-msg" hidden></p>`;
+    const toggle = card.querySelector('[data-toggle]');
+    const remove = card.querySelector('[data-delete]');
+    const result = card.querySelector('.mini-msg');
+    const row = {card, item, update(record) {
+      row.item = record;
+      card.querySelector('h3').textContent = record.task;
+      const kind = record.desk_trigger ? '私有书桌投递' : record.cron ? 'Cron · ' + record.cron : '定时';
+      const next = record.enabled && record.next_run ? ' · 下次 ' + dateText(record.next_run) : '';
+      card.querySelector('small').textContent = kind + ' · ' + (states[record.status] || record.status) + next;
+      toggle.textContent = record.enabled ? '暂停' : '启用';
+      toggle.disabled = remove.disabled = record.status === 'running';
+      result.textContent = record.result || '';
+      result.hidden = !record.result;
+    }};
+    toggle.onclick = () => mutate(toggle, () => api(url, 'PATCH', {enabled: !row.item.enabled}), '任务状态已更新');
+    remove.onclick = async () => {
+      if (await UIKit.confirm({title: '删除任务', body: '任务记录和已投递的正文将被删除。', okText: '删除'})) {
+        await mutate(remove, () => api(url, 'DELETE'), '任务已删除');
+      }
+    };
+    if (item.desk_trigger) {
+      const inbox = document.createElement('form');
+      inbox.className = 'mini-form';
+      inbox.innerHTML = `<textarea class="ui-input" rows="2" maxlength="4000" required
+        aria-label="投递正文" placeholder="输入将发送给角色模型的正文"></textarea>
+        <button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">投递</button>`;
+      const input = inbox.querySelector('textarea');
+      inbox.onsubmit = event => {
+        event.preventDefault();
+        mutate(inbox.querySelector('button'), async () => {
+          const text = input.value;
+          await api(url + '/jian', 'PUT', {text});
+          if (input.value === text) input.value = '';
+        }, '正文已投递');
+      };
+      card.append(inbox);
+    }
+    return row;
+  }
+
+  async function refresh() {
+    const current = ++revision;
+    const {items} = await api(endpoint);
+    if (!list.isConnected || current !== revision) return;
+    const ids = new Set(items.map(item => item.id));
+    for (const [id, row] of records) {
+      if (!ids.has(id)) { row.card.remove(); records.delete(id); }
+    }
+    for (const item of items) {
+      if (!records.has(item.id)) {
+        const row = makeRow(item);
+        records.set(item.id, row);
+        list.append(row.card);
+      }
+      records.get(item.id).update(item);
+    }
+    if (items.length) empty.remove();
+    else if (!empty.isConnected) list.append(empty);
+  }
+
+  async function mutate(button, action, success) {
+    if (busy || !list.isConnected) return;
+    busy = button.disabled = true;
+    revision++;
+    try {
+      await action();
+      button.disabled = false;
+      if (!list.isConnected) return;
+      status.textContent = success;
+      await refresh();
+    } catch (error) {
+      button.disabled = false;
+      if (list.isConnected) status.textContent = error.message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  form.onsubmit = event => {
+    event.preventDefault();
+    mutate(form.querySelector('button'), async () => {
+      const body = {task: task.value.trim()};
+      if (trigger.value === 'desk') body.desk_trigger = true;
+      else {
+        body.cron = cron.value.trim();
+        const now = new Date();
+        const offset = -now.getTimezoneOffset();
+        const local = new Date(now.getTime() + offset * 60000).toISOString().slice(0, 19);
+        const pad = number => String(number).padStart(2, '0');
+        body.start = local + (offset < 0 ? '-' : '+') + pad(Math.floor(Math.abs(offset) / 60)) + ':' + pad(Math.abs(offset) % 60);
+      }
+      await api(endpoint, 'POST', body);
+      if (task.value.trim() === body.task) task.value = '';
+    }, '任务已创建');
+  };
+
+  refresh().catch(error => { if (list.isConnected) status.textContent = error.message; });
+  const stop = PageLifecycle.poll(() => {
+    if (!list.isConnected) { stop(); return; }
+    if (!busy) return refresh();
+  }, 5000, {onError: () => {}});
 }
 
 /* 装备槽：一组固定数量的卡片。每张卡片本身就是槽位——点空槽可挑选技能，
@@ -1329,6 +1850,20 @@ function renderSkillsTab(container, p) {
     attachSkillDrop(section, p, mode);
     container.append(section);
   }
+
+  // 触发词绑定：从「档案」页挪过来，默认收起，不占首屏；不写就沿用 AI 生成的规则
+  const keywords = document.createElement('details');
+  keywords.className = 'dossier-card role-fold';
+  keywords.innerHTML = '<summary>触发词绑定<small>每行：技能名 | 触发词 | 参考</small></summary>';
+  const keywordLines = document.createElement('textarea');
+  keywordLines.className = 'dossier-rule-area';
+  keywordLines.maxLength = 4000;
+  keywordLines.setAttribute('aria-label', '触发词绑定');
+  keywordLines.placeholder = '每行：技能名 | 触发词 | 参考';
+  keywordLines.value = p.keywordLines || '';
+  keywordLines.onchange = () => { p.keywordLines = keywordLines.value; rememberPersona(p)(); };
+  keywords.append(keywordLines);
+  container.append(keywords);
 }
 
 /* 装备卡片与技能卡片共用 .compact-skill / .skill-slot：恒定 72px、单行省略、完整名挂 title */
@@ -1436,28 +1971,6 @@ function openEquipmentPicker(p) {
   dialog.showModal();
 }
 
-function renderStyleTab(container, p) {
-  const list = document.createElement('div');
-  list.className = 'style-grid';
-  TRAITS.forEach(([l, r], i) => {
-    const row = document.createElement('div');
-    row.className = 'slider-item';
-    row.innerHTML = `<span>${l}</span><input type="range" min="0" max="100" value="${p.traits[i]}"><span>${r}</span>`;
-    row.querySelector('input').onchange = e => { p.traits[i] = Number(e.target.value); savePersona(p).catch(error => showToast(error.message)); };
-    list.append(row);
-  });
-  container.replaceChildren(list);
-}
-
-function sheetField(label, control) {
-  const wrap = document.createElement('label');
-  wrap.className = 'sheet-field';
-  const caption = document.createElement('span');
-  caption.textContent = label;
-  wrap.append(caption, control);
-  return wrap;
-}
-
 function rememberPersona(p) {
   return async () => {
     try { await savePersona(p); }
@@ -1469,26 +1982,117 @@ function rememberPersona(p) {
   };
 }
 
+/* 标题栏改名：点一下名称变输入框，回车或失焦保存，Esc 还原 */
+function editHeroName(p, title) {
+  if (title.dataset.editing) return;
+  const before = p.name || '';
+  title.dataset.editing = '1';
+  const input = document.createElement('input');
+  input.className = 'hero-name-input';
+  input.value = before;
+  input.maxLength = 100;
+  input.setAttribute('aria-label', '角色名称');
+  title.replaceWith(input);
+  input.focus();
+  input.select();
+
+  const close = () => {
+    delete title.dataset.editing;
+    title.textContent = p.name || '';
+    if (input.isConnected) input.replaceWith(title);
+  };
+  const commit = async () => {
+    if (!title.dataset.editing) return;
+    const next = input.value.trim();
+    if (!next || next === before) { close(); return; }
+    p.name = next;
+    input.disabled = true;
+    try {
+      await savePersona(p);
+      delete title.dataset.editing;
+      title.textContent = next;
+      if (input.isConnected) input.replaceWith(title);
+    } catch (error) {
+      p.name = before;
+      showToast(error.message);
+      close();
+    }
+  };
+  input.onblur = commit;
+  input.onkeydown = event => {
+    if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+    else if (event.key === 'Escape') { event.preventDefault(); p.name = before; close(); }
+  };
+}
+
 async function renderMemory(container, p) {
   const path = '/api/packs/personas/' + encodeURIComponent(p.id) + '/memory';
-  container.innerHTML = '<form class="mini-form"><textarea required maxlength="1200" aria-label="记忆内容" placeholder="写点要记住的"></textarea><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">保存</button></form><div class="mini-log"></div>';
+  container.innerHTML = `<form class="mini-form"><textarea required maxlength="1200" aria-label="记忆内容" placeholder="写点要记住的"></textarea><button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">保存</button></form>
+    <form class="memory-tools memory-filters" role="search" aria-label="角色记忆搜索">
+      <div class="ui-search"><input type="search" class="ui-input" name="q" maxlength="512" placeholder="搜索记忆" aria-label="搜索记忆">
+        <button type="button" class="ui-search-clear" aria-label="清除搜索">×</button></div>
+      <select class="ui-select is-compact" name="track" aria-label="记忆轨道"><option value="">全部轨道</option>
+        <option value="profile">角色档案</option><option value="work">工作记忆</option></select>
+      <select class="ui-select is-compact" name="scope" aria-label="工作范围"><option value="">全部范围</option>
+        <option value="image">图片</option><option value="video">视频</option><option value="model3d">3D</option>
+        <option value="game">游戏</option><option value="global">通用</option></select>
+      <button type="submit" class="ui-btn ui-btn-ghost ui-btn-sm">搜索</button>
+      <button type="button" class="ui-icon-btn ui-icon-btn--boxed" data-memory-preview aria-expanded="false" aria-label="召回预览" title="召回预览">${ICONS.compass}</button>
+    </form><section aria-label="召回预览" data-memory-preview-panel aria-live="polite" hidden><div class="mini-log"></div></section>
+    <div class="mini-log memory-list" aria-live="polite"></div>`;
   const form = container.firstElementChild;
   const input = form.querySelector('textarea');
+  const search = container.querySelector('[role="search"]');
+  const query = search.elements.namedItem('q');
+  const track = search.elements.namedItem('track');
+  const scope = search.elements.namedItem('scope');
+  const preview = search.querySelector('[data-memory-preview]');
+  const previewPanel = container.querySelector('[data-memory-preview-panel]');
+  const previewContent = previewPanel.querySelector('.mini-log');
+  const ownerVersion = roleOpenVersion;
   const list = container.lastElementChild;
-  const organize = document.createElement('button');
-  organize.type = 'button';
-  organize.className = 'ui-btn ui-btn-ghost ui-btn-sm';
-  organize.textContent = '合并';
-  organize.title = '合并内容、启用状态和固定状态都相同的记忆';
+  const dreamBtn = document.createElement('button');
+  dreamBtn.type = 'button';
+  dreamBtn.className = 'ui-btn ui-btn-ghost ui-btn-sm';
+  dreamBtn.textContent = '整理';
+  dreamBtn.title = '让模型把同义重复合并、忘掉被新状态取代的旧条；整理前留快照，可撤销';
+  const undoDream = document.createElement('button');
+  undoDream.type = 'button';
+  undoDream.className = 'ui-btn ui-btn-ghost ui-btn-sm';
+  undoDream.textContent = '撤销整理';
+  undoDream.title = '还原到上一次整理之前';
+  undoDream.hidden = true;
+  // 直达原文：在资源管理器里选中这个角色的 facts.md，想看/想手改都方便
+  const revealBtn = document.createElement('button');
+  revealBtn.type = 'button';
+  revealBtn.className = 'ui-icon-btn ui-icon-btn--boxed';
+  revealBtn.innerHTML = ICONS.folder;
+  revealBtn.title = '打开本地记忆文件（facts.md）';
+  revealBtn.setAttribute('aria-label', '打开本地记忆文件');
+  revealBtn.onclick = async () => {
+    try {
+      const result = await api(path + '/reveal', 'POST');
+      showToast(result.mode === 'notepad' ? '已用记事本打开 facts.md' : '已定位到 ' + (result.path || 'facts.md'));
+    } catch (error) { showToast(error.message); }
+  };
+  // 整包带走：卡片、头像、记忆、快照打成一个 zip
+  const packBtn = document.createElement('button');
+  packBtn.type = 'button';
+  packBtn.className = 'ui-icon-btn ui-icon-btn--boxed';
+  packBtn.innerHTML = ICONS.download;
+  packBtn.title = '导出角色包（卡片＋头像＋记忆）';
+  packBtn.setAttribute('aria-label', '导出角色包');
+  packBtn.onclick = () => { window.open(path + '/package', '_blank'); };
+  // 记忆文件就是真相：面板只列真正生效的条目，删掉=从文件里删掉（删除前有快照可还原）
   const summarize = document.createElement('button');
   summarize.type = 'button';
   summarize.className = 'ui-btn ui-btn-ghost ui-btn-sm';
-  summarize.textContent = '总结';
-  summarize.title = '读最近的试聊，让角色自己提炼长期记忆；已记过的会跳过';
+  summarize.textContent = '总结最近对话';
+  summarize.title = '从最近的角色对话提炼长期记忆，跳过重复内容';
   // 与技能区同款开关，替代原来的 checkbox
   const autoWrap = document.createElement('div');
   autoWrap.className = 'memory-auto';
-  autoWrap.title = '打开后每天从最近的试聊里自动补记忆（每个角色每天最多一次）';
+  autoWrap.title = '开启后每满 10 个有效回合生成会话摘要，并在后台定期提炼长期记忆';
   const autoBox = document.createElement('button');
   autoBox.type = 'button';
   autoBox.className = 'ui-switch';
@@ -1513,53 +2117,197 @@ async function renderMemory(container, p) {
     finally { autoBox.disabled = false; }
   };
   const tools = document.createElement('div');
-  tools.className = 'memory-tools';
-  tools.append(organize, summarize, autoWrap);
-  list.before(tools);
+  tools.className = 'memory-tools memory-management';
+  tools.append(dreamBtn, undoDream, summarize, revealBtn, packBtn, autoWrap);
+  // 自动总结一直在后台跑，失败以前只进日志；这里把最后一次失败摆到记忆面板上
+  const healthBox = document.createElement('div');
+  healthBox.className = 'memory-health';
+  healthBox.hidden = true;
+  list.before(healthBox, tools);
+  const paintHealth = health => {
+    healthBox.replaceChildren();
+    const error = health && health.error;
+    healthBox.hidden = !error;
+    if (!error) return;
+    const when = health.at ? new Date(health.at * 1000).toLocaleString() : '';
+    healthBox.textContent = [error, when ? '· ' + when : ''].filter(Boolean).join(' ');
+  };
   summarize.onclick = async () => {
     summarize.disabled = true;
     summarize.textContent = '总结中…';
     try {
-      const result = await api(path + '/summarize', 'POST', {limit: 5});
+      let chatTarget;
+      try { chatTarget = JSON.parse(localStorage.getItem('studio_chat_target') || '{}'); } catch {}
+      const payload = {limit: 5};
+      if (typeof chatTarget?.provider === 'string' && typeof chatTarget?.model === 'string') {
+        payload.provider = chatTarget.provider;
+        payload.model = chatTarget.model;
+      }
+      const result = await api(path + '/summarize', 'POST', payload);
       const added = (result.added || []).length;
       showToast(added ? '新记住 ' + added + ' 条' + (result.skipped ? '，跳过 ' + result.skipped + ' 条重复' : '') : '没有新的可记内容');
-      if (added) await refresh();
+      if (added) await refresh(true);
     } catch (error) { showToast(error.message); }
-    finally { summarize.disabled = false; summarize.textContent = '总结'; }
+    finally { summarize.disabled = false; summarize.textContent = '总结最近对话'; }
   };
-  // 合并只处理完全相同的条目，无损操作，不再弹系统确认框打断流程
-  organize.onclick = async () => {
-    organize.disabled = true;
+  // 只有一个入口：字面完全重复的条目在整理开始时先自动合并，语义判断再由模型做
+  dreamBtn.onclick = async () => {
+    dreamBtn.disabled = true;
+    dreamBtn.textContent = '整理中…';
     try {
-      const {removed} = await api(path + '/deduplicate', 'POST');
-      if (removed) await refresh();
-      showToast(removed ? '已合并 ' + removed + ' 条重复记忆' : '没有重复记忆');
+      const result = await api(path + '/dream', 'POST');
+      if (result.changed) {
+        undoDream.hidden = false;
+        await refresh(true);
+        const gone = (result.forgotten || 0) + (result.purged || 0);
+        showToast('已合并 ' + (result.merged || 0) + ' 条、删掉 ' + gone + ' 条旧记忆' + ((result.purged || 0) ? '（含历史灰条）' : ''));
+      } else {
+        showToast('记忆没有语义重复，无需改动');
+      }
     } catch (error) { showToast(error.message); }
-    finally { organize.disabled = false; }
+    finally { dreamBtn.disabled = false; dreamBtn.textContent = '整理'; }
   };
+  undoDream.onclick = async () => {
+    undoDream.disabled = true;
+    try {
+      await api(path + '/dream/restore', 'POST', {});
+      undoDream.hidden = true;
+      await refresh(true);
+      showToast('已还原整理前的记忆');
+    } catch (error) { showToast(error.message); }
+    finally { undoDream.disabled = false; }
+  };
+  api(path + '/dream').then(data => {
+    if (!undoDream.isConnected) return;
+    undoDream.hidden = !(data.revisions && data.revisions.length);
+  }).catch(() => {});
   let editing = null;
-  async function refresh() {
-    const {items} = await api(path);
-    if (editing && !items.some(item => item.id === editing.id)) editing = null;
+  let searchVersion = 0;
+  let memoryRevision = 0;
+  const scopeNames = {image: '图片', video: '视频', model3d: '3D', game: '游戏', global: '通用'};
+  const kindNames = {param: '参数', style: '风格', project: '项目', ban: '禁止项', workflow: '工作流'};
+  let previewVersion = 0;
+  async function previewRecall() {
+    const version = ++previewVersion;
+    const message = document.createElement('p');
+    message.textContent = '正在读取召回预览…';
+    previewContent.replaceChildren(message);
+    const params = new URLSearchParams({q: query.value.trim(), scope: scope.value});
+    const url = path + '/debug?' + params;
+    try {
+      const result = await runLibraryRead(`${memoryRevision}:${url}`, () => api(url));
+      if (version !== previewVersion || ownerVersion !== roleOpenVersion || previewPanel.hidden || !previewPanel.isConnected) return;
+      message.textContent = `预计 ${result.estimated_tokens} / ${result.budget_tokens} Token`;
+      for (const [key, label] of Object.entries({global:'全局规则', pinned:'固定记忆', profile:'画像记忆', work:'工作记忆', timeline:'时间线记忆'})) {
+        const data = result.sections[key];
+        const detail = document.createElement('details');
+        const title = document.createElement('summary');
+        title.textContent = `${label} · ${data.included_ids.length} 条纳入 · ${data.estimated_tokens} / ${data.budget_tokens} Token`;
+        const body = document.createElement('p');
+        body.className = 'mini-msg';
+        body.textContent = data.text || '本次未纳入条目';
+        detail.open = Boolean(data.text);
+        detail.append(title, body);
+        previewContent.append(detail);
+      }
+      const reasonNames = {budget:'预算不足', expired:'已过期', disabled:'已停用',
+        sensitive_or_invalid:'敏感内容或数据无效', duplicate:'重复内容', not_matched:'未命中当前条件'};
+      const excluded = result.entries.filter(entry => entry.reason !== 'included');
+      if (excluded.length) {
+        const detail = document.createElement('details');
+        const title = document.createElement('summary');
+        title.textContent = `未纳入 · ${excluded.length} 条`;
+        const rows = document.createElement('ul');
+        for (const entry of excluded) {
+          const row = document.createElement('li');
+          row.textContent = `${reasonNames[entry.reason] || '未纳入'} · ${entry.id}`;
+          rows.append(row);
+        }
+        detail.append(title, rows);
+        previewContent.append(detail);
+      }
+    } catch (error) {
+      if (version === previewVersion && ownerVersion === roleOpenVersion && !previewPanel.hidden && previewPanel.isConnected) {
+        message.textContent = error.message;
+      }
+    }
+  }
+  preview.onclick = () => {
+    previewPanel.hidden = !previewPanel.hidden;
+    preview.setAttribute('aria-expanded', String(!previewPanel.hidden));
+    if (previewPanel.hidden) previewVersion++;
+    else previewRecall();
+  };
+  function refreshSearch() {
+    refresh().catch(error => { if (list.isConnected) showToast(error.message); });
+  }
+  search.onsubmit = event => { event.preventDefault(); refreshSearch(); };
+  query.addEventListener('search', () => { if (!query.value) refreshSearch(); });
+  search.querySelector('.ui-search-clear').onclick = () => {
+    search.reset();
+    scope.disabled = false;
+    query.focus();
+    refreshSearch();
+  };
+  track.onchange = () => {
+    scope.disabled = track.value === 'profile';
+    if (scope.disabled) scope.value = '';
+    refreshSearch();
+  };
+  scope.onchange = refreshSearch;
+  async function refresh(changed = false) {
+    const version = ++searchVersion;
+    if (changed) memoryRevision++;
+    if (!previewPanel.hidden) previewRecall();
+    const params = new URLSearchParams({q: query.value.trim(), track: track.value, scope: scope.value});
+    const filtered = Array.from(params.values()).some(Boolean);
+    params.set('manage', 'true');
+    params.set('limit', '40');
+    const url = filtered ? path + '/search?' + params : path;
+    let items;
+    try {
+      const data = await runLibraryRead(`${memoryRevision}:${url}`, () => api(url));
+      items = data.items || [];
+      if (!filtered) paintHealth(data.health);
+    }
+    catch (error) {
+      if (version === searchVersion && list.isConnected) throw error;
+      return;
+    }
+    if (version !== searchVersion || !list.isConnected) return;
+    items = items.filter(item => item.enabled !== false);
     list.replaceChildren();
     if (!items.length) {
       const empty = document.createElement('p');
       empty.className = 'mini-empty';
-      empty.textContent = '暂无记忆';
+      empty.textContent = filtered ? '没有匹配的记忆' : '暂无长期记忆。可点击「总结最近对话」立即提炼。';
       list.append(empty);
     }
     for (const item of items) {
       const row = document.createElement('div');
       row.className = 'memory-row';
+      const content = document.createElement('div');
+      content.className = 'memory-content';
       const body = document.createElement('p');
       body.textContent = item.text;
-      row.append(body);
+      const metadata = document.createElement('div');
+      metadata.className = 'memory-metadata';
+      content.append(body, metadata);
+      row.append(content);
+      if (item.track) {
+        const tag = document.createElement('span');
+        tag.className = 'memory-source';
+        tag.textContent = [item.track === 'work' ? '工作记忆' : '角色档案', kindNames[item.kind],
+          scopeNames[item.scope], item.expired ? '已过期' : ''].filter(Boolean).join(' · ');
+        if (item.value) tag.title = item.value;
+        metadata.append(tag);
+      }
       if (item.source === 'role') {
         const tag = document.createElement('span');
         tag.className = 'memory-source';
         tag.textContent = '角色总结';
         tag.title = item.created_at ? '总结于 ' + item.created_at : '角色自己从对话里总结的';
-        row.append(tag);
+        metadata.append(tag);
       }
       const update = async changes => {
         const saved = await api(path + '/' + item.id, 'PUT', {...item, ...changes});
@@ -1567,18 +2315,23 @@ async function renderMemory(container, p) {
       };
       const actions = document.createElement('div');
       actions.className = 'mini-actions';
-      for (const [label, operation] of [
-        ['编辑', () => { editing = item; input.value = item.text; input.focus(); }],
-        [item.enabled ? '停用' : '启用', () => update({enabled: !item.enabled})],
-        [item.pinned ? '取消固定' : '固定', () => update({pinned: !item.pinned})],
+      for (const [label, icon, operation, pressed] of [
+        ['编辑', 'pencil', () => { editing = item; input.value = item.text; input.focus(); }],
+        [item.pinned ? '取消固定' : '固定', 'pin', () => update({pinned: !item.pinned}), Boolean(item.pinned)],
       ]) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'ui-btn ui-btn-ghost ui-btn-sm';
-        button.textContent = label === '取消固定' ? '已固定' : label;
+        button.className = 'ui-icon-btn ui-icon-btn--sm';
+        button.innerHTML = ICONS[icon];
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        if (pressed !== undefined) {
+          button.setAttribute('aria-pressed', String(pressed));
+          if (pressed) button.style.color = 'var(--ui-accent)';
+        }
         button.onclick = async () => {
           button.disabled = true;
-          try { await operation(); if (label !== '编辑') await refresh(); }
+          try { await operation(); if (label !== '编辑') await refresh(true); }
           catch (error) { showToast(error.message); }
           finally { button.disabled = false; }
         };
@@ -1587,21 +2340,27 @@ async function renderMemory(container, p) {
       // 删除沿用技能区两段式：第一下进入确认态，再点一次才删，不弹系统确认框
       const del = document.createElement('button');
       del.type = 'button';
-      del.className = 'ui-btn ui-btn-ghost ui-btn-sm memory-remove';
-      del.textContent = '删除';
+      del.className = 'ui-icon-btn ui-icon-btn--sm memory-remove';
+      del.innerHTML = ICONS.trash;
+      del.title = '删除';
+      del.setAttribute('aria-label', '删除');
       let armed = false;
       let timer = null;
       const disarm = () => {
         armed = false;
         if (timer) { clearTimeout(timer); timer = null; }
-        del.textContent = '删除';
+        del.innerHTML = ICONS.trash;
+        del.title = '删除';
+        del.setAttribute('aria-label', '删除');
         del.classList.remove('is-armed');
       };
       del.onblur = () => { if (armed) disarm(); };
       del.onclick = async () => {
         if (!armed) {
           armed = true;
-          del.textContent = '确认删除';
+          del.innerHTML = ICONS.check;
+          del.title = '确认删除';
+          del.setAttribute('aria-label', '确认删除');
           del.classList.add('is-armed');
           timer = setTimeout(disarm, 4000);
           return;
@@ -1611,7 +2370,7 @@ async function renderMemory(container, p) {
         try {
           await api(path + '/' + item.id, 'DELETE');
           if (editing?.id === item.id) { editing = null; input.value = ''; }
-          await refresh();
+          await refresh(true);
         } catch (error) { showToast(error.message); }
         finally { del.disabled = false; }
       };
@@ -1630,7 +2389,7 @@ async function renderMemory(container, p) {
       await api(path + '/' + (editing?.id || crypto.randomUUID()), 'PUT', {...editing, text});
       editing = null;
       input.value = '';
-      await refresh();
+      await refresh(true);
     } catch (error) { showToast(error.message); }
     finally { submit.disabled = false; }
   };
@@ -1638,61 +2397,515 @@ async function renderMemory(container, p) {
   catch (error) { list.textContent = error.message; }
 }
 
-function renderSetup(container, p) {
-  const YUAN = {hanako:'花子 · 感受和判断', butter:'奶油 · 先感受', ming:'明 · 先推理', kong:'空 · 不写独白'};
+/* 同一角色每个会话只自动生成一次，避免每次渲染详情都打一次模型渠道 */
+const profileDigestsTried = new Set();
 
-  // 角色档案：每项独占一行，标签与值同一行，值单行省略 + 完整内容挂 title
-  const dossier = document.createElement('section');
-  dossier.className = 'dossier-card';
-  dossier.innerHTML = '<div class="dossier-head"><h3 title="由角色自己维护，不需要你填写">角色档案</h3></div><div class="dossier-facts"></div>';
-  const factList = dossier.querySelector('.dossier-facts');
+function profileSummaryNodes(p, holder) {
+  const intro = holder.querySelector('.role-auto-intro');
+  const cat = holder.querySelector('.role-auto-cat');
+  const tags = holder.querySelector('.role-auto-tags');
+  intro.textContent = p.description || '还没生成，写完角色指令会自动补';
+  intro.title = p.description || '还没有简介';
+  intro.classList.toggle('is-empty', !p.description);
+  cat.textContent = p.category || '未分类';
+  const team = holder.querySelector('.role-auto-team');
+  if (team) {
+    const role = p.teamRole;
+    team.textContent = role ? '团队：' + [role.main, ...(role.sub || [])].join(' / ') : '';
+    team.title = role ? '团队角色由 AI 按角色指令判定，共九类' : '';
+    team.hidden = !role;
+  }
+  const list = (p.tags || []).map(tag => {
+    const chip = document.createElement('span');
+    chip.className = 'role-auto-tag';
+    chip.textContent = '#' + tag;
+    return chip;
+  });
+  tags.replaceChildren(...list);
+}
+
+/* 简介 / 分类 / 标签 / 风格权重都由 AI 从角色指令推导：一次请求，回来就地刷新显示 */
+async function runProfileDigest(p, ui, options) {
+  const opts = options || {};
+  if (ui.button && ui.button.disabled) return;
+  if (ui.button) ui.button.disabled = true;
+  if (ui.state) ui.state.textContent = '生成中…';
+  try {
+    const body = {text: String(p.prompt || '')};
+    if (opts.traits) body.traits = true;
+    const data = await api('/api/packs/personas/' + encodeURIComponent(p.id) + '/profile/digest', 'POST', body);
+    p.description = data.description || p.description || '';
+    p.category = data.category || p.category || '通用';
+    if (Array.isArray(data.tags) && data.tags.length) p.tags = data.tags;
+    if (data.team_role && data.team_role.main) {
+      p.teamRole = data.team_role;
+      if (ui.paintStyle) ui.paintStyle();
+    }
+    if (data.persona) p.raw = data.persona;
+    if (Array.isArray(data.traits) && data.traits.length === 4) {
+      p.traits = data.traits.map(value => Number(value) || 0);
+      if (ui.paintStyle) ui.paintStyle();
+    }
+    profileSummaryNodes(p, ui.holder);
+    const badge = document.querySelector('.role-badge');
+    if (badge) badge.textContent = p.category;
+    ui.state.textContent = '已更新';
+    setTimeout(() => { if (ui.state.isConnected) ui.state.textContent = ''; }, 2600);
+    return true;
+  } catch (error) {
+    ui.state.textContent = opts.auto ? '' : '未更新';
+    if (!opts.silent) showToast(error.message);
+    return false;
+  } finally {
+    ui.button.disabled = false;
+  }
+}
+
+/* ---------- 团队角色：九类围成一圈，中心是当前主角色；点环上节点切主/副/取消 ---------- */
+// 图标一律手写 16 格线性 SVG，跟界面同一套描边粗细；不用 emoji，彩色字形跟暗色 UI 不搭
+const TEAM_ICON = (body) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" '
+  + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+const TEAM_ROLES = [
+  {name: '协调者', icon: TEAM_ICON('<circle cx="5.6" cy="8" r="3.3"/><circle cx="10.4" cy="8" r="3.3"/>'), line: '把散着的人拉到一条线上'},
+  {name: '推进者', icon: TEAM_ICON('<path d="M3 13 13 3"/><path d="M6.5 3H13v6.5"/>'), line: '推着事情往前走'},
+  {name: '创新者', icon: TEAM_ICON('<path d="M6 12.6h4"/><path d="M8 2.2a4.4 4.4 0 0 0-2.5 8v1.2h5V10.2A4.4 4.4 0 0 0 8 2.2Z"/>'), line: '专挑没走过的路'},
+  {name: '监督者', icon: TEAM_ICON('<circle cx="7" cy="7" r="3.9"/><path d="M10 10l3.6 3.6"/>'), line: '盯细节和风险'},
+  {name: '执行者', icon: TEAM_ICON('<path d="M3 13l5.4-5.4"/><path d="M9.2 3.2l3.6 3.6-1.8 1.8-3.6-3.6z"/>'), line: '把想法落成能跑的东西'},
+  {name: '完善者', icon: TEAM_ICON('<path d="M2.8 8.6l3 3 7.4-7.4"/>'), line: '收尾、挑错、补漏'},
+  {name: '外交者', icon: TEAM_ICON('<circle cx="8" cy="8" r="5.4"/><path d="M2.6 8h10.8"/><path d="M8 2.6c2.9 3 2.9 7.8 0 10.8-2.9-3-2.9-7.8 0-10.8Z"/>'), line: '对外找资源、探风向'},
+  {name: '凝聚者', icon: TEAM_ICON('<circle cx="5.4" cy="6" r="2"/><path d="M2 12.6c0-1.9 1.5-3.3 3.4-3.3s3.4 1.4 3.4 3.3"/><circle cx="11.2" cy="6.6" r="1.6"/><path d="M9.8 12.4c.2-1.5 1-2.4 2.2-2.4 1 0 1.7.7 2 1.9"/>'), line: '照顾气氛和人心'},
+  {name: '专才', icon: TEAM_ICON('<circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="8" r="2.4"/><circle cx="8" cy="8" r=".7" fill="currentColor" stroke="none"/>'), line: '在自己那门手艺上很深'},
+];
+const TEAM_RADIUS = 80;
+
+function renderTeamPicker(stage, p, onCommit) {
+  let intro = true;
+  const paint = () => {
+    const main = p.teamRole && p.teamRole.main ? p.teamRole.main : '';
+    const sub = p.teamRole && Array.isArray(p.teamRole.sub) && p.teamRole.sub.length ? p.teamRole.sub[0] : '';
+    stage.replaceChildren();
+    const compass = document.createElement('div');
+    compass.className = 'role-team-compass';
+    // 从正上方顺时针铺九根辐条，选中那条点亮
+    TEAM_ROLES.forEach((role, index) => {
+      const spoke = document.createElement('span');
+      spoke.className = 'rtc-spoke';
+      spoke.style.transform = `rotate(${-90 + index * 40}deg)`;
+      if (role.name === main) spoke.classList.add('is-main');
+      compass.append(spoke);
+    });
+    const core = document.createElement('div');
+    core.className = 'rtc-core';
+    core.innerHTML = '<b></b><span></span><i></i>';
+    const setCore = (role, preview) => {
+      const current = role || null;
+      core.classList.toggle('is-set', !!current);
+      core.classList.toggle('is-preview', !!preview);
+      core.querySelector('b').innerHTML = current ? current.icon : '<em class="rtc-ask">?</em>';
+      core.querySelector('span').textContent = current ? current.name : '待判定';
+      core.querySelector('i').textContent = current ? current.line : '点外圈任一角色';
+      // 换人时让中心轻微上浮淡入，硬切太生硬；重排一次才能重放同一段动画
+      core.classList.remove('is-swap');
+      void core.offsetWidth;
+      core.classList.add('is-swap');
+    };
+    TEAM_ROLES.forEach((role, index) => {
+      const angle = (-90 + index * 40) * Math.PI / 180;
+      const node = document.createElement('button');
+      node.type = 'button';
+      node.className = 'rtc-node';
+      node.style.setProperty('--x', (Math.cos(angle) * TEAM_RADIUS).toFixed(1) + 'px');
+      node.style.setProperty('--y', (Math.sin(angle) * TEAM_RADIUS).toFixed(1) + 'px');
+      node.style.animationDelay = intro ? (index * 22) + 'ms' : '0ms';
+      // 入场只在第一次；之后每次点选都会重建节点，再放一遍会闪
+      if (!intro) node.classList.add('no-intro');
+      node.innerHTML = `<i>${role.icon}</i><em></em>`;
+      node.querySelector('em').textContent = role.name;
+      if (role.name === main) node.classList.add('is-main');
+      if (role.name === sub) node.classList.add('is-sub');
+      node.title = role.name === main ? `${role.line}｜主角色，再点取消`
+        : role.name === sub ? `${role.line}｜副角色，再点取消`
+        : `${role.line}｜点一下设为主`;
+      // 指到哪个角色，中心就先演哪个：不用点也能「试戴」九种人设
+      node.addEventListener('pointerenter', () => setCore(role, true));
+      node.addEventListener('focus', () => setCore(role, true));
+      node.addEventListener('pointerleave', () => setCore(mainRole(), false));
+      node.addEventListener('blur', () => setCore(mainRole(), false));
+      node.onclick = () => {
+        const state = {main, sub};
+        if (role.name === state.main) {
+          // 取消主：有副就顶上，避免出现「只有副没有主」
+          state.main = state.sub || '';
+          state.sub = '';
+        } else if (role.name === state.sub) {
+          state.sub = '';
+        } else if (!state.main) {
+          state.main = role.name;
+        } else {
+          // 主已定，后续点击落在副位；再点第三个就替换副
+          state.sub = role.name;
+        }
+        p.teamRole = state.main ? {main: state.main, sub: state.sub ? [state.sub] : []} : null;
+        paint();
+        if (onCommit) onCommit();
+      };
+      compass.append(node);
+    });
+    setCore(TEAM_ROLES.find(role => role.name === main) || null, false);
+    compass.append(core);
+    stage.append(compass);
+    intro = false;
+    function mainRole() {
+      return TEAM_ROLES.find(role => role.name === main) || null;
+    }
+  };
+  paint();
+  return paint;
+}
+
+
+// 放大文本框：居中大界面查看/编辑，保存写回原 textarea 并触发其 onchange
+function openBigText(title, textarea, afterSave) {
+  const dlg = $('bigTextDialog');
+  if (!dlg || !textarea) return;
+  const bigArea = $('bigTextArea');
+  const bigPreview = $('bigTextPreview');
+  const count = $('bigTextCount');
+  const original = String(textarea.value || '');
+  $('bigTextTitle').textContent = title || '编辑';
+  bigArea.value = original;
+  count.textContent = original.trim().length + ' 字';
+  function setMode(mode) {
+    bigArea.hidden = mode !== 'edit';
+    bigPreview.hidden = mode !== 'preview';
+    dlg.querySelectorAll('[data-big-mode]').forEach(function (btn) {
+      btn.classList.toggle('is-on', btn.dataset.bigMode === mode);
+    });
+    if (mode === 'preview') {
+      const text = bigArea.value;
+      const html = (window.CanvasAgentMarkdown && typeof window.CanvasAgentMarkdown.render === 'function')
+        ? window.CanvasAgentMarkdown.render(text)
+        : '<p>' + text.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }) + '</p>';
+      bigPreview.innerHTML = html;
+    }
+  }
+  dlg.querySelectorAll('[data-big-mode]').forEach(function (btn) {
+    btn.onclick = function () { setMode(btn.dataset.bigMode); };
+  });
+  bigArea.oninput = function () { count.textContent = bigArea.value.trim().length + ' 字'; };
+  const opener = document.activeElement;
+  function restoreFocus() {
+    if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
+  }
+  $('bigTextSave').onclick = function () {
+    if (bigArea.value !== original) {
+      textarea.value = bigArea.value;
+      if (typeof textarea.onchange === 'function') textarea.onchange();
+    }
+    if (typeof afterSave === 'function') afterSave();
+    dlg.close();
+    restoreFocus();
+  };
+  dlg.oncancel = function () { restoreFocus(); };
+  dlg.onclick = function (e) { if (e.target === dlg) dlg.close(); };
+  dlg.addEventListener('close', restoreFocus, { once: true });
+  setMode('edit');
+  dlg.showModal();
+  bigArea.focus();
+}
+
+function renderSetup(container, p) {
+  const YUAN = {
+    hanako: {name:'感受+判断', hint:'先一句直接感受，再给判断，不分阶段'},
+    butter: {name:'先感受', hint:'开头先说直觉（舒服/别扭/说不准），再展开理由'},
+    ming: {name:'先推理', hint:'先用一行写清前提假设，再下结论'},
+    kong: {name:'只给结果', hint:'不输出思考过程，直接给答案'},
+  };
+
+  // 自动档案：简介、分类、标签、风格权重都不再逐项占行，信息压成一块，风格用雷达就地调
+  const summary = document.createElement('section');
+  summary.className = 'role-auto';
+  summary.innerHTML = `
+    <div class="role-auto-head">
+      <h3>自动档案</h3>
+      <small>AI 按角色指令生成</small>
+      <span class="auto-state" role="status"></span>
+    </div>
+    <div class="role-auto-body">
+      <div class="role-auto-main">
+        <p class="role-auto-intro"></p>
+        <div class="role-auto-meta"><span class="role-auto-cat"></span><span class="role-auto-team" hidden></span><span class="role-auto-tags"></span></div>
+      </div>
+      <div class="role-style">
+        <div class="role-style-head">
+          <span>团队角色</span>
+          <button type="button" class="ui-btn ui-btn-ghost ui-btn-sm" data-traits-ai title="按角色性格和职位重新判断">AI 生成</button>
+        </div>
+        <div class="role-team-grid"></div>
+        <small class="role-team-hint">点外圈角色：第一次设主，再点设副，第三次取消</small>
+      </div>
+    </div>
+    <div class="role-auto-facts"></div>
+    <div class="role-yuan"><span class="role-yuan-label">心性</span><span class="role-yuan-set"></span></div>
+  `;
+  const facts = summary.querySelector('.role-auto-facts');
   for (const [key, value] of [
     ['身份', p.identity],
     ['说话', p.publicFace],
-    ['心性', YUAN[p.yuan || 'hanako']],
+    ['输出倾向', traitsText(p.traits)],
   ]) {
-    const row = document.createElement('div');
-    row.className = 'dossier-row';
-    row.innerHTML = '<span class="dossier-key"></span><span class="dossier-val"></span>';
-    row.querySelector('.dossier-key').textContent = key;
-    const cell = row.querySelector('.dossier-val');
+    const row = document.createElement('span');
+    row.className = 'role-auto-fact';
+    row.innerHTML = '<b></b><span></span>';
+    row.querySelector('b').textContent = key;
+    const cell = row.querySelector('span');
     cell.textContent = value || '—';
     cell.title = value || '尚未生成';
-    if (!value) cell.classList.add('is-empty');
-    factList.append(row);
+    row.classList.toggle('is-empty', !value);
+    facts.append(row);
+  }
+  // 心性：五档滑条（未设置 + 四档），拖动即预选、松手落库
+  const YUAN_STOPS = [['', {name:'未设置', hint:'不写这一层，只按岗位规则执行'}], ...Object.entries(YUAN)];
+  const yuanSet = summary.querySelector('.role-yuan-set');
+  const currentIndex = Math.max(0, YUAN_STOPS.findIndex(([key]) => key === (p.yuan || '')));
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.className = 'role-yuan-range';
+  slider.min = '0';
+  slider.max = String(YUAN_STOPS.length - 1);
+  slider.step = '1';
+  slider.value = String(currentIndex);
+  slider.setAttribute('aria-label', '心性');
+  const ticks = document.createElement('div');
+  ticks.className = 'role-yuan-ticks';
+  const paint = (index) => {
+    const entry = YUAN_STOPS[index][1];
+    yuanSet.style.setProperty('--pct', (index / (YUAN_STOPS.length - 1) * 100) + '%');
+    slider.title = entry.hint;
+    ticks.querySelectorAll('button').forEach((node, i) => node.classList.toggle('is-on', i === index));
+  };
+  YUAN_STOPS.forEach(([key, entry], index) => {
+    const tick = document.createElement('button');
+    tick.type = 'button';
+    tick.className = 'role-yuan-tick';
+    tick.textContent = entry.name;
+    tick.title = entry.hint;
+    tick.style.left = (index / (YUAN_STOPS.length - 1) * 100) + '%';
+    tick.onclick = () => {
+      if (Number(slider.value) === index) return;
+      slider.value = String(index);
+      slider.dispatchEvent(new Event('change', {bubbles: true}));
+    };
+    ticks.append(tick);
+  });
+  slider.addEventListener('input', () => paint(Number(slider.value)));
+  slider.addEventListener('change', async () => {
+    const key = YUAN_STOPS[Number(slider.value)][0];
+    if ((p.yuan || '') === key) return;
+    p.yuan = key;
+    try {
+      await savePersona(p);
+      if (state.view === 'detail' && state.selectedId === p.id) { renderDetail(); return; }
+      showToast(key ? '心性已设为' + YUAN[key].name : '心性已清空');
+    } catch (error) { showToast(error.message); }
+  });
+  yuanSet.append(slider, ticks);
+  paint(currentIndex);
+
+  profileSummaryNodes(p, summary);
+  // 两个动作按钮现在挂在标题行，这里只负责接线；找不到就退化成只用状态文案
+  const ui = {
+    holder: summary,
+    state: summary.querySelector('.auto-state'),
+    button: detailAuto.digest || document.createElement('button'),
+  };
+  ui.button.onclick = () => runProfileDigest(p, ui);
+  if (detailAuto.hide) detailAuto.hide.textContent = p.hidden ? '启用' : '停用';
+
+  // 团队角色：九类离散选项，点选比雷达直观——主一个、副一个，AI 也能整组填
+  const teamSave = () => savePersona(p).catch(error => showToast(error.message));
+  ui.paintStyle = renderTeamPicker(summary.querySelector('.role-team-grid'), p, () => {
+    profileSummaryNodes(p, summary);
+    teamSave();
+  });
+  const traitsAI = summary.querySelector('[data-traits-ai]');
+  traitsAI.onclick = async () => {
+    traitsAI.disabled = true;
+    try {
+      const done = await runProfileDigest(p, ui, {silent: true, traits: true});
+      if (!done) { ui.state.textContent = ''; showToast('权重没生成出来，稍后再试'); }
+    } finally {
+      traitsAI.disabled = false;
+    }
+  };
+
+  // Markdown 文本框：默认渲染预览，点「编辑」回到 textarea；保存后自动回预览
+  function mountMdField(card, textarea) {
+    textarea.classList.add('dossier-md-input');
+    const head = card.querySelector('.dossier-head');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'dossier-md-toggle';
+    toggle.textContent = '编辑';
+    head.append(toggle);
+    const box = document.createElement('div');
+    box.className = 'dossier-md-box';
+    const wrap = document.createElement('div');
+    wrap.className = 'md-field-wrap';
+    const expand = document.createElement('button');
+    expand.type = 'button';
+    expand.className = 'md-expand';
+    expand.title = '放大查看 / 编辑';
+    expand.setAttribute('aria-label', '放大查看 / 编辑');
+    expand.innerHTML = ICONS.expand;
+    let previewing = true;
+    function renderHtml() {
+      const text = String(textarea.value || '');
+      const html = (window.CanvasAgentMarkdown && typeof window.CanvasAgentMarkdown.render === 'function')
+        ? window.CanvasAgentMarkdown.render(text)
+        : '<p>' + text.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }) + '</p>';
+      box.innerHTML = '<div class="rail-prompt-md ca-md dossier-md-preview">' + html + '</div>';
+      box.append(expand);
+    }
+    function paint() {
+      toggle.textContent = previewing ? '编辑' : '预览';
+      wrap.replaceChildren(previewing ? box : textarea, expand);
+      if (wrap.parentNode !== card) card.append(wrap);
+    }
+    toggle.onclick = function () { previewing = !previewing; paint(); };
+    expand.onclick = function () {
+      openBigText(head.querySelector('h3')?.textContent || '编辑', textarea, function () {
+        if (previewing) { renderHtml(); return; }
+        paint();
+      });
+    };
+    card.append(wrap);
+    paint();
+    return {
+      toPreview: function () {
+        if (previewing) { renderHtml(); return; }
+        previewing = true;
+        paint();
+      }
+    };
   }
 
-  // 角色指令：只读展示，不折叠；过长用正文区自己的滚动轴
+  // 角色指令：唯一需要写的地方；简介、分类、标签都从它推导
   const brief = document.createElement('section');
   brief.className = 'dossier-card';
-  brief.innerHTML = '<h3>角色指令</h3><div class="dossier-scroll"></div>';
-  const promptText = String(p.prompt || '').trim();
-  brief.querySelector('.dossier-scroll').textContent = promptText || '角色会自行写入。';
+  brief.innerHTML = '<div class="dossier-head"><h3>角色指令</h3><small>改这段就够，简介/分类/标签跟着更新</small><span class="brief-state" role="status"></span></div>';
+  const promptArea = document.createElement('textarea');
+  promptArea.className = 'dossier-rule-area brief-area';
+  promptArea.maxLength = 16000;
+  promptArea.setAttribute('aria-label', '角色指令');
+  promptArea.placeholder = '写它是谁、负责什么、交付什么';
+  promptArea.value = String(p.prompt || '');
+  const briefMd = mountMdField(brief, promptArea);
+  promptArea.onchange = async () => {
+    const text = promptArea.value;
+    if (text === p.prompt) return;
+    p.prompt = text;
+    const state_ = brief.querySelector('.brief-state');
+    state_.textContent = '保存中…';
+    try { await savePersona(p); }
+    catch (error) { state_.textContent = ''; showToast(error.message); return; }
+    state_.textContent = '已保存';
+    setTimeout(() => { if (state_.isConnected) state_.textContent = ''; }, 2000);
+    briefMd.toPreview();
+    await runProfileDigest(p, ui, {auto: true});
+  };
 
-  // 角色规则：工作规范 + 交付验收合成一个参数框，不折叠。
-  // 两个旧字段拼接显示；保存时按单字段上限 4000 切回，既不丢字也不用改后端契约。
+  // 角色规则：工作规范 + 交付验收合成一个参数框，常驻展开
   const rules = document.createElement('section');
   rules.className = 'dossier-card';
-  rules.innerHTML = '<h3 title="你能改的部分：它必须遵守什么">角色规则</h3>';
+  rules.innerHTML = '<div class="dossier-head"><h3 title="你能改的部分：它必须遵守什么">角色规则</h3><small>规则与验收</small></div>';
   const area = document.createElement('textarea');
   area.className = 'dossier-rule-area';
   area.maxLength = 8000;
   area.setAttribute('aria-label', '角色规则');
   area.placeholder = '写它必须遵守的规则、交付与验收要求';
   area.value = String(p.standards || '') + String(p.acceptance || '');
+  const rulesMd = mountMdField(rules, area);
   area.onchange = () => {
     const text = area.value;
     p.standards = text.slice(0, 4000);
     p.acceptance = text.slice(4000);
     rememberPersona(p)();
+    rulesMd.toPreview();
   };
-  rules.append(area);
 
-  container.replaceChildren(dossier, brief, rules);
+  container.replaceChildren(summary, brief, rules);
   container.classList.add('setup-sheet');
+
+  // 首次进入且还没有简介：让 AI 补一份，失败就静默留着占位文案
+  if (!p.description && String(p.prompt || '').trim().length >= 12 && !profileDigestsTried.has(p.id)) {
+    profileDigestsTried.add(p.id);
+    runProfileDigest(p, ui, {auto: true, silent: true});
+  }
+}
+
+function previewRoleConversation(id, title) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ui-modal';
+  dialog.setAttribute('aria-label', title);
+  dialog.innerHTML = '<div class="ui-modal-card"><div class="ui-modal-head modal-head"><h3></h3>'
+    + '<button type="button" class="ui-icon-btn ui-icon-btn--boxed" aria-label="关闭">' + ICONS.x + '</button>'
+    + '</div><div class="ui-modal-body role-conversation-text" aria-live="polite">正在读取对话…</div></div>';
+  dialog.querySelector('h3').textContent = title;
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+
+  const body = dialog.querySelector('.role-conversation-text');
+  const path = '/api/conversations/' + encodeURIComponent(id);
+  runLibraryRead(path, () => api(path)).then(({conversation}) => {
+    if (!dialog.open) return;
+    const messages = (conversation?.messages || []).filter(message =>
+      ['user', 'assistant'].includes(message.role)
+      && typeof message.content === 'string' && message.content.trim());
+    body.textContent = messages.map(message => {
+      const speaker = message.role === 'user' ? '你' : message.speaker?.name || '助手';
+      return speaker + '\n' + message.content;
+    }).join('\n\n') || '这场对话暂无文本';
+  }).catch(error => { if (dialog.open) body.textContent = error.message; });
 }
 
 function renderCharacterNotes(container, p) {
+  const recent = document.createElement('section');
+  recent.className = 'setup-rule';
+  recent.innerHTML = '<details class="role-recent"><summary class="ui-btn ui-btn-ghost ui-btn-sm">最近对话</summary>'
+    + '<div class="role-recent-list" aria-live="polite">正在读取对话…</div></details>';
+  const recentList = recent.querySelector('.role-recent-list');
+  const trialPath = '/api/packs/personas/' + encodeURIComponent(p.id) + '/trial';
+  runLibraryRead('recent-conversations:' + p.id, () => api(trialPath)).then(({sessions}) => {
+    if (!recent.isConnected) return;
+    if (!sessions?.length) {
+      recentList.textContent = '暂无对话';
+      return;
+    }
+    recentList.replaceChildren(...sessions.slice(0, 5).map(session => {
+      const row = document.createElement('div');
+      row.className = 'role-recent-row';
+      const link = document.createElement('a');
+      link.className = 'ui-btn ui-btn-ghost ui-btn-sm';
+      link.href = '/static/app/generation-workspace.html?' + new URLSearchParams({
+        chat: '1', conversation_id: session.id,
+      });
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = session.title || '新对话';
+      const preview = document.createElement('button');
+      preview.type = 'button';
+      preview.className = 'ui-icon-btn ui-icon-btn--boxed ui-icon-btn--sm';
+      preview.innerHTML = ICONS.book;
+      preview.title = '预览文本';
+      preview.setAttribute('aria-label', '预览文本 · ' + link.textContent);
+      preview.onclick = () => previewRoleConversation(session.id, link.textContent);
+      row.append(link, preview);
+      return row;
+    }));
+  }).catch(error => { if (recent.isConnected) recentList.textContent = error.message; });
   const memory = document.createElement('section');
   memory.className = 'setup-rule';
   memory.innerHTML = '<h3>角色记忆</h3><div></div>';
@@ -1872,7 +3085,7 @@ function renderCharacterNotes(container, p) {
   refreshFiles().catch(error => showToast(error.message));
   fileTimer = setInterval(() => {
     if (!desk.isConnected) { clearInterval(fileTimer); return; }
-    if (!document.hidden && !upload.disabled) refreshFiles(true).catch(() => {});
+    if (!document.hidden && window.PageLifecycle?.active !== false && !upload.disabled) refreshFiles(true).catch(() => {});
   }, 5000);
   desk.ondragover = event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); };
   desk.ondrop = async event => {
@@ -1882,48 +3095,7 @@ function renderCharacterNotes(container, p) {
     for (const file of dropped) await addFile(file);
   };
   desk.append(upload, picker, fileStatus, files);
-  container.replaceChildren(memory, desk);
-}
-
-function renderProfileTab(container, p) {
-  const name = document.createElement('input');
-  name.maxLength = 100;
-  name.value = p.name || '';
-  name.onblur = () => { const next = name.value.trim(); if (next) p.name = next; rememberPersona(p)(); };
-  const category = document.createElement('select');
-  const names = [...new Set([p.category, ...CATEGORIES.filter(item => item && item !== '全部')])];
-  category.replaceChildren(...names.map(item => new Option(item, item)));
-  category.value = p.category;
-  category.onchange = () => { p.category = category.value; rememberPersona(p)(); };
-  const description = document.createElement('textarea');
-  description.className = 'short';
-  description.maxLength = 500;
-  description.value = p.description || '';
-  description.onblur = () => { p.description = description.value; rememberPersona(p)(); };
-  const tags = document.createElement('input');
-  tags.maxLength = 100;
-  tags.value = (p.tags || []).join('、');
-  tags.onblur = () => {
-    p.tags = [...new Set(tags.value.split(/[,，、]/).map(tag => tag.trim()).filter(Boolean))].slice(0, 3);
-    rememberPersona(p)();
-  };
-  const lines = document.createElement('textarea');
-  lines.className = 'mid';
-  lines.placeholder = '每行：技能名 | 触发词 | 参考';
-  lines.value = p.keywordLines || '';
-  lines.onblur = () => { p.keywordLines = lines.value; rememberPersona(p)(); };
-  const top = document.createElement('div');
-  top.className = 'sheet-row';
-  top.append(sheetField('名称', name), sheetField('分类', category));
-  const hide = document.createElement('button');
-  hide.type = 'button';
-  hide.className = 'ui-btn ui-btn-ghost ui-btn-sm';
-  hide.textContent = p.hidden ? '启用' : '停用';
-  hide.onclick = () => { p.hidden = !p.hidden; hide.textContent = p.hidden ? '启用' : '停用'; rememberPersona(p)(); };
-  const sheet = document.createElement('div');
-  sheet.className = 'sheet';
-  sheet.append(top, sheetField('简介', description), sheetField('标签', tags), sheetField('技能绑定', lines), hide);
-  container.replaceChildren(sheet);
+  container.replaceChildren(recent, memory, desk);
 }
 
 /* ---------- 技能库视图 ---------- */
@@ -2255,80 +3427,7 @@ async function applySkillCategory(skill, category) {
   }
 }
 
-/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
-   语义与原生 prompt 对齐：
-     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
-     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
-     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
-   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
-   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
-function askText(o) {
-  o = o || {};
-  return new Promise(function (resolve) {
-    var opener = document.activeElement;
-    var dlg = document.createElement('dialog');
-    dlg.className = 'ui-modal';
-
-    var card = document.createElement('div');
-    card.className = 'ui-modal-card';
-
-    var head = document.createElement('div');
-    head.className = 'ui-modal-head';
-    head.textContent = o.title || '请输入';
-
-    var body = document.createElement('div');
-    body.className = 'ui-modal-body';
-    var input = document.createElement('input');
-    input.className = 'ui-input';
-    input.type = 'text';
-    input.style.width = '100%';
-    input.value = (o.value == null) ? '' : String(o.value);
-    if (o.placeholder) input.placeholder = o.placeholder;
-    body.appendChild(input);
-
-    var foot = document.createElement('div');
-    foot.className = 'ui-modal-foot';
-    var cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ui-btn ui-btn-ghost';
-    cancel.textContent = o.cancelText || '取消';
-    var ok = document.createElement('button');
-    ok.type = 'button';
-    ok.className = 'ui-btn ui-btn-primary';
-    ok.textContent = o.okText || '确定';
-    foot.appendChild(cancel);
-    foot.appendChild(ok);
-
-    card.appendChild(head);
-    card.appendChild(body);
-    card.appendChild(foot);
-    dlg.appendChild(card);
-    document.body.appendChild(dlg);
-
-    var settled = false;
-    function close(v) {
-      if (settled) return;
-      settled = true;
-      try { dlg.close(); } catch (e) {}
-      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
-      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
-      resolve(v);
-    }
-
-    cancel.addEventListener('click', function () { close(null); });
-    ok.addEventListener('click', function () { close(input.value); });
-    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
-    });
-
-    dlg.showModal();
-    input.focus();
-    try { input.select(); } catch (e) {}
-  });
-}
+const askText = StudioTextDialog.ask;
 
 /* ZIP 导入：装完直接回到"全部"并定位到它 */
 async function importSkillZipFile(file) {
@@ -2709,9 +3808,33 @@ function openCreateSkill() {
   $('createSkillDialog').showModal();
 }
 
-$('navRoster').onclick = () => { state.view = 'roster'; render(); };
-$('navSkills').onclick = () => { state.view = 'skills'; render(); };
-$('backBtn').onclick = () => { state.view = 'roster'; render(); };
+$('navRoster').onclick = () => { roleOpenVersion++; state.view = 'roster'; render(); };
+$('navSkills').onclick = () => { roleOpenVersion++; state.view = 'skills'; render(); };
+const portraitLibraryBtn = $('portraitLibraryBtn');
+if (portraitLibraryBtn) {
+  const dialog = $('portraitLibraryDialog');
+  portraitLibraryBtn.onclick = () => {
+    // 首次打开才建 iframe，之后复用（标记存在 localStorage，切筛选不会丢）
+    const body = dialog.querySelector('.plib-body');
+    if (!body.querySelector('iframe')) {
+      const frame = document.createElement('iframe');
+      frame.src = '/static/app/character-library.html?embed=1';
+      frame.title = '角色立绘图库';
+      body.appendChild(frame);
+    }
+    dialog.showModal();
+  };
+  $('portraitLibraryClose').onclick = () => dialog.close();
+}
+$('backBtn').onclick = () => {
+  if (window.parent !== window && document.documentElement.classList.contains('role-detail-embed')) {
+    window.parent.postMessage({ type: 'persona-library:close-detail' }, location.origin);
+    return;
+  }
+  roleOpenVersion++;
+  state.view = 'roster';
+  render();
+};
 $('searchInput').oninput = e => { state.query = e.target.value; render(); };
 /* 导入：一个按钮，点开选文件夹或 ZIP */
 function pickSkillZip() {
@@ -2729,7 +3852,7 @@ function pickSkillZip() {
 
 function openSkillAddMenu(anchor) {
   const existing = document.querySelector('.skill-add-menu');
-  if (existing) { existing.remove(); return; }
+  if (existing) { UIKit.menuSurface(existing).destroy(); return; }
   const menu = document.createElement('div');
   menu.className = 'skill-import-menu skill-add-menu';
   menu.innerHTML = `
@@ -2739,16 +3862,18 @@ function openSkillAddMenu(anchor) {
   menu.onclick = event => {
     const button = event.target.closest('button[data-act]');
     if (!button) return;
-    menu.remove();
+    surface.close();
     if (button.dataset.act === 'create') openCreateSkill();
     else if (button.dataset.act === 'folder') $('skillFolder').click();
     else pickSkillZip();
   };
   document.body.append(menu);
+  const surface = UIKit.menuSurface(menu, {
+    items: 'button',
+    onClose: () => { surface.destroy(); menu.remove(); }
+  });
   const rect = anchor.getBoundingClientRect();
-  const width = menu.offsetWidth;
-  menu.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
-  menu.style.top = `${rect.bottom + 6}px`;
+  surface.open({x:rect.left, y:rect.bottom + 6, anchor:true, align:'end', gap:6}, anchor);
 }
 
 const SKILL_SORT_LABELS = { default: '默认排序', name: '按名称', category: '按分类', stars: '按星级' };
@@ -2764,7 +3889,7 @@ function paintSkillSortBtn() {
 
 function openSkillSortMenu(anchor) {
   const existing = document.querySelector('.skill-sort-menu');
-  if (existing) { existing.remove(); return; }
+  if (existing) { UIKit.menuSurface(existing).destroy(); return; }
   const current = state.skillSort || 'default';
   const menu = document.createElement('div');
   menu.className = 'skill-import-menu skill-sort-menu';
@@ -2774,23 +3899,20 @@ function openSkillSortMenu(anchor) {
     const item = event.target.closest('button[data-sort]');
     if (!item) return;
     state.skillSort = item.dataset.sort;
-    menu.remove();
+    surface.close();
     paintSkillSortBtn();
     renderSkills();
   };
   document.body.append(menu);
+  const surface = UIKit.menuSurface(menu, {
+    items: 'button',
+    onClose: () => { surface.destroy(); menu.remove(); }
+  });
   const rect = anchor.getBoundingClientRect();
-  const width = menu.offsetWidth;
-  menu.style.left = `${Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))}px`;
-  menu.style.top = `${rect.bottom + 6}px`;
+  surface.open({x:rect.left, y:rect.bottom + 6, anchor:true, align:'end', gap:6}, anchor);
 }
 
 document.addEventListener('pointerdown', event => {
-  const menu = document.querySelector('.skill-import-menu');
-  if (menu && !menu.contains(event.target)
-    && !event.target.closest('#primaryAction')
-    && !event.target.closest('#skillSortBtn')) menu.remove();
-
   // 新建分类时点空白就收起输入框；分类栏内部（按钮、胶囊）交给它们自己处理
   if (addingCategory && !event.target.closest('.skill-category-bar')) {
     addingCategory = false;
@@ -2828,23 +3950,27 @@ $('skillFolder').onchange = async () => {
   } catch (error) { showToast(error.message); }
 };
 
-async function generateThumbnail(p, select, button) {
-  if (select.hidden) {
-    const response = await fetch('/api/providers');
-    const data = await response.json();
-    const options = (data.providers || []).filter(item => item.enabled !== false)
-      .flatMap(item => (item.image_models || []).map(model => new Option((item.name || item.id) + ' · ' + model, JSON.stringify([item.id, model]))));
-    if (!options.length) { showToast('请先配置在线生图渠道'); return; }
-    select.replaceChildren(...options);
-    select.hidden = false;
-    button.textContent = '开始生成';
-    return;
+function mountSavedPortrait(container, persona, options) {
+  const image = container.querySelector('[data-persona-portrait]');
+  if (!image) return;
+  image.loading = 'lazy';
+  // 卡片这类小格子用 160×240 头像，详情大图仍用整张立绘
+  const small = !!(options && options.small);
+  window.PortraitAppearance.mount(image, (small && persona.avatar) || persona.thumbnail);
+  const base = persona.raw?.portrait_base;
+  if (base === 'grass' || base === 'stone') {
+    const host = image.parentElement;
+    host.classList.add('portrait-with-base');
+    const platform = document.createElement('img');
+    platform.className = 'portrait-mounted-base';
+    platform.alt = '';
+    platform.src = '/static/assets/persona-bases/' + base + '.svg';
+    host.append(platform);
   }
-  const [provider_id, model] = JSON.parse(select.value);
-  showToast('正在生成缩略图');
-  const saved = await api('/api/packs/personas/' + encodeURIComponent(p.id) + '/thumbnail', 'POST', {provider_id, model});
-  p.thumbnail = saved.thumbnail || p.thumbnail;
-  render();
+}
+
+function openPortraitGenerator(persona) {
+  return window.openPersonaPortraits({persona, api, icons: ICONS, onSave: render});
 }
 
 $('personaCardFile').onchange = async event => {
@@ -2854,12 +3980,13 @@ $('personaCardFile').onchange = async event => {
   if (!file) return;
   try {
     const response = await fetch('/api/packs/personas/import-card?create=true', {method:'POST', body:file});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || '角色卡导入失败');
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '角色卡导入失败');
     const created = result.persona;
-    $('createCharDialog').close();
+    if ($('createCharDialog').open) $('createCharDialog').close();
     await reload();
     const role = personaById(created.id);
+    showToast('已导入 ' + (created.name || '角色卡'));
     if (role) openRole(role);
   } catch (error) { showToast(error.message); }
 };
@@ -2869,13 +3996,14 @@ $('createCharForm').onsubmit = async e => {
   const fd = new FormData(e.target);
   const duty = String(fd.get('duty') || fd.get('name') || '');
   let draft = {pin:[], auto:[], remote:[], ask:false};
-  try { draft = await api('/api/packs/personas/suggest-skills', 'POST', {duty, category:String(fd.get('category')||''), packs:[]}); }
+  try { draft = await api('/api/packs/personas/suggest-skills', 'POST', {duty, category:'', packs:[]}); }
   catch (error) { showToast(error.message); }
   if (draft.ask) { showToast('再写一句这个角色要做的事'); return; }
   const bindings = [...(draft.pin||[]), ...(draft.auto||[])].filter(item => !item.remote).map(item => ({skill:item.skill, mode:item.mode, keywords:[]}));
+  // 简介、分类、标签由 AI 从角色指令推导，新建时不再让人选分类
   const created = await api('/api/packs/personas', 'POST', {
-    name: String(fd.get('name')).trim(), description: duty, prompt: duty,
-    category: String(fd.get('category') || '通用'), skill_bindings: bindings,
+    name: String(fd.get('name')).trim(), description: '', prompt: duty,
+    skill_bindings: bindings,
   });
   $('createCharDialog').close();
   await reload();
@@ -2903,6 +4031,7 @@ function render() {
   if (state.view === 'roster') renderRoster();
   else if (state.view === 'detail') renderDetail();
   else renderSkills();
+  renderRails();
   syncStickyHead();
 }
 
@@ -2916,7 +4045,7 @@ window.addEventListener('resize', syncStickyHead);
 
 let partyDraft = null;
 let savedParties = [];
-/* 组队入口已从顶栏移除；小队对话框与运行逻辑保留，后续用其他方式打开 */
+/* 顶栏组队弹窗使用共享小队 API 查看已有快捷运行并续跑。 */
 let partyHistoryRevision = 0;
 async function loadPartyHistory(runId = '') {
   const revision = ++partyHistoryRevision;
@@ -2927,7 +4056,7 @@ async function loadPartyHistory(runId = '') {
   const history = $('partyHistory');
   if (!id) { history.hidden = true; return; }
   try {
-    const {run, runs} = await api('/api/packs/parties/' + encodeURIComponent(id) + '/run'
+    const {run, runs} = await api('/api/party/teams/' + encodeURIComponent(id) + '/quick-runs'
       + (runId ? '?run_id=' + encodeURIComponent(runId) : ''));
     if (revision !== partyHistoryRevision || $('savedParty').value !== id || partyRunController) return;
     history.replaceChildren(...runs.map(item => new Option(item.task, item.id)));
@@ -2972,11 +4101,11 @@ async function runSavedParty(continuePrevious = false) {
   $('partyMode').disabled = true;
   $('partyDraft').textContent = '小队正在处理任务…';
   try {
-    const response = await fetch('/api/packs/parties/' + encodeURIComponent(party) + '/run', {
+    const response = await fetch('/api/party/stream', {
       method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'text/event-stream'},
-      body: JSON.stringify({need: task, continue_previous: continuePrevious,
+      body: JSON.stringify({party_id: party, quick_run: {need: task, continue_previous: continuePrevious,
         previous_id: continuePrevious ? $('partyHistory').value : '',
-        member_id: $('partyMember').value, discussion: $('partyMode').value === 'discussion'}), signal: controller.signal,
+        member_id: $('partyMember').value, discussion: $('partyMode').value === 'discussion'}}), signal: controller.signal,
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
@@ -3013,32 +4142,1054 @@ async function runSavedParty(continuePrevious = false) {
 }
 $('partyRunBtn').onclick = () => runSavedParty();
 $('partyContinueBtn').onclick = () => { if (!partyRunController) runSavedParty(true); };
+
+async function loadSavedParties() {
+  try {
+    const data = await api('/api/packs/parties', 'GET');
+    savedParties = data.parties || [];
+  } catch (error) {
+    savedParties = [];
+  }
+  const select = $('savedParty');
+  select.innerHTML = savedParties.map(item => '<option value="' + item.id + '">'
+    + (item.name || item.id) + ' · ' + ((item.members || []).length) + ' 人</option>').join('')
+    || '<option value="">还没有小队</option>';
+  select.disabled = !savedParties.length;
+  $('partyRunBtn').disabled = !select.value;
+  fillPartyPickers();
+}
+
+/* 手动组队：成员多选 + 队长下拉，全部来自角色库；推荐结果会回填到这里再保存。 */
+function fillPartyPickers(seedMembers, seedCaptain) {
+  const members = $('partyMembers');
+  const captain = $('partyCaptain');
+  if (!members || !captain) return;
+  if (!members.options.length) {
+    members.replaceChildren(...PERSONAS.map(item => new Option(item.name || item.id, item.id)));
+  }
+  if (seedMembers) {
+    [...members.options].forEach(option => { option.selected = seedMembers.includes(option.value); });
+  }
+  const picked = [...members.selectedOptions].map(option => option.value);
+  const keep = seedCaptain || captain.value;
+  captain.replaceChildren(new Option('自动（取第一位成员）', ''), ...picked.map(id => new Option(personaById(id)?.name || id, id)));
+  if (keep && picked.includes(keep)) captain.value = keep;
+}
+$('partyMembers').onchange = () => fillPartyPickers();
+
+$('partyOpenBtn').onclick = async () => {
+  await loadSavedParties();
+  $('partyDialog').showModal();
+  loadPartyHistory();
+};
 /* Hana 入口已从顶栏移除 */
+/* 全局规则：一份规则 + 一个工作目录，所有角色共用；入口在页面顶栏，不挂在任何角色详情里 */
+const globalRulesDialog = $('globalRulesDialog');
+async function loadGlobalRules() {
+  const list = globalRulesDialog.querySelector('.global-rules-list');
+  try {
+    const {items} = await api('/api/packs/memory/global');
+    list.replaceChildren();
+    if (!items.length) list.textContent = '还没有全局规则。';
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'memory-global-row';
+      const text = document.createElement('span');
+      text.textContent = item.text;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'memory-remove';
+      del.textContent = '删';
+      del.title = '删除这条全局规则';
+      del.onclick = async () => {
+        del.disabled = true;
+        try {
+          await api('/api/packs/memory/global/' + encodeURIComponent(item.id), 'DELETE');
+          await loadGlobalRules();
+          showToast('已删除全局规则');
+        } catch (error) { showToast(error.message); del.disabled = false; }
+      };
+      row.append(text, del);
+      list.append(row);
+    }
+  } catch (error) { list.textContent = error.message; }
+}
+async function loadWorkspaceDir() {
+  const box = globalRulesDialog.querySelector('.memory-workspace');
+  const access = globalRulesDialog.querySelector('.memory-access select');
+  try {
+    const data = await api('/api/packs/workspace');
+    box.querySelector('input').value = data.workdir || '';
+    access.value = data.access === 'full' ? 'full' : 'workspace';
+  } catch (error) { box.hidden = true; }
+}
+$('globalRulesBtn').onclick = async () => {
+  globalRulesDialog.showModal();
+  await Promise.all([loadGlobalRules(), loadWorkspaceDir(), loadGlobalSkills()]);
+};
+/* 全局技能：装一次全角色共带，角色侧还能覆盖/关掉；这里只维护全局那层 */
+const GLOBAL_SKILL_MODES = [['off', '关'], ['auto', '按需'], ['pin', '常驻']];
+let globalSkillItems = [];
+let globalSkillCatalog = [];
+function setGlobalSkills(data) {
+  globalSkillItems = (data && data.items) || [];
+  globalSkillCatalog = (data && data.catalog) || [];
+  renderGlobalSkillPick();
+}
+/* 角色实际会带的全局技能：强制的写了也算带；其余的，角色自己写过同名绑定就不算 */
+function railGlobalSkills(persona) {
+  if (!persona || !persona.raw) return [];
+  const own = new Set((persona.raw.skill_bindings || []).map(rule => rule && rule.skill).filter(Boolean));
+  return globalSkillItems.filter(item => {
+    if (!item.skill || item.enabled === false) return false;
+    return item.enforced ? true : !own.has(item.skill);
+  });
+}
+function enforcedGlobalNames() {
+  return new Set(globalSkillItems.filter(item => item.skill && item.enforced && item.enabled !== false)
+    .map(item => item.skill));
+}
+function renderGlobalSkillPick() {
+  const box = globalRulesDialog.querySelector('.global-skills');
+  const pick = box.querySelector('.global-skills-pick');
+  const search = box.querySelector('.global-skills-search').value.trim().toLowerCase();
+  const mounted = new Set(globalSkillItems.map(item => item.skill));
+  const groups = new Map();
+  let total = 0;
+  for (const skill of globalSkillCatalog) {
+    if (skill.slot === 'prompt' || mounted.has(skill.name)) continue;
+    const label = skill.category ? `${skill.displayName} · ${skill.category}` : skill.displayName;
+    if (search && !(label + ' ' + skill.name).toLowerCase().includes(search)) continue;
+    const group = skill.category || '其他';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push([skill.name, label]);
+    total += 1;
+  }
+  pick.replaceChildren();
+  for (const [group, entries] of groups) {
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = group;
+    for (const [value, text] of entries) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      optgroup.append(option);
+    }
+    pick.append(optgroup);
+  }
+  const add = box.querySelector('.global-skills-add');
+  add.disabled = !total;
+  add.textContent = total ? '添加' : '没有可加的';
+}
+async function loadGlobalSkills() {
+  const box = globalRulesDialog.querySelector('.global-skills');
+  const list = box.querySelector('.global-skills-list');
+  let data;
+  try { data = await api('/api/packs/skills/global'); }
+  catch (error) { list.textContent = error.message; return; }
+  setGlobalSkills(data);
+  renderRails();
+  list.replaceChildren();
+  if (!data.items.length) { list.textContent = '还没有全局技能，从上面挑一个加进来。'; return; }
+  for (const item of data.items) {
+    const row = document.createElement('div');
+    row.className = 'global-skill-row';
+    if (item.enabled === false) row.classList.add('is-off');
+    const label = document.createElement('span');
+    label.textContent = item.name;
+    const text = (item.description || '').replace(/\s+/g, ' ').trim();
+    const note = document.createElement('small');
+    if (item.missing) {
+      note.textContent = ' 技能已不存在，建议删掉';
+      row.classList.add('is-missing');
+    } else if (text && text.length > 4 && !/^[>·—\-\s]+$/.test(text)) {
+      note.textContent = ' ' + (text.length > 46 ? text.slice(0, 46) + '…' : text);
+      label.title = item.description;
+    }
+    if (note.textContent) label.append(note);
+    const mode = document.createElement('select');
+    mode.className = 'ui-select';
+    mode.setAttribute('aria-label', item.name + ' 的全局模式');
+    mode.title = '关：所有角色都不带；按需：只给名字和一句话，聊到再取正文；常驻：正文每轮都在上下文里';
+    for (const [value, text] of GLOBAL_SKILL_MODES) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      mode.append(option);
+    }
+    mode.value = item.enabled === false ? 'off' : (item.mode === 'pin' ? 'pin' : 'auto');
+    mode.disabled = Boolean(item.missing);
+    mode.onchange = () => {
+      const next = globalSkillItems.filter(other => other.skill !== item.skill);
+      if (mode.value !== 'off') {
+        next.push({...item, enabled: true, mode: mode.value === 'pin' ? 'pin' : 'auto'});
+      }
+      saveGlobalSkills(next);
+    };
+    const lock = document.createElement('button');
+    lock.type = 'button';
+    lock.className = 'global-skill-lock' + (item.enforced ? ' is-on' : '');
+    lock.textContent = item.enforced ? '强制' : '可关';
+    lock.disabled = Boolean(item.missing);
+    lock.title = item.enforced
+      ? '角色关不掉这一条，点一下改回「可关」'
+      : '角色可以在自己面板里关掉这一条，点一下改成「强制」';
+    lock.onclick = () => {
+      saveGlobalSkills(globalSkillItems.map(other => other.skill === item.skill
+        ? {...other, enforced: !item.enforced} : other));
+    };
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'memory-remove';
+    del.textContent = '删';
+    del.title = '从全局移除（角色自己的绑定不受影响）';
+    let armed = 0;
+    del.onclick = () => {
+      if (!armed) {
+        armed = setTimeout(() => { armed = 0; del.classList.remove('is-armed'); del.textContent = '删'; }, 4000);
+        del.classList.add('is-armed');
+        del.textContent = '确认';
+        return;
+      }
+      clearTimeout(armed);
+      saveGlobalSkills(globalSkillItems.filter(other => other.skill !== item.skill));
+    };
+    row.append(label, lock, mode, del);
+    list.append(row);
+  }
+}
+async function saveGlobalSkills(items) {
+  try {
+    await api('/api/packs/skills/global', 'PUT', {
+      skills: items.map(item => ({skill: item.skill, enabled: item.enabled !== false,
+                                 mode: item.mode || 'auto', keywords: item.keywords || [],
+                                 enforced: !!item.enforced})),
+    });
+    showToast('已更新全局技能');
+  } catch (error) { showToast(error.message); }
+  await loadGlobalSkills();
+}
+globalRulesDialog.querySelector('.global-skills-search').oninput = renderGlobalSkillPick;
+globalRulesDialog.querySelector('.global-skills-add').onclick = () => {
+  const pick = globalRulesDialog.querySelector('.global-skills-pick');
+  if (!pick.value) return;
+  saveGlobalSkills([...globalSkillItems, {skill: pick.value, enabled: true, mode: 'auto', keywords: []}]);
+};
+globalRulesDialog.querySelector('.global-rules-add').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const field = form.querySelector('input');
+  const text = field.value.trim();
+  if (!text) return;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    await api('/api/packs/memory/global', 'POST', {text});
+    field.value = '';
+    await loadGlobalRules();
+    showToast('已加到全局规则');
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+};
+globalRulesDialog.querySelector('.memory-workspace button').onclick = async event => {
+  const button = event.currentTarget;
+  const field = globalRulesDialog.querySelector('.memory-workspace input');
+  const access = globalRulesDialog.querySelector('.memory-access select');
+  if (access.value === 'full' && !globalRulesDialog.dataset.fullWarned) {
+    if (!confirm('完全访问会让 AI 执行任意命令、读写本机任意位置。确定开启？')) {
+      access.value = 'workspace';
+      return;
+    }
+    globalRulesDialog.dataset.fullWarned = '1';
+  }
+  button.disabled = true;
+  try {
+    const data = await api('/api/packs/workspace', 'PUT', {workdir: field.value.trim(), access: access.value});
+    field.value = data.workdir || '';
+    access.value = data.access === 'full' ? 'full' : 'workspace';
+    showToast(data.access === 'full' ? '已开启完全访问' : '已更新工作目录');
+  } catch (error) { showToast(error.message); }
+  finally { button.disabled = false; }
+};
 $('partySuggestBtn').onclick = async () => {
   const need = new FormData($('partyForm')).get('need');
   partyDraft = await api('/api/packs/parties/suggest', 'POST', {need: String(need || ''), packs: []});
-  const names = (partyDraft.members || []).map(member => personaById(member.persona_id)?.name || member.persona_id);
+  const ids = (partyDraft.members || []).map(member => member.persona_id);
+  const names = ids.map(id => personaById(id)?.name || id);
   const captain = personaById(partyDraft.captain)?.name || '';
   $('partyDraft').textContent = names.length ? names.join(' · ') + (captain ? '  ·  ' + captain : '') : '没有匹配的角色';
+  fillPartyPickers(ids, partyDraft.captain || '');
 };
 $('partyForm').onsubmit = async event => {
   event.preventDefault();
-  if (!partyDraft?.members?.length) { showToast('先推荐一支小队'); return; }
   const need = String(new FormData($('partyForm')).get('need') || '小队');
+  const picked = [...$('partyMembers').selectedOptions].map(option => option.value);
+  const members = picked.length ? picked : (partyDraft?.members || []).map(member => member.persona_id);
+  if (!members.length) { showToast('至少选一个成员（或先点推荐）'); return; }
+  const captain = $('partyCaptain').value || partyDraft?.captain || members[0];
   await api('/api/packs/parties', 'POST', {
     name: need.slice(0, 40),
-    captain: partyDraft.captain || '',
-    members: partyDraft.members.map(member => member.persona_id),
+    captain: members.includes(captain) ? captain : members[0],
+    members: members,
     handoff: 'captain',
   });
   $('partyDialog').close();
+  await loadSavedParties();
   showToast('小队已保存');
 };
 
+/* ================= 左右侧栏：左边编队，右边改这个角色 =================
+   人设库还是人设库（分类 / 搜索 / 翻面 / 收藏都在），只是多了两条常驻侧栏：
+   左边把角色编成小队，右边直接改选中角色的模型、技能、提示词。 */
+var railState = {
+  parties: [],
+  team: { id: '', name: '', captain: '', members: [] },
+  selectedId: '',
+  full: {},
+  sheet: '',
+  models: null,
+  imageModels: [],
+  addSkill: false,
+  skillCat: '',
+  multi: [],
+  multiMode: false,
+  lastPick: '',
+  dragId: '',
+  dragFromSlot: '',
+  landedId: '',
+  pickMode: new URLSearchParams(location.search).get('mode') === 'pick',
+  embed: new URLSearchParams(location.search).get('embed') === '1',
+  promptPreview: true
+};
+var RAIL_MAX = 6;
+if (railState.embed) document.body.classList.add('plib-embed');
+
+function railEsc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+  });
+}
+function railPersona(id) {
+  var base = personaById(id);
+  if (!base) return null;
+  var full = railState.full[id];
+  return full ? Object.assign({}, base, viewPersona(full), { tools: base.tools }) : base;
+}
+function railAvatar(p, headOnly = false) {
+  // 按用户选的风格来：像素就用像素头像，贴纸立绘就用裁好的头部小图（不放半身）。
+  // 位图走 data-rail-portrait，渲染后统一交给 PortraitAppearance 做像素化，
+  // 这样「设置 → 角色图片风格 = 像素」对组队栏也生效。
+  const portrait = p?.head || (!headOnly && (p?.avatar || p?.thumbnail));
+  if (p?.avatarStyle === 'portrait' && portrait) {
+    return '<img data-rail-portrait="' + railEsc(portrait) + '" alt="">';
+  }
+  return personaAvatar(p, 'head', { pixel: headOnly });
+}
+function mountRailPortraits(root) {
+  if (!root) return;
+  root.querySelectorAll('img[data-rail-portrait]').forEach(function (image) {
+    var source = image.getAttribute('data-rail-portrait');
+    if (window.PortraitAppearance) window.PortraitAppearance.mount(image, source);
+    else image.src = source;
+  });
+}
+function railFace(p, cls) {
+  if (!p) return '';
+  return '<span class="' + cls + '">' + railAvatar(p) + '</span>';
+}
+function railModeLabel(mode) {
+  return mode === 'pin' ? '★ 指定' : (mode === 'keyword' ? '✦ 触发' : '● 常驻');
+}
+function railNextMode(mode) {
+  return mode === 'pin' ? 'keyword' : (mode === 'keyword' ? 'auto' : 'pin');
+}
+function railModelLabel(pref, isImage) {
+  var model = String((pref && pref.model) || '');
+  if (!model) return '自动';
+  if (!isImage && (!pref.provider || pref.provider === 'auto')) return '自动';
+  return model.length > 14 ? model.slice(0, 13) + '…' : model;
+}
+
+function renderRails() {
+  var show = state.view === 'roster';
+  $('libBody').classList.toggle('is-single', !show);
+  $('partyRail').hidden = !show;
+  $('personaRail').hidden = !show;
+  // 还没点角色卡时，右侧设定栏整块收起，卡片区铺过去 —— 不留一条 336px 的空槽
+  $('libBody').classList.toggle('no-detail', show && !railPersona(railState.selectedId));
+  if (!show) return;
+  $('partyRail').innerHTML = partyRailHtml();
+  $('personaRail').innerHTML = personaRailHtml();
+  // 落位动效只放一次，画完就清标记，免得后续重渲染又弹一遍
+  railState.landedId = '';
+  mountRailPortraits($('partyRail'));
+  mountRailPortraits($('personaRail'));
+}
+
+function partyRailHtml() {
+  var team = railState.team;
+  var rows = railState.parties.map(function (item) {
+    var on = item.id === team.id;
+    var people = (item.members || []).map(function (id) { return personaById(id); }).filter(Boolean).slice(0, 3);
+    return '<button type="button" class="rail-team' + (on ? ' is-on' : '') + '" data-party="' + railEsc(item.id) + '">'
+      + '<span class="rail-team-avs">' + (people.length ? people.map(function (p) { return railFace(p, 'rail-mini'); }).join('') : '<span class="rail-mini is-empty">＋</span>') + '</span>'
+      + '<span class="rail-team-info"><b>' + railEsc(item.name || '未命名小队') + '</b><small>' + (item.members || []).length + ' 人</small></span>'
+      + (on ? '<i class="rail-tick">✓</i>' : '') + '</button>';
+  }).join('');
+  var soloOn = !team.members.length;
+  var solo = '<button type="button" class="rail-team' + (soloOn ? ' is-on' : '') + '" data-party="">'
+    + '<span class="rail-team-avs"><span class="rail-mini is-solo">单</span></span>'
+    + '<span class="rail-team-info"><b>单人对答</b><small>不分工</small></span>'
+    + (soloOn ? '<i class="rail-tick">✓</i>' : '') + '</button>';
+
+  var slots = '';
+  for (var i = 0; i < RAIL_MAX; i++) {
+    var p = personaById(team.members[i]);
+    if (!p) slots += '<button type="button" class="rail-slot is-empty" data-drop-index="' + i + '" data-slot-empty="1" title="点角色卡上的 ＋ 加人，或把卡拖进来"><span>＋</span></button>';
+    else slots += '<button type="button" class="rail-slot' + (team.captain === p.id ? ' is-captain' : '') + (railState.landedId === p.id ? ' is-landing' : '') + '" data-slot="' + railEsc(p.id) + '" data-drop-index="' + i + '" draggable="true" title="' + railEsc(p.name) + ' · 点一下设为队长，拖动可以换位置">'
+      + railAvatar(p)
+      + '<span class="rail-slot-no">' + (i + 1) + '</span>'
+      + (team.captain === p.id ? '<span class="rail-crown">♛</span>' : '') + '</button>';
+  }
+
+  var multiBar = railState.multi.length
+    ? '<div class="rail-batch"><span>已选 ' + railState.multi.length + ' 个</span>'
+      + '<button type="button" class="rail-btn is-primary" data-multi-add="1">加入小队</button>'
+      + '<button type="button" class="rail-btn" data-multi-clear="1">清空</button></div>'
+    : '';
+
+  return '<div class="rail-title">我的小队</div>'
+    + '<div class="rail-teams">' + solo + rows + '</div>'
+    + '<button type="button" class="rail-new" data-team-new="1">＋ 新建小队</button>'
+    + '<div class="rail-title">阵容 <i>' + team.members.length + ' / ' + RAIL_MAX + '</i></div>'
+    + '<input class="rail-name" data-team-name maxlength="40" placeholder="给小队起个名字" value="' + railEsc(team.name) + '">'
+    + '<div class="rail-slots" data-drop-zone="1">' + slots + '</div>'
+    + '<small class="rail-hint">拖卡片进来即入队 · 拖槽位可换位 · 点成员设队长</small>'
+    + '<small class="rail-hint">按住 Shift 连选一段 · Ctrl 逐个点选 · 点空白处取消</small>'
+    + '<button type="button" class="rail-add' + (railState.multiMode ? ' is-on' : '') + '" data-multi-toggle="1">' + (railState.multiMode ? '多选中 · 点卡片勾选' : '多选：一次加好几个') + '</button>'
+    + multiBar
+    + '<div class="rail-actions">'
+    + '<button type="button" class="rail-btn" data-team-save="1">保存小队</button>'
+    + '<button type="button" class="rail-btn is-primary" data-team-use="1">用于对话</button>'
+    + '</div>';
+}
+
+function personaRailHtml() {
+  var v = railPersona(railState.selectedId);
+  if (!v) {
+    return '<div class="rail-empty"><span>◆</span><b>点一张角色卡</b><small>右边就能改这个角色的模型、技能和提示词</small></div>';
+  }
+  var ready = !!railState.full[v.id];
+  var index = railState.team.members.indexOf(v.id);
+  var isCaptain = railState.team.captain === v.id;
+  var head = '<div class="rail-hero">' + railAvatar(v)
+    + '<div class="rail-hero-id"><b>' + railEsc(v.name) + '</b><small>' + railEsc(v.category || '角色') + '</small>'
+    + '<div class="rail-badges">'
+    + (index >= 0 ? '<em class="is-slot">阵容 ' + (index + 1) + '</em>' : '<em>未入队</em>')
+    + (isCaptain ? '<em class="is-crown">♛ 队长</em>' : '')
+    + (v.id === state.activeId ? '<em class="is-live">对话中</em>' : '')
+    + '</div></div>'
+    + '<button type="button" class="rail-more" data-rail-detail="1" title="打开完整详情页（形象、记忆、导入导出）">详情 ›</button>'
+    + '</div>';
+
+  var sheet = '';
+
+  var lockedNames = enforcedGlobalNames();
+  var bindings = (ready ? (v.raw.skill_bindings || []) : []).filter(function (rule) {
+    return rule && rule.skill && rule.enabled !== false && !lockedNames.has(rule.skill);
+  });
+  var skillRows = bindings.map(function (rule) {
+    var skill = skillById(rule.skill) || { name: rule.skill, description: '' };
+    var mode = rule.mode || 'auto';
+    return '<div class="rail-skill is-' + railEsc(mode) + '">'
+      + '<span class="rail-skill-ic">' + railEsc(String(skill.name || rule.skill).trim()[0] || '技') + '</span>'
+      + '<span class="rail-skill-main"><b>' + railEsc(skill.name || rule.skill) + '</b><small>' + railEsc(skill.description || skill.affinity || '技能') + '</small></span>'
+      + '<button type="button" class="rail-mode" data-skill-mode="' + railEsc(rule.skill) + '" title="点一下切换：指定 / 触发 / 常驻">' + railModeLabel(mode) + '</button>'
+      + '<button type="button" class="rail-off" data-skill-off="' + railEsc(rule.skill) + '" title="卸下">×</button>'
+      + '</div>';
+  }).join('');
+
+  var globalRows = (ready ? railGlobalSkills(v) : []).map(function (item) {
+    var skill = skillById(item.skill) || { name: item.skill, description: '' };
+    var desc = String(skill.description || '').trim();
+    if (!desc || desc.length < 5 || /^[>·—\-\s]+$/.test(desc)) desc = '所有角色共用';
+    var label = item.mode === 'pin' ? '全局·常驻' : '全局·按需';
+    var tail = item.enforced
+      ? '<em class="rail-global-tag is-locked" title="全局强制：角色关不掉，要改得去全局规则里改">强制</em>'
+      : '<button type="button" class="rail-off" data-global-off="' + railEsc(item.skill) + '" title="这个角色不带它（其它角色不受影响）">×</button>';
+    return '<div class="rail-skill is-global">'
+      + '<span class="rail-skill-ic">' + railEsc(String(skill.name || item.skill).trim()[0] || '技') + '</span>'
+      + '<span class="rail-skill-main"><b>' + railEsc(skill.name || item.skill) + '</b><small>' + railEsc(desc) + '</small></span>'
+      + '<em class="rail-global-tag">' + label + '</em>'
+      + tail
+      + '</div>';
+  }).join('');
+
+  var addPanel = '';
+  if (railState.addSkill) {
+    var bound = bindings.map(function (rule) { return rule.skill; });
+    var cats = [];
+    SKILLS.forEach(function (skill) { if (skill.affinity && cats.indexOf(skill.affinity) < 0) cats.push(skill.affinity); });
+    var pool = SKILLS.filter(function (skill) {
+      if (skill.slot === 'prompt' || bound.indexOf(skill.id) >= 0) return false;
+      return !railState.skillCat || skill.affinity === railState.skillCat;
+    }).slice(0, 12);
+    addPanel = '<div class="rail-skill-pick">'
+      + '<div class="rail-chips"><button type="button" class="rail-chip' + (railState.skillCat ? '' : ' is-on') + '" data-skill-cat="">全部</button>'
+      + cats.slice(0, 8).map(function (cat) {
+        return '<button type="button" class="rail-chip' + (railState.skillCat === cat ? ' is-on' : '') + '" data-skill-cat="' + railEsc(cat) + '">' + railEsc(cat) + '</button>';
+      }).join('') + '</div>'
+      + '<div class="rail-pool">' + (pool.length ? pool.map(function (skill) {
+        return '<button type="button" class="rail-pool-card" data-skill-add="' + railEsc(skill.id) + '" title="' + railEsc(skill.description || skill.name) + '"><b>' + railEsc(skill.name) + '</b><small>' + railEsc(skill.affinity || '通用') + '</small></button>';
+      }).join('') : '<div class="rail-hint">这个分类没有可加的技能</div>') + '</div></div>';
+  }
+
+  var promptText = String(v.prompt || '');
+  var previewing = railState.promptPreview;
+  var mdRender = (window.CanvasAgentMarkdown && typeof window.CanvasAgentMarkdown.render === 'function')
+    ? window.CanvasAgentMarkdown.render(promptText) : railEsc(promptText);
+  var fieldBody = previewing
+    ? '<div class="rail-prompt-md ca-md">' + mdRender + '</div>'
+    : '<textarea class="rail-prompt" data-rail-prompt rows="4" spellcheck="false" placeholder="这个角色怎么做事，写在这里">' + railEsc(promptText) + '</textarea>';
+  var prompt = ready
+    ? '<div class="rail-prompt-head"><span>怎么做事 <i>' + promptText.trim().length + ' 字</i></span>'
+      + '<button type="button" class="rail-prompt-toggle" data-prompt-toggle="1">' + (previewing ? '编辑' : '预览') + '</button></div>'
+      + '<div class="md-field-wrap">' + fieldBody
+      + '<button type="button" class="md-expand" data-big-open="rail" title="放大查看 / 编辑" aria-label="放大查看 / 编辑">' + ICONS.expand + '</button></div>'
+      + '<div class="rail-prompt-foot"><button type="button" class="rail-btn" data-rail-prompt-save="1"' + (previewing ? ' disabled' : '') + '>保存提示词</button></div>'
+    : '<div class="rail-hint">正在读取这个角色的完整设定…</div>';
+
+  return head + (sheet || ('<div class="rail-scroll">'
+    + '<div class="rail-sec"><span>用什么模型</span>'
+    + '<label class="rail-field"><span>对话</span><select data-model="chat">' + railModelOptions(v.raw && v.raw.preferred_chat_model, false) + '</select></label>'
+    + '<label class="rail-field"><span>出图</span><select data-model="image">' + railModelOptions(v.raw && v.raw.preferred_image_model, true) + '</select></label>'
+    + '</div>'
+    + '<div class="rail-sec"><span>会什么技能 <i>' + (ready ? (bindings.length + railGlobalSkills(v).length) + ' 个' : '…') + '</i></span>'
+    + (ready ? '<div class="rail-skills">' + (skillRows + globalRows || '<div class="rail-hint">还没装技能</div>') + '</div>'
+      + '<button type="button" class="rail-add" data-skill-add-toggle="1">' + (railState.addSkill ? '收起' : '＋ 添加技能') + '</button>' + addPanel
+      : '<div class="rail-hint">读取中…</div>')
+    + '</div>'
+    + '<div class="rail-sec rail-sec--prompt">' + prompt + '</div>'
+    + moreFieldsHtml(v, ready)
+    + '<div class="rail-actions rail-actions--stack">'
+    + (railState.pickMode
+      ? '<button type="button" class="rail-btn is-primary" data-rail-pick="1">选这个角色</button>'
+      : '<button type="button" class="rail-btn is-primary" data-rail-active="1">' + (v.id === state.activeId ? '已启用' : '启用角色') + '</button>')
+    + '</div></div>'));
+}
+
+/* 模型下拉：原生 select，一眼看到全部渠道，不用再点开一层列表 */
+function railModelOptions(pref, isImage) {
+  var current = 'auto';
+  if (pref && pref.model) {
+    if (isImage) current = 'image\t' + pref.model;
+    else if (pref.provider && pref.provider !== 'auto') current = 'chat\t' + pref.provider + '\t' + pref.model;
+  }
+  var html = '<option value="auto"' + (current === 'auto' ? ' selected' : '') + '>自动（跟随当前）</option>';
+  if (isImage) {
+    (railState.imageModels || []).forEach(function (name) {
+      var value = 'image\t' + name;
+      html += '<option value="' + railEsc(value) + '"' + (current === value ? ' selected' : '') + '>' + railEsc(name) + '</option>';
+    });
+  } else {
+    (railState.models || []).forEach(function (group) {
+      html += '<optgroup label="' + railEsc(group.name || group.id) + '">';
+      (group.models || []).forEach(function (name) {
+        var value = 'chat\t' + group.id + '\t' + name;
+        html += '<option value="' + railEsc(value) + '"' + (current === value ? ' selected' : '') + '>' + railEsc(name) + '</option>';
+      });
+      html += '</optgroup>';
+    });
+  }
+  return html;
+}
+
+/* 详情页里那些「写清楚这个角色」的字段，收进侧栏折叠区 */
+function moreFieldsHtml(v, ready) {
+  if (!ready) return '';
+  var habits = (v.habits || []).map(function (item) {
+    var text = typeof item === 'string' ? item : (item && (item.name || item.text)) || '';
+    return text ? '<span class="rail-tag">' + railEsc(text) + '</span>' : '';
+  }).join('');
+  var tools = (v.tools || []).map(function (tool) {
+    return '<span class="rail-tag' + (tool.ok ? ' is-ok' : '') + '">' + railEsc(tool.name || tool.id) + '</span>';
+  }).join('');
+  var traits = (v.traits || [50, 50, 50, 50]).map(function (value, i) {
+    var pair = TRAITS[i] || ['', ''];
+    return '<label class="rail-trait"><span>' + railEsc(pair[0] + ' / ' + pair[1]) + '</span>'
+      + '<input type="range" min="0" max="100" step="5" value="' + Number(value || 0) + '" data-trait="' + i + '"></label>';
+  }).join('');
+  return '<details class="rail-more-box"><summary>更多设定（标准 / 特质 / 装备）</summary>'
+    + '<div class="rail-sec"><span>行为标准</span><textarea class="rail-prompt" data-rail-field="standards" rows="3">' + railEsc(v.standards || '') + '</textarea>'
+    + '<div class="rail-prompt-foot"><button type="button" class="rail-btn" data-field-save="standards">保存</button></div></div>'
+    + '<div class="rail-sec"><span>验收标准</span><textarea class="rail-prompt" data-rail-field="acceptance" rows="3">' + railEsc(v.acceptance || '') + '</textarea>'
+    + '<div class="rail-prompt-foot"><button type="button" class="rail-btn" data-field-save="acceptance">保存</button></div></div>'
+    + '<div class="rail-sec"><span>性格特质</span>' + traits
+    + '<div class="rail-prompt-foot"><button type="button" class="rail-btn" data-traits-save="1">保存特质</button></div></div>'
+    + '<div class="rail-sec"><span>习惯</span><div class="rail-tags">' + (habits || '<span class="rail-hint">没写习惯</span>') + '</div></div>'
+    + '<div class="rail-sec"><span>装备与工具</span><div class="rail-tags">' + (tools || '<span class="rail-hint">没接工具</span>') + '</div></div>'
+    + '</details>';
+}
+
+function selectRole(p) {
+  if (!p) return;
+  railState.selectedId = p.id;
+  railState.sheet = '';
+  railState.addSkill = false;
+  railState.skillCat = '';
+  renderRoster();
+  renderRails();
+  loadRailFull(p.id);
+}
+
+async function loadRailFull(id) {
+  if (!id || railState.full[id]) return;
+  try {
+    var full = await runLibraryRead('persona:'+id, () => api('/api/packs/personas/' + encodeURIComponent(id)));
+    railState.full[id] = full;
+    if (railState.selectedId === id) renderRails();
+  } catch (error) { showToast(error.message); }
+}
+
+function railLoadModels() {
+  if (railState.models !== null) return;
+  return runLibraryRead('models', () => api('/api/config')).then(function (data) {
+    railState.models = (data.api_providers || []).filter(function (item) {
+      return item && item.id && item.enabled !== false && (item.chat_models || []).length;
+    }).map(function (item) { return { id: item.id, name: item.name || item.id, models: (item.chat_models || []).slice() }; });
+    railState.imageModels = (data.image_models || []).slice();
+    if (railState.selectedId) renderRails();
+  }).catch(function () { railState.models = []; railState.imageModels = []; });
+}
+
+function railToggleMember(id) {
+  var team = railState.team;
+  var at = team.members.indexOf(id);
+  if (at >= 0) team.members.splice(at, 1);
+  else if (team.members.length >= RAIL_MAX) { showToast('最多 ' + RAIL_MAX + ' 人，先点掉一个'); return; }
+  else {
+    team.members.push(id);
+    if (!team.captain) team.captain = id;
+  }
+  if (team.captain && team.members.indexOf(team.captain) < 0) team.captain = team.members[0] || '';
+  renderRoster();
+  renderRails();
+}
+
+async function railLoadParties() {
+  try {
+    var data = await api('/api/packs/parties');
+    railState.parties = data.parties || [];
+  } catch (error) { railState.parties = []; }
+  try {
+    var saved = localStorage.getItem('islechain.chat.party') || '';
+    var party = railState.parties.find(function (item) { return item.id === saved; });
+    if (party) railState.team = { id: party.id, name: party.name || '', captain: party.captain || '', members: (party.members || []).slice(0, RAIL_MAX) };
+  } catch (error) {}
+}
+
+function railToggleMulti(id) {
+  var at = railState.multi.indexOf(id);
+  if (at >= 0) railState.multi.splice(at, 1);
+  else railState.multi.push(id);
+  renderRoster();
+  renderRails();
+}
+
+function railAddMulti() {
+  var team = railState.team;
+  var added = 0;
+  railState.multi.forEach(function (id) {
+    if (team.members.indexOf(id) >= 0) return;
+    if (team.members.length >= RAIL_MAX) return;
+    team.members.push(id);
+    if (!team.captain) team.captain = id;
+    added++;
+  });
+  var skipped = railState.multi.length - added;
+  railState.multi = [];
+  railState.multiMode = false;
+  showToast(added
+    ? ('加入 ' + added + ' 个角色' + (skipped ? '，' + skipped + ' 个没放进去（重复或满 6 人）' : ''))
+    : '没有可加入的角色');
+  renderRoster();
+  renderRails();
+}
+
+/* 拖进来 / 拖槽位换位都走这里：index 为空就追加到队尾 */
+function railAddAt(id, index) {
+  var team = railState.team;
+  if (!id || !personaById(id)) return;
+  var at = team.members.indexOf(id);
+  if (at >= 0) team.members.splice(at, 1);
+  if (team.members.length >= RAIL_MAX) {
+    showToast('最多 ' + RAIL_MAX + ' 人，先拖走一个');
+    renderRoster();
+    renderRails();
+    return;
+  }
+  var pos = (index == null || isNaN(index)) ? team.members.length : Math.max(0, Math.min(index, team.members.length));
+  team.members.splice(pos, 0, id);
+  if (!team.captain) team.captain = id;
+  railState.landedId = id;
+  renderRoster();
+  renderRails();
+}
+
+async function railSaveParty(forChat) {
+  var team = railState.team;
+  if (!team.members.length) { showToast('先点角色卡右上角 ＋ 加人'); return; }
+  var body = {
+    name: (team.name || '').trim() || ('小队 ' + (railState.parties.length + 1)),
+    captain: team.captain || team.members[0],
+    members: team.members.slice(0, RAIL_MAX),
+    handoff: 'captain'
+  };
+  try {
+    var saved = team.id
+      ? await api('/api/packs/parties/' + encodeURIComponent(team.id), 'PUT', Object.assign({ id: team.id }, body))
+      : await api('/api/packs/parties', 'POST', body);
+    railState.team = { id: saved.id, name: saved.name, captain: saved.captain || body.captain, members: (saved.members || body.members).slice(0, RAIL_MAX) };
+    var at = railState.parties.findIndex(function (item) { return item.id === saved.id; });
+    if (at >= 0) railState.parties[at] = saved; else railState.parties.push(saved);
+    if (forChat) {
+      try { localStorage.setItem('islechain.chat.party', railState.team.id); } catch (error) {}
+      showToast('已设为对话用的小队');
+      window.parent?.postMessage({ type: 'persona-library:party', party: railState.team }, '*');
+    } else showToast('小队已保存');
+  } catch (error) { showToast(error.message); }
+  renderRails();
+  renderRoster();
+}
+
+async function railSaveBindings(rules) {
+  var v = railPersona(railState.selectedId);
+  if (!v) return;
+  try {
+    var saved = await api('/api/packs/personas/' + encodeURIComponent(v.id), 'PUT', { name: v.name, skill_bindings: rules });
+    railState.full[v.id] = Object.assign({}, railState.full[v.id] || {}, saved, { skill_bindings: (saved && saved.skill_bindings) || rules });
+    if (personaById(v.id)) Object.assign(personaById(v.id), viewPersona(railState.full[v.id]), { tools: personaById(v.id).tools });
+    showToast('技能已更新');
+  } catch (error) { showToast(error.message); }
+  renderRails();
+}
+
+async function railSavePrompt(text) {
+  var v = railPersona(railState.selectedId);
+  if (!v) return;
+  try {
+    var saved = await api('/api/packs/personas/' + encodeURIComponent(v.id), 'PUT', { name: v.name, prompt: text });
+    railState.full[v.id] = Object.assign({}, railState.full[v.id] || {}, saved);
+    if (personaById(v.id)) Object.assign(personaById(v.id), viewPersona(railState.full[v.id]), { tools: personaById(v.id).tools });
+    showToast('提示词已保存');
+    railState.promptPreview = true;
+    // 指令变了，简介/分类/标签跟着重算，名册卡背才不会停在旧文案
+    api('/api/packs/personas/' + encodeURIComponent(v.id) + '/profile/digest', 'POST', { text: String(text || '') })
+      .then(function (data) {
+        railState.full[v.id] = Object.assign({}, railState.full[v.id] || {}, data.persona || {});
+        if (personaById(v.id)) Object.assign(personaById(v.id), viewPersona(railState.full[v.id]), { tools: personaById(v.id).tools });
+        renderRails();
+        renderRoster();
+      })
+      .catch(function () {});
+  } catch (error) { showToast(error.message); }
+  renderRails();
+}
+
+async function railSaveModel(raw, kind) {
+  var v = railPersona(railState.selectedId);
+  if (!v) return;
+  var isImage = kind === 'image';
+  var parts = String(raw || 'auto').split('\t');
+  var provider = isImage ? 'auto' : (parts[0] === 'chat' && parts[1] ? parts[1] : 'auto');
+  var model = isImage ? (parts[0] === 'image' ? (parts[1] || '') : '') : (parts[0] === 'chat' ? (parts[2] || '') : '');
+  try {
+    var field = isImage ? 'preferred_image_model' : 'preferred_chat_model';
+    var data = await api('/api/packs/personas/' + encodeURIComponent(v.id), 'PUT', { [field]: { provider, model } });
+    railState.full[v.id] = Object.assign({}, railState.full[v.id] || {}, { [field]: data[field] });
+    if (personaById(v.id)) {
+      personaById(v.id).raw = Object.assign({}, personaById(v.id).raw, { [field]: data[field] });
+    }
+    showToast('模型已切换');
+  } catch (error) { showToast(error.message); }
+  renderRails();
+}
+
+/* 侧栏里改简介 / 行为标准 / 验收标准 / 特质，只提交这一个字段 */
+async function railSaveField(field, value) {
+  var v = railPersona(railState.selectedId);
+  if (!v) return;
+  var payload = { name: v.name };
+  payload[field] = value;
+  try {
+    var saved = await api('/api/packs/personas/' + encodeURIComponent(v.id), 'PUT', payload);
+    railState.full[v.id] = Object.assign({}, railState.full[v.id] || {}, saved);
+    if (personaById(v.id)) Object.assign(personaById(v.id), viewPersona(railState.full[v.id]), { tools: personaById(v.id).tools });
+    showToast('已保存');
+  } catch (error) { showToast(error.message); }
+  renderRails();
+  renderRoster();
+}
+
+$('partyRail').addEventListener('click', function (event) {
+  var hit = function (sel) { return event.target.closest(sel); };
+  var partyBtn = hit('[data-party]');
+  if (partyBtn) {
+    var id = partyBtn.dataset.party || '';
+    var party = railState.parties.find(function (item) { return item.id === id; });
+    railState.team = party
+      ? { id: party.id, name: party.name || '', captain: party.captain || '', members: (party.members || []).slice(0, RAIL_MAX) }
+      : { id: '', name: '', captain: '', members: [] };
+    renderRoster();
+    renderRails();
+    return;
+  }
+  if (hit('[data-team-new]')) {
+    railState.team = { id: '', name: '', captain: '', members: [] };
+    renderRoster();
+    renderRails();
+    return;
+  }
+  var slot = hit('[data-slot]');
+  if (slot) {
+    railState.team.captain = slot.dataset.slot;
+    railState.selectedId = slot.dataset.slot;
+    renderRoster();
+    renderRails();
+    loadRailFull(slot.dataset.slot);
+    return;
+  }
+  if (hit('[data-slot-empty]')) { showToast('把角色卡拖进来，或点卡片右上角的 ＋'); return; }
+  if (hit('[data-multi-toggle]')) {
+    railState.multiMode = !railState.multiMode;
+    if (!railState.multiMode) railState.multi = [];
+    renderRoster();
+    renderRails();
+    return;
+  }
+  if (hit('[data-multi-add]')) { railAddMulti(); return; }
+  if (hit('[data-multi-clear]')) { railState.multi = []; renderRoster(); renderRails(); return; }
+  if (hit('[data-team-save]')) { railSaveParty(false); return; }
+  if (hit('[data-team-use]')) { railSaveParty(true); return; }
+});
+$('partyRail').addEventListener('input', function (event) {
+  if (event.target.hasAttribute('data-team-name')) railState.team.name = event.target.value;
+});
+
+/* 拖拽：卡片进槽位 / 槽位之间换位 */
+$('partyRail').addEventListener('dragstart', function (event) {
+  var slot = event.target.closest('.rail-slot[data-slot]');
+  if (!slot) return;
+  railState.dragId = slot.dataset.slot;
+  railState.dragFromSlot = slot.dataset.slot;
+  slot.classList.add('is-dragging');
+  try { event.dataTransfer.setData('text/plain', slot.dataset.slot); } catch (error) {}
+});
+$('partyRail').addEventListener('dragend', function () {
+  cleanDrag();
+});
+function cleanDrag() {
+  railState.dragId = '';
+  railState.dragFromSlot = '';
+  $('partyRail').classList.remove('is-dropzone');
+  document.querySelectorAll('.rail-slot.is-drop, .rail-slot.is-dragging').forEach(function (node) {
+    node.classList.remove('is-drop');
+    node.classList.remove('is-dragging');
+  });
+}
+$('partyRail').addEventListener('dragover', function (event) {
+  // 卡片一拖起来，整个左栏都是落点：以前只认槽位那一小块，拖到面板空白处浏览器直接判「不可放」，看着就像拖不进去
+  if (!railState.dragId) return;
+  var rail = $('partyRail');
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = railState.dragFromSlot ? 'move' : 'copy';
+  rail.classList.add('is-dropzone');
+  var slot = event.target.closest('[data-drop-index]');
+  var zone = event.target.closest('[data-drop-zone]');
+  if (!slot && zone) {
+    // 落在阵容区但没正中某格：按指针横向位置取最近的一格，落点仍然明确
+    var nodes = Array.prototype.slice.call(zone.querySelectorAll('[data-drop-index]'));
+    var best = null;
+    var dist = Infinity;
+    nodes.forEach(function (node) {
+      var rect = node.getBoundingClientRect();
+      var dx = Math.abs(rect.left + rect.width / 2 - event.clientX);
+      if (dx < dist) { dist = dx; best = node; }
+    });
+    slot = best;
+  }
+  if (slot && !slot.classList.contains('is-drop')) {
+    document.querySelectorAll('.rail-slot.is-drop').forEach(function (node) { node.classList.remove('is-drop'); });
+    slot.classList.add('is-drop');
+  }
+});
+$('partyRail').addEventListener('dragleave', function (event) {
+  var slot = event.target.closest('[data-drop-index]');
+  if (slot && !slot.contains(event.relatedTarget)) slot.classList.remove('is-drop');
+  if (!event.relatedTarget || !$('partyRail').contains(event.relatedTarget)) $('partyRail').classList.remove('is-dropzone');
+});
+$('partyRail').addEventListener('drop', function (event) {
+  var id = railState.dragId || (event.dataTransfer && event.dataTransfer.getData('text/plain'));
+  if (!id) return;
+  event.preventDefault();
+  event.stopPropagation();
+  var slot = event.target.closest('[data-drop-index]');
+  var index = slot ? Number(slot.dataset.dropIndex) : null;
+  cleanDrag();
+  railAddAt(id, index);
+});
+
+$('stage').addEventListener('click', function (event) {
+  var join = event.target.closest('[data-join]');
+  if (!join) return;
+  event.stopPropagation();
+  var id = join.dataset.join;
+  railToggleMember(id);
+  // 重渲染后按钮是新的，重新取一次再弹动
+  var next = $('stage').querySelector('[data-join="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+  popOnce(next);
+});
+
+/* 点空白处收起选中：只清选择，不动小队和角色数据 */
+document.addEventListener('click', function (event) {
+  if (event.target.closest('.roster-card-wrap, button, a, input, textarea, select, summary, label, [role="button"], [contenteditable="true"], #partyRail, #personaRail, .lib-rail, .toast')) return;
+  if (!railState.selectedId && !railState.multi.length) return;
+  railState.selectedId = '';
+  railState.multi = [];
+  railState.multiMode = false;
+  railState.lastPick = '';
+  railState.sheet = '';
+  railState.addSkill = false;
+  railState.skillCat = '';
+  renderRoster();
+  renderRails();
+});
+
+/* 点按反馈：加一次 is-pop，动画结束自己摘掉 */
+function popOnce(el) {
+  if (!el) return;
+  el.classList.remove('is-pop');
+  void el.offsetWidth;
+  el.classList.add('is-pop');
+  el.addEventListener('animationend', function () { el.classList.remove('is-pop'); }, { once: true });
+}
+
+$('personaRail').addEventListener('click', function (event) {
+  var hit = function (sel) { return event.target.closest(sel); };
+  var v = railPersona(railState.selectedId);
+  var fieldBtn = hit('[data-field-save]');
+  if (fieldBtn && v) {
+    var field = fieldBtn.dataset.fieldSave;
+    var area = $('personaRail').querySelector('[data-rail-field="' + field + '"]');
+    railSaveField(field, area ? area.value : '');
+    return;
+  }
+  if (hit('[data-traits-save]') && v) {
+    var traits = Array.prototype.map.call($('personaRail').querySelectorAll('[data-trait]'), function (input) {
+      return Number(input.value) || 0;
+    });
+    railSaveField('traits', traits);
+    return;
+  }
+  if (hit('[data-skill-add-toggle]')) { railState.addSkill = !railState.addSkill; renderRails(); return; }
+  var catBtn = hit('[data-skill-cat]');
+  if (catBtn) { railState.skillCat = catBtn.dataset.skillCat || ''; renderRails(); return; }
+  var modeBtn = hit('[data-skill-mode]');
+  if (modeBtn && v) {
+    var rules = (v.raw.skill_bindings || []).filter(function (rule) { return rule && rule.enabled !== false; });
+    var target = rules.find(function (rule) { return rule.skill === modeBtn.dataset.skillMode; }) || {};
+    var lib = window.PersonaSkillLoadout;
+    var catalog = SKILLS.map(function (skill) { return { name: skill.id, displayName: skill.name, description: skill.description, affinity: skill.affinity, slot: skill.slot }; });
+    if (lib) railSaveBindings(lib.toggleBinding({ skill_bindings: rules }, modeBtn.dataset.skillMode, railNextMode(target.mode || 'auto'), catalog));
+    return;
+  }
+  var addBtn = hit('[data-skill-add]');
+  if (addBtn && v) {
+    var lib2 = window.PersonaSkillLoadout;
+    var rules2 = (v.raw.skill_bindings || []).filter(function (rule) { return rule && rule.enabled !== false; });
+    var catalog2 = SKILLS.map(function (skill) { return { name: skill.id, displayName: skill.name, description: skill.description, affinity: skill.affinity, slot: skill.slot }; });
+    if (lib2) railSaveBindings(lib2.toggleBinding({ skill_bindings: rules2 }, addBtn.dataset.skillAdd, 'auto', catalog2));
+    return;
+  }
+  var offBtn = hit('[data-skill-off]');
+  if (offBtn && v) {
+    var rest = (v.raw.skill_bindings || []).filter(function (rule) { return rule && rule.skill !== offBtn.dataset.skillOff; });
+    railSaveBindings(rest);
+    return;
+  }
+  /* 全局技能对这个角色说不：写一条 enabled:false 的同名绑定，合并时角色优先级更高 */
+  var globalOff = hit('[data-global-off]');
+  if (globalOff && v) {
+    var keep = (v.raw.skill_bindings || []).filter(function (rule) { return rule && rule.skill !== globalOff.dataset.globalOff; });
+    railSaveBindings(keep.concat([{ skill: globalOff.dataset.globalOff, mode: 'auto', enabled: false, keywords: [] }]));
+    return;
+  }
+  var toggle = hit('[data-prompt-toggle]');
+  if (toggle) {
+    railState.promptPreview = !railState.promptPreview;
+    $('personaRail').innerHTML = personaRailHtml();
+    if (typeof mountRailPortraits === 'function') mountRailPortraits($('personaRail'));
+    return;
+  }
+  var bigOpen = hit('[data-big-open="rail"]');
+  if (bigOpen) {
+    var bigArea = $('personaRail').querySelector('[data-rail-prompt]');
+    var text = bigArea ? bigArea.value : String((v && v.prompt) || '');
+    var tmp = document.createElement('textarea');
+    tmp.value = text;
+    tmp.onchange = function () { railSavePrompt(tmp.value); };
+    openBigText('怎么做事 · 放大编辑', tmp, function () {
+      $('personaRail').innerHTML = personaRailHtml();
+      if (typeof mountRailPortraits === 'function') mountRailPortraits($('personaRail'));
+    });
+    return;
+  }
+  var saveBtn = hit('[data-rail-prompt-save]');
+  if (saveBtn) {
+    var area = $('personaRail').querySelector('[data-rail-prompt]');
+    if (area && v) railSavePrompt(area.value);
+    return;
+  }
+  if (hit('[data-rail-detail]') && v) { openRole(v, 'skills'); return; }
+  if (hit('[data-rail-active]') && v) {
+    state.activeId = v.id;
+    try { localStorage.setItem('islechain-active-persona', v.id); } catch (error) {}
+    showToast('已启用 ' + v.name);
+    render();
+    return;
+  }
+  if (hit('[data-rail-pick]') && v) {
+    var payload = { type: 'persona-library:pick', persona: { id: v.id, name: v.name, category: v.category }, party: railState.team };
+    window.parent?.postMessage(payload, '*');
+    showToast('已选择 ' + v.name);
+    return;
+  }
+});
+$('personaRail').addEventListener('change', function (event) {
+  var select = event.target.closest('select[data-model]');
+  if (!select || !railPersona(railState.selectedId)) return;
+  railSaveModel(select.value, select.dataset.model === 'image' ? 'image' : 'chat');
+});
+$('personaRail').addEventListener('input', function (event) {
+  var area = event.target;
+  if (!area.hasAttribute('data-rail-prompt')) return;
+  var v = railPersona(railState.selectedId);
+  var btn = $('personaRail').querySelector('[data-rail-prompt-save]');
+  if (btn && v) btn.disabled = area.value === (v.prompt || '');
+});
+
+window.PersonaLibrary = {
+  state: railState,
+  select: function (id) { selectRole(personaById(id)); },
+  team: function () { return railState.team; }
+};
+
 reload().then(() => {
-  const role = personaById(new URLSearchParams(location.search).get('persona'));
-  return role ? openRole(role, 'skills') : render();
-}).catch(error => { showToast(error.message); render(); });
+  const role = personaById(libraryEntry.get('persona'));
+  return role ? openRole(role, libraryEntry.get('tab') === 'prompt' ? 'prompt' : 'skills') : render();
+}).finally(() => document.documentElement.classList.remove('library-loading'))
+  .then(() => { railLoadModels(); return railLoadParties().then(renderRails); })
+  .catch(error => { showToast(error.message); render(); });
 </script>
 </body>
 </html>

@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<script src="/static/modules/text-dialog.js?v=99e29b38c31f87be"></script>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ComfyUI 设置</title>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
     <script>
         (function(){
             try {
@@ -26,8 +28,10 @@
 
     <script src="/static/i18n.js?v=c535b5800181c871"></script>
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+<script src="/static/modules/request-control.js?v=f8c1c5a9b3173774"></script>
+    <script src="/static/modules/settings-cards.js?v=b3cfdf232e73622b"></script>
     <style>
         /* 语义 token 统一映射到 studio-ui.css 契约（chrome 自动随深浅主题切换） */
         :root { --bg:var(--ui-bg); --panel:var(--ui-panel); --soft:var(--ui-soft); --line:var(--ui-line); --line-strong:var(--ui-line-strong); --text:var(--ui-text); --muted:var(--ui-muted); --faint:var(--ui-faint); --accent:var(--ui-accent); --accent-glow:var(--ui-accent-glow); --neon-cyan:var(--ui-accent); --neon-blue:var(--ui-accent-glow); }
@@ -325,7 +329,7 @@
             .image-lightbox img { max-width:92vw; }
         }
     </style>
-    <link rel="stylesheet" href="/static/setting/settings-kit.css?v=6387f5774a58dfc6">
+    <link rel="stylesheet" href="/static/setting/settings-kit.css?v=3f3cc4ea382ec3e6">
 </head>
 <body class="sk-settings-page" data-ui-kit="1">
     <div class="page">
@@ -454,80 +458,7 @@
     </div>
 
     <script>
-/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
-   语义与原生 prompt 对齐：
-     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
-     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
-     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
-   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
-   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
-function askText(o) {
-  o = o || {};
-  return new Promise(function (resolve) {
-    var opener = document.activeElement;
-    var dlg = document.createElement('dialog');
-    dlg.className = 'ui-modal';
-
-    var card = document.createElement('div');
-    card.className = 'ui-modal-card';
-
-    var head = document.createElement('div');
-    head.className = 'ui-modal-head';
-    head.textContent = o.title || '请输入';
-
-    var body = document.createElement('div');
-    body.className = 'ui-modal-body';
-    var input = document.createElement('input');
-    input.className = 'ui-input';
-    input.type = 'text';
-    input.style.width = '100%';
-    input.value = (o.value == null) ? '' : String(o.value);
-    if (o.placeholder) input.placeholder = o.placeholder;
-    body.appendChild(input);
-
-    var foot = document.createElement('div');
-    foot.className = 'ui-modal-foot';
-    var cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ui-btn ui-btn-ghost';
-    cancel.textContent = o.cancelText || '取消';
-    var ok = document.createElement('button');
-    ok.type = 'button';
-    ok.className = 'ui-btn ui-btn-primary';
-    ok.textContent = o.okText || '确定';
-    foot.appendChild(cancel);
-    foot.appendChild(ok);
-
-    card.appendChild(head);
-    card.appendChild(body);
-    card.appendChild(foot);
-    dlg.appendChild(card);
-    document.body.appendChild(dlg);
-
-    var settled = false;
-    function close(v) {
-      if (settled) return;
-      settled = true;
-      try { dlg.close(); } catch (e) {}
-      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
-      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
-      resolve(v);
-    }
-
-    cancel.addEventListener('click', function () { close(null); });
-    ok.addEventListener('click', function () { close(input.value); });
-    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
-    });
-
-    dlg.showModal();
-    input.focus();
-    try { input.select(); } catch (e) {}
-  });
-}
+const askText = StudioTextDialog.ask;
         function tr(key){ return window.StudioI18n ? window.StudioI18n.t(key) : key; }
         function tf(key, vars={}){
             return Object.entries(vars).reduce((text, [k,v]) => text.replaceAll(`{${k}}`, v), tr(key));
@@ -812,7 +743,12 @@ function askText(o) {
             }
         }
 
-        async function loadList(){
+        const runWorkflowTask = SettingsCards.gate();
+        let workflowRequestVersion = 0;
+        let workflowLoading = false;
+        let workflowRunning = false;
+        function loadList(){ return runWorkflowTask('list', performLoadList); }
+        async function performLoadList(){
             try {
                 const data = await fetch('/api/workflows').then(r=>r.json());
                 workflows = data.workflows || [];
@@ -845,11 +781,19 @@ function askText(o) {
         }
 
         async function selectWorkflow(name){
+            const requestVersion = ++workflowRequestVersion;
             selectedName = name;
+            workflowLoading = true;
+            currentWorkflow = null;
+            currentConfig = null;
             renderList();
             try {
                 setStatus(tr('comfy.loading'));
-                const data = await fetch(`/api/workflows/${encodeURIComponent(name)}`).then(r=>r.json());
+                const data = await fetch(`/api/workflows/${encodeURIComponent(name)}`).then(async r=>{
+                    if(!r.ok) throw new Error('工作流读取失败');
+                    return r.json();
+                });
+                if(requestVersion !== workflowRequestVersion || selectedName !== name) return;
                 currentWorkflow = data.workflow;
                 currentConfig = data.config || { title:name.replace('.json',''), fields:[] };
                 if(!currentConfig.fields) currentConfig.fields = [];
@@ -871,9 +815,13 @@ function askText(o) {
                 renderEditor();
                 renderPreview();
                 // 新工作流加载后自动适配窗口
-                setTimeout(() => graphFit(), 50);
+                setTimeout(() => { if(requestVersion === workflowRequestVersion) graphFit(); }, 50);
                 setStatus('');
-            } catch(e){ setStatus(tr('comfy.openFailed')); console.error(e); }
+            } catch(e){
+                if(requestVersion !== workflowRequestVersion || selectedName !== name) return;
+                currentWorkflow = null; currentConfig = null;
+                setStatus(tr('comfy.openFailed')); console.error(e);
+            } finally { if(requestVersion === workflowRequestVersion) workflowLoading = false; }
         }
 
         function fieldFor(node, input){
@@ -1433,7 +1381,7 @@ function askText(o) {
                 : '';
             previewCard.innerHTML = `
                 ${fieldsHtml}
-                <button id="runBtn" class="run-btn" type="button" onclick="onRun()">
+                <button id="runBtn" class="ui-btn run-btn" type="button" onclick="onRun()">
                     <i data-lucide="play" class="w-4 h-4"></i><span>${tr('comfy.runTest')}</span>
                 </button>
                 ${resultHtml}
@@ -1559,7 +1507,7 @@ function askText(o) {
                                 <div class="mini-settings-list">
                                     ${settingFields.length ? settingFields.map(f => renderMiniField(f)).join('') : `<div class="preview-empty" style="padding:16px 10px">${tr('comfy.otherParamsHere')}</div>`}
                                 </div>
-                                <button id="runBtn" class="run-btn mini-run" type="button" onclick="onRun()">
+                                <button id="runBtn" class="ui-btn run-btn mini-run" type="button" onclick="onRun()">
                                     <i data-lucide="play" class="w-4 h-4"></i><span>${tr('comfy.runTest')}</span>
                                 </button>
                             </div>
@@ -1751,28 +1699,34 @@ function askText(o) {
         }
 
         async function onRun(){
-            if(!selectedName || !currentConfig) return;
+            if(workflowLoading || workflowRunning || !selectedName || !currentConfig) return;
+            workflowRunning = true;
+            const requestVersion = workflowRequestVersion;
+            const runName = selectedName;
             const btn = document.getElementById('runBtn');
-            if(btn){ btn.disabled = true; btn.querySelector('span').textContent = tr('comfy.runningTest'); }
+            if(btn) UIKit.busy(btn, true, tr('comfy.runningTest'));
             setStatus(tr('comfy.runningTest'));
             try {
                 const runFields = workspaceMode === 'canvas' ? fieldsFromMiniCanvas() : previewValues;
-                const res = await fetch(`/api/workflows/${encodeURIComponent(selectedName)}/run`, {
+                const res = await fetch(`/api/workflows/${encodeURIComponent(runName)}/run`, {
                     method:'POST',
                     headers:{'Content-Type':'application/json'},
                     body:JSON.stringify({ fields:runFields, config:currentConfig, client_id:'workflow-test' })
                 });
                 if(!res.ok) throw new Error((await res.json()).detail || tr('comfy.runFailed'));
                 const data = await res.json();
+                if(requestVersion !== workflowRequestVersion || selectedName !== runName) return;
                 runResult = data.images?.[0] || null;
                 renderPreview();
                 renderWorkspaceView();
                 setStatus(tr('comfy.runSuccess'));
             } catch(e){
+                if(requestVersion !== workflowRequestVersion || selectedName !== runName) return;
                 UIKit.toast(e.message || tr('comfy.runFailed'), { type: 'error' });
                 setStatus(tr('comfy.runFailed'));
             } finally {
-                if(btn){ btn.disabled = false; btn.querySelector('span').textContent = tr('comfy.runTest'); }
+                workflowRunning = false;
+                if(btn) UIKit.busy(btn, false);
             }
         }
 
@@ -1818,7 +1772,7 @@ function askText(o) {
         }
 
         async function onSave(){
-            if(!selectedName || !currentConfig) return;
+            if(workflowLoading || !selectedName || !currentConfig) return;
             // 校验
             for(const f of currentConfig.fields){
                 if(!f.name || !f.name.trim()){

@@ -1,0 +1,103 @@
+/* 角色立绘图库 —— 本页独有布局。颜色/圆角/字重一律取 studio-ui.css 的 --ui-* 变量，
+   控件外观交给 ui-kit.css，这里只写「网格、卡片内部、缩略图底色」这类布局。 */
+
+.cl-shell { min-height: 100vh; background: var(--ui-bg); color: var(--ui-text); }
+
+.cl-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 10px 18px 8px;
+  background: color-mix(in srgb, var(--ui-panel) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ui-line);
+}
+
+.cl-filters { display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px; }
+.cl-filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cl-filter-row > .cl-label { font-size: 11.5px; color: var(--ui-muted); min-width: 26px; }
+/* 筛选条按本页密度收窄一点（只调尺寸，颜色仍由 ui-kit 决定） */
+.cl-filters .ui-seg { gap: 2px; }
+.cl-filters .ui-seg button { height: 24px; padding: 0 8px; font-size: 11.5px; }
+.cl-head .ui-toolbar-title { font-size: 15px; }
+.cl-head .ui-toolbar-sub { font-size: 11.5px; margin-top: 2px; }
+/* 被主应用以 iframe 内嵌时，标题由外层弹窗给，这里省掉一层 */
+.cl-shell.is-embed .ui-toolbar-title { display: none; }
+.cl-shell.is-embed .cl-head { padding-top: 8px; }
+
+.cl-grid {
+  padding: 14px 18px 40px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+
+.cl-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r);
+  background: var(--ui-panel);
+  transition: border-color var(--ui-t), transform var(--ui-t);
+}
+.cl-card:hover { border-color: var(--ui-line-strong); transform: translateY(-2px); }
+
+/* 棋盘格用两档软色，随主题明暗自动变 */
+.cl-thumb {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  background-image:
+    linear-gradient(45deg, var(--ui-soft) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--ui-soft) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--ui-soft) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--ui-soft) 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  background-color: var(--ui-panel);
+}
+.cl-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* 删除按钮只占缩略图区右下角，不压下面的名字；两段式：删除 -> 确认删除 */
+.cl-del {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-panel) 78%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--ui-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--ui-t-fast), color var(--ui-t-fast), border-color var(--ui-t-fast);
+}
+.cl-card:hover .cl-del,
+.cl-card:focus-within .cl-del,
+.cl-del.is-armed { opacity: 1; }
+.cl-del:hover { color: var(--ui-text); border-color: var(--ui-line-strong); }
+.cl-del.is-armed { color: var(--ui-error, #a53c3c); border-color: var(--ui-error, #a53c3c); }
+.cl-del:disabled { cursor: default; opacity: .5; }
+/* 触屏没有 hover：按钮常显，否则点不到 */
+@media (hover: none) {
+  .cl-del { opacity: .85; }
+}
+
+/* 卡片只显示角色名，分类信息放进 title 气泡 */
+.cl-name {
+  padding: 6px 8px 7px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ui-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid var(--ui-line);
+}
+
+.cl-empty { padding: 60px 20px; text-align: center; color: var(--ui-muted); }

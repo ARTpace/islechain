@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12141a">
+<title>IsleChain · 手机</title>
+<link rel="stylesheet" href="/static/css/mobile.css?v=237e41869dbddcf3">
+</head>
+<body>
+<section id="pairView" class="pair-view" hidden>
+  <h1>IsleChain</h1>
+  <p class="lead">在电脑上打开「手机配对」页，把 6 位配对码填进来。</p>
+  <form id="pairForm">
+    <label>配对码<input id="pairCodeInput" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"></label>
+    <label>设备名<input id="pairNameInput" maxlength="40" placeholder="我的手机"></label>
+    <p class="err" id="pairError" hidden></p>
+    <button type="submit" id="pairSubmit">配对并进入</button>
+  </form>
+  <p class="foot">配对后这台手机会拿到一个设备令牌，电脑上可以随时吊销。</p>
+</section>
+
+<section id="chatView" class="chat-view" hidden>
+  <header>
+    <button type="button" id="convBtn" class="icon" aria-label="会话列表">☰</button>
+    <div class="title"><b>对话</b><span id="deviceLabel"></span></div>
+    <button type="button" id="newChatBtn" class="icon" aria-label="新对话">＋</button>
+  </header>
+  <div id="thread" class="thread"></div>
+  <form id="composer" class="composer">
+    <textarea id="promptInput" rows="1" placeholder="说点什么…" autocomplete="off"></textarea>
+    <button type="submit" id="sendBtn" aria-label="发送">发送</button>
+  </form>
+</section>
+
+<div id="convDrawer" class="drawer" hidden>
+  <div class="drawer-head"><span>最近对话</span><span class="grow"></span><button type="button" id="drawerClose">关闭</button></div>
+  <div id="convList" class="drawer-list"></div>
+</div>
+
+<script src="/static/js/mobile.js?v=5a3a01a27e159f3d" defer></script>
+</body>
+</html>

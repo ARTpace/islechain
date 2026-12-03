@@ -1,21 +1,24 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>通配符管理</title>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
+    <script src="/static/modules/request-control.js?v=f8c1c5a9b3173774"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
+    <script>(function(){try{if(location.search.indexOf('embed=1')>=0)document.documentElement.classList.add('embed');if(window.parent!==window)document.documentElement.classList.add('in-settings');}catch(e){}})();</script>
     <script>(function(){try{var t=localStorage.getItem('studio_theme')||localStorage.getItem('canvas_theme')||(window.STUDIO_DEFAULT_THEME || 'dark');if(t==='dark'){document.documentElement.classList.add('studio-theme-dark','theme-dark');}}catch(e){}})();</script>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
     <style>
         :root{--bg:var(--ui-bg);--text-main:var(--ui-text);--accent:var(--ui-accent);--card-bg:var(--ui-panel);--border:var(--ui-line);--text-sub:var(--ui-muted);--soft:var(--ui-soft);}
         body{background:var(--bg);color:var(--text-main);font-family:'Inter',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;margin:0;min-height:100vh;overflow-y:auto;}
@@ -85,11 +88,6 @@
         .warn{background:rgba(245, 158, 11, .08);border:1px solid rgba(245, 158, 11, .2);color:#f59e0b;padding:8px 10px;border-radius:8px;font-size:11.5px;font-weight:600;margin-bottom:10px;}
         .warn ul{margin:4px 0 0 18px;padding:0;}
 
-        .toast{position:fixed;top:20px;right:20px;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;z-index:9999;transform:translateX(140%);transition:transform .25s ease;box-shadow:0 10px 30px rgba(0, 0, 0, .18);}
-        .toast.show{transform:translateX(0);}
-        .toast.success{background:#10b981;color:var(--ui-text);}
-        .toast.error{background:#ef4444;color:var(--ui-text);}
-        .toast.info{background:var(--ui-accent);color:var(--ui-text);}
 
         .empty-state{padding:20px;text-align:center;color:var(--text-sub);font-size:12px;}
 
@@ -109,7 +107,6 @@
             .field input, .field textarea { min-width:0; max-width:100%; box-sizing:border-box; }
             .card-title { flex-wrap:wrap; gap:6px; }
             .pick-line .k { overflow-wrap:anywhere; max-width:40%; }
-            .toast { max-width:calc(100vw - 28px); right:14px; box-sizing:border-box; overflow-wrap:anywhere; }
             .wc-item .del { opacity:.7; flex-shrink:0; }
             .field input, .field textarea { min-height:40px; }
             .btn { min-height:40px; }
@@ -215,19 +212,16 @@
     </div>
 </div>
 
-<div class="toast" id="toast"></div>
 
 <script>
 (function(){
     'use strict';
 
     const $ = (id) => document.getElementById(id);
+    let activeToast;
     const toast = (msg, type='info', ms=2200) => {
-        const el = $('toast');
-        el.textContent = msg;
-        el.className = 'toast show ' + type;
-        clearTimeout(toast._t);
-        toast._t = setTimeout(() => el.classList.remove('show'), ms);
+        if (activeToast) activeToast.close();
+        activeToast = UIKit.toast(msg, {type: type === 'success' ? 'ok' : type, timeout: ms});
     };
 
     const auth = () => ({ 'Authorization': 'Bearer ' + (window.AUTH_TOKEN || '') });
@@ -255,6 +249,9 @@
     let allTypes = [];            // [{name, count, builtin, selected}]
     let editing = null;           // 当前正在编辑的类型名（null = 新建）
     let selected = new Set();     // 多选（参与随机组合）
+    const runRead = RequestControl.gate();
+    const runAction = RequestControl.gate();
+    let editorVersion = 0, editorLoading = false, saving = false;
 
     // === 渲染列表 ===
     function renderList(){
@@ -325,7 +322,9 @@
     });
 
     // === 加载列表 ===
-    async function loadList(){
+    function loadList(){ return runRead('list', performLoadList); }
+    async function performLoadList(){
+        UIKit.busy($('btnReload'), true, '读取中');
         try {
             const data = await api('GET', '/api/wildcards');
             const list = [];
@@ -340,11 +339,12 @@
             renderList();
         } catch(err) {
             $('wcList').innerHTML = `<div class="empty-state">加载失败：${escapeHtml(err.message)}<br><button type="button" class="btn btn-ghost" data-retry style="margin-top:8px;">重试</button></div>`;
-        }
+        } finally { UIKit.busy($('btnReload'), false); }
     }
 
     // === 编辑器 ===
     function clearEditor(){
+        editorVersion++; editorLoading = false;
         editing = null;
         $('wcName').value = '';
         $('wcName').disabled = false;
@@ -354,8 +354,11 @@
         renderList();
     }
     async function openEditor(name){
+        const version = ++editorVersion;
+        editorLoading = true;
         try {
-            const data = await api('GET', `/api/wildcards/${encodeURIComponent(name)}`);
+            const data = await runRead('type:'+name, () => api('GET', `/api/wildcards/${encodeURIComponent(name)}`));
+            if (version !== editorVersion) return;
             editing = name;
             $('wcName').value = name;
             $('wcName').disabled = true; // 重命名 = 另存为
@@ -369,8 +372,8 @@
             const len = ta.value.length;
             ta.setSelectionRange(len, len);
         } catch(err) {
-            toast('打开失败：' + err.message, 'error');
-        }
+            if (version === editorVersion) toast('打开失败：' + err.message, 'error');
+        } finally { if (version === editorVersion) editorLoading = false; }
     }
     function builtinSet(){
         const s = new Set();
@@ -380,20 +383,29 @@
 
     // === 保存 ===
     async function save(asNew){
+        if (saving || editorLoading) return;
         const name = $('wcName').value.trim();
         const text = $('wcText').value;
+        const version = editorVersion;
         if (!name) { toast('请填写类型名', 'error'); return; }
         if (!/^[\w\-]+$/.test(name)) { toast('类型名只能含字母数字下划线中划线', 'error'); return; }
 
+        saving = true;
+        UIKit.busy($('btnSave'), true, '保存中');
+        UIKit.busy($('btnSaveNew'), true, '保存中');
+        const applySaved = r => {
+            if (version !== editorVersion || $('wcName').value.trim() !== name || $('wcText').value !== text) return;
+            editing = name;
+            $('wcName').disabled = true;
+            $('editingMeta').textContent = `（编辑：${name}）`;
+            $('editingCount').textContent = `${r.count} 条`;
+        };
         try {
             if (asNew) {
                 // 总是作为新类型
                 const r = await api('POST', '/api/wildcards', { name, text, overwrite: false });
                 toast(`已创建 ${r.name}（${r.count} 条）`, 'success');
-                editing = name;
-                $('wcName').disabled = true;
-                $('editingMeta').textContent = `（编辑：${name}）`;
-                $('editingCount').textContent = `${r.count} 条`;
+                applySaved(r);
             } else {
                 // 内置：仅提示禁止；否则更新或创建
                 if (builtinSet().has(name)) {
@@ -404,19 +416,13 @@
                 try {
                     const r = await api('PUT', `/api/wildcards/${encodeURIComponent(name)}`, { text });
                     toast(`已更新 ${r.name}（${r.count} 条）`, 'success');
-                    editing = name;
-                    $('wcName').disabled = true;
-                    $('editingMeta').textContent = `（编辑：${name}）`;
-                    $('editingCount').textContent = `${r.count} 条`;
+                    applySaved(r);
                 } catch(err) {
                     // 仅在 404（不存在）时降级为创建，其他错误（401/403/500/网络）直接透传
                     if (err.status === 404) {
                         const r = await api('POST', '/api/wildcards', { name, text, overwrite: false });
                         toast(`已创建 ${r.name}（${r.count} 条）`, 'success');
-                        editing = name;
-                        $('wcName').disabled = true;
-                        $('editingMeta').textContent = `（编辑：${name}）`;
-                        $('editingCount').textContent = `${r.count} 条`;
+                        applySaved(r);
                     } else {
                         throw err;
                     }
@@ -425,17 +431,25 @@
             await loadList();
         } catch(err) {
             toast('保存失败：' + err.message, 'error');
+        } finally {
+            saving = false;
+            UIKit.busy($('btnSave'), false);
+            UIKit.busy($('btnSaveNew'), false);
         }
     }
 
     // === 随机组合 ===
-    async function roll(){
+    function roll(){ return runAction('roll', performRoll); }
+    async function performRoll(){
         const names = Array.from(selected);
         if (!names.length) { toast('请先在左侧勾选至少一个类型', 'error'); return; }
         const seedRaw = $('seedInput').value.trim();
         const seed = seedRaw === '' ? null : Number(seedRaw);
+        const isCurrent = () => JSON.stringify(Array.from(selected)) === JSON.stringify(names) && $('seedInput').value.trim() === seedRaw;
+        UIKit.busy($('btnRoll'), true, '生成中');
         try {
             const r = await api('POST', '/api/wildcards/roll', { names, seed: Number.isFinite(seed) ? seed : null });
+            if (!isCurrent()) return;
             const box = $('resultBox');
             if (r.combined) {
                 box.classList.remove('empty');
@@ -456,8 +470,8 @@
             pb.classList.remove('empty');
             pb.innerHTML = lines.join('') || '<span style="color:var(--text-sub);">无</span>';
         } catch(err) {
-            toast('生成失败：' + err.message, 'error');
-        }
+            if (isCurrent()) toast('生成失败：' + err.message, 'error');
+        } finally { UIKit.busy($('btnRoll'), false); }
     }
 
     function escapeHtml(s){
@@ -472,15 +486,18 @@
     }
 
     // === 语法校验 ===
-    async function validate(){
+    function validate(){ return runAction('validate', performValidate); }
+    async function performValidate(){
         const t = $('validateInput').value;
         if (!t.trim()) { toast('请输入待校验的文本', 'error'); return; }
+        UIKit.busy($('btnValidate'), true, '校验中');
         try {
             // validate 与 resolve 并行请求，降低延迟
             const [r, prev] = await Promise.all([
                 api('POST', '/api/wildcards/validate', { text: t }),
                 api('POST', '/api/wildcards/resolve', { text: t }).catch(() => null)
             ]);
+            if ($('validateInput').value !== t) return;
             const box = $('validateBox');
             if (!r.warnings || !r.warnings.length) {
                 box.classList.remove('empty');
@@ -494,8 +511,8 @@
                 box.innerHTML += `<div style="margin-top:8px;color:var(--text-sub);">解析示例：<br><span style="color:var(--accent);">${escapeHtml(prev.resolved)}</span></div>`;
             }
         } catch(err) {
-            toast('校验失败：' + err.message, 'error');
-        }
+            if ($('validateInput').value === t) toast('校验失败：' + err.message, 'error');
+        } finally { UIKit.busy($('btnValidate'), false); }
     }
 
     // === 事件绑定 ===
@@ -503,6 +520,7 @@
     $('btnNew').onclick = clearEditor;
     $('btnSave').onclick = () => save(false);
     $('btnSaveNew').onclick = () => {
+        if (saving || editorLoading) return;
         // 另存为新类型：先清空名称并启用、聚焦，方便用户输入新名字
         if (editing) {
             $('wcName').disabled = false;

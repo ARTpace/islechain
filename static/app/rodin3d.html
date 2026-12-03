@@ -1,15 +1,17 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D 生成</title>
 <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+    <script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
 <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ui-bg, #0d0f12); color: var(--ui-text, #e8eaee); font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -196,7 +198,7 @@
 
     <div class="panel-body">
       <div class="seg two" id="channelSeg" aria-label="调用通道" hidden>
-        <button type="button" data-channel="webai2api" class="is-active">webai2api</button>
+        <button type="button" data-channel="webai2api" class="is-active">WebGate</button>
         <button type="button" data-channel="api">API · Tripo</button>
       </div>
       <section id="tripoControls" hidden aria-label="Tripo API"></section>
@@ -259,7 +261,7 @@
         <textarea id="promptInput" placeholder="描述材质、风格或要保留的细节"></textarea>
       </div>
 
-      <button type="button" id="genBtn" class="primary" disabled>
+      <button type="button" id="genBtn" class="ui-btn primary" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5Z"/><path d="M3 8v9l9 5 9-5V8"/></svg>
         <span id="genLabel">立即生成</span>
       </button>
@@ -323,7 +325,7 @@
 
   <div class="modal" id="connModal" hidden>
     <div class="modal-card">
-      <h3>webai2api 连接</h3>
+      <h3>WebGate 连接</h3>
       <div class="field">
         <div class="label">服务地址</div>
         <input type="text" id="baseInput" placeholder="http://127.0.0.1:3005">
@@ -369,6 +371,7 @@
 
   function updateActions() {
     var topology = state.mode === 'topology';
+    UIKit.busy($('genBtn'), state.busy, '3D 任务处理中');
     $('genBtn').disabled = state.busy || !(topology ? state.model : state.image);
     $('precheckBtn').disabled = state.busy || !(topology ? state.model : state.image);
     $('useCurrentBtn').disabled = state.busy || !state.loadedTaskId || state.loadedBytes > 24 * 1048576;
@@ -432,9 +435,7 @@
     this.classList.toggle('on', enabled);
     updateActions();
   });
-  $('faceCountInput').addEventListener('input', function () {
-    $('faceCountValue').textContent = Number(this.value).toLocaleString();
-  });
+  var faceRange = UIKit.range($('faceCountInput'), {output:'faceCountValue',format:value => value.toLocaleString()});
   $('modelInput').addEventListener('change', function () {
     var file = $('modelInput').files[0];
     if (!file || state.busy) return;
@@ -462,12 +463,8 @@
     box.textContent = '[' + stamp + '] ' + text + '\n' + box.textContent.split('\n').slice(0, 5).join('\n');
   }
 
-  function setProgress(pct, text) {
-    $('progressWrap').hidden = false;
-    $('progressFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
-    $('progressPercent').textContent = Math.round(pct) + '%';
-    if (text !== undefined) $('progressStatus').textContent = text;
-  }
+  var rodinProgress = ComfyProgress.create({container:'progressWrap',fill:'progressFill',percent:'progressPercent',status:'progressStatus'}, {visibility:'hidden'});
+  function setProgress(pct, text) { rodinProgress.show(); rodinProgress.paint(pct, text); }
 
   function fmtSize(bytes) {
     var n = Number(bytes) || 0;
@@ -512,7 +509,7 @@
       if (waiter && data.blob) { delete captureWaiters[data.requestId]; waiter(data.blob); }
     } else if (data.type === 'model-error') {
       log('预览加载失败：' + (data.message || '未知原因'));
-      setProgress(92, '预览加载失败，可下载后本地查看');
+      setProgress(null, '预览加载失败，可下载后本地查看');
     }
   });
 
@@ -535,6 +532,7 @@
       state.effort = input.effort || 'medium';
       state.topology = input.quad ? 'quad' : 'triangle';
       $('faceCountInput').value = input.faces || 20000;
+      faceRange.sync();
       $('adaptiveFaces').setAttribute('aria-checked', String(!!input.adaptive));
       $('promptInput').value = input.prompt || '';
       state.maxCredits = input.maxCredits;
@@ -702,7 +700,7 @@
     $('stFaces').textContent = '—';
     $('stVerts').textContent = '—';
     $('stSize').textContent = '—';
-    setProgress(6, '正在提交…');
+    setProgress(null, '正在提交…');
     log('提交任务（' + state.effort + '）…');
 
     var body = { image: state.image, provider: state.provider, effort: state.effort,
@@ -720,7 +718,7 @@
     }).then(function (data) {
       state.taskId = data.id;
       log('已受理，任务号 ' + data.id);
-      setProgress(12, '任务已排队');
+      setProgress(null, '任务已排队');
       poll();
     }).catch(function (error) {
       state.busy = false;
@@ -728,7 +726,7 @@
       $('genBtn').disabled = false;
       setGenLabel('重新生成');
       var reason = String(error.message || '未知错误').slice(0, 120);
-      setProgress(0, '提交失败 · ' + reason);
+      setProgress(null, '提交失败 · ' + reason);
       log('提交失败：' + reason);
     });
   }
@@ -748,7 +746,7 @@
     state.taskProvider = 'hunyuan';
     $('redoRow').hidden = true;
     updateActions();
-    setProgress(5, dryRun ? '正在免费预检…' : '正在提交拓扑…');
+    setProgress(null, dryRun ? '正在免费预检…' : '正在提交拓扑…');
     var body = { topology: state.topology, dry_run: dryRun,
       idempotency_key: 'canvas-topology-' + crypto.randomUUID() };
     if (faceCount !== null) body.face_count = faceCount;
@@ -769,7 +767,7 @@
     }).catch(function (error) {
       state.busy = false;
       updateActions();
-      setProgress(0, '提交失败：' + error.message);
+      setProgress(null, '提交失败：' + error.message);
       log('提交失败：' + error.message + '；若连接中断，请先检查混元网站资产记录');
     });
   }
@@ -816,28 +814,23 @@
             setProgress(100, '预检通过，未消耗生成额度');
             log('预检通过；点击正式生成按钮才会生成并消耗额度');
           } else if (status === 'preview_ready') {
-            setProgress(70, '只拿到预览链接，未取到网格');
+            setProgress(null, '只拿到预览链接，未取到网格');
           } else if (status === 'failed') {
-            setProgress(0, '失败 · ' + (task.error || '未知原因'));
+            setProgress(null, '失败 · ' + (task.error || '未知原因'));
             log('生成失败：' + String(task.error || '未知原因').slice(0, 160));
           } else {
-            setProgress(60, '提交状态不确定，请先检查网站，勿重复提交');
+            setProgress(null, '提交状态不确定，请先检查网站，勿重复提交');
             log('提交状态不确定：' + String(task.error || '未返回原因').replace(/\s+/g, ' ').slice(0, 160));
             if (task.hint) log('提示：' + String(task.hint).slice(0, 160));
           }
           return;
         }
 
-        var pct = 15;
-        if (status === 'running') pct = 30;
-        if (task.stage === 'submitting') pct = 22;
-        if (task.stage === 'waiting_for_preview') pct = 55;
-        if (task.stage === 'decoding_mesh') pct = 88;
-        setProgress(pct, (STATUS_TEXT[status] || status || '处理中') + (STAGE_TEXT[task.stage] ? ' · ' + STAGE_TEXT[task.stage] : ''));
+        setProgress(null, (STATUS_TEXT[status] || status || '处理中') + (STAGE_TEXT[task.stage] ? ' · ' + STAGE_TEXT[task.stage] : ''));
         state.timer = setTimeout(poll, 3000);
       })
       .catch(function (error) {
-        setProgress(0, '查询失败：' + error.message);
+        setProgress(null, '查询失败：' + error.message);
         state.timer = setTimeout(poll, 6000);
       });
   }
@@ -850,7 +843,7 @@
     state.resultTaskId = taskId;
     updateActions();
     $('resultBox').hidden = false;
-    setProgress(95, '取回 GLB…');
+    setProgress(null, '取回 GLB…');
     loadHistory();
     refreshRedo();
 
@@ -864,11 +857,11 @@
         state.loadedBytes = buffer.byteLength;
         updateActions();
         $('stSize').textContent = fmtSize(buffer.byteLength);
-        setProgress(98, '载入预览…');
+        setProgress(null, '载入预览…');
         return loadIntoViewer(buffer);
       })
       .catch(function (error) {
-        setProgress(90, '文件取回失败：' + error.message);
+        setProgress(null, '文件取回失败：' + error.message);
         log('文件取回失败：' + error.message + '（任务 ' + taskId + ' 仍可在历史里重试）');
       }).then(function () {
         state.busy = false;
@@ -902,7 +895,7 @@
     $('genBtn').disabled = true;
     setGenLabel('重做中…');
     $('downloadBtn').disabled = true;
-    setProgress(10, '正在提交重做…');
+    setProgress(null, '正在提交重做…');
     log('重做几何…');
     fetch('/api/rodin3d/redo', {
       method: 'POST',
@@ -914,7 +907,7 @@
         state.taskId = data.id;
         $('redoLeft').textContent = '剩余 ' + data.left + '/' + (data.limit || 10) + ' 次';
         log('重做已受理（' + data.id + '），剩余 ' + data.left + ' 次');
-        setProgress(15, '重做已排队');
+        setProgress(null, '重做已排队');
         poll();
       })
       .catch(function (error) {
@@ -923,7 +916,7 @@
         $('genBtn').disabled = false;
         $('redoBtn').disabled = false;
         setGenLabel('重新生成');
-        setProgress(0, '重做失败：' + error.message);
+        setProgress(null, '重做失败：' + error.message);
         log('重做失败：' + error.message);
       });
   }
@@ -940,7 +933,7 @@
     $('resultBox').hidden = false;
     $('downloadBtn').disabled = false;
     if (state.image) setGenLabel('重新生成');
-    setProgress(20, '载入任务 ' + String(taskId).slice(0, 8) + '…');
+    setProgress(null, '载入任务 ' + String(taskId).slice(0, 8) + '…');
     fetch('/api/rodin3d/task/' + taskId, { cache: 'no-store' })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || ('HTTP ' + r.status)); return d; }); })
       .then(function (task) {
@@ -952,7 +945,7 @@
       .catch(function (error) {
         state.busy = false;
         updateActions();
-        setProgress(0, '载入失败：' + error.message);
+        setProgress(null, '载入失败：' + error.message);
       });
   }
 
@@ -1020,7 +1013,7 @@
       })
       .catch(function (error) {
         log('下载失败：' + error.message);
-        setProgress(0, '下载失败：' + error.message);
+        setProgress(null, '下载失败：' + error.message);
       })
       .then(function () {
         label.textContent = '下载 ' + (FORMAT_LABEL[state.downloadFmt] || String(state.downloadFmt).toUpperCase());
@@ -1189,6 +1182,7 @@
     state.provider = saved.provider === 'hunyuan' ? 'hunyuan' : 'hyper3d';
     state.topology = saved.topology === 'triangle' ? 'triangle' : 'quad';
     $('faceCountInput').value = saved.face_count || 20000;
+    faceRange.sync();
     document.querySelectorAll('#providerSeg button').forEach(function (button) {
       button.classList.toggle('is-active', button.dataset.provider === state.provider);
     });
@@ -1223,6 +1217,6 @@
 <link rel="stylesheet" href="/static/css/theme.css?v=88343b9319c3c55c">
 <link rel="stylesheet" href="/static/app/rodin3d-tripo.css?v=32dfa13bacd96b7c">
 <script src="/static/modules/image-generation-workflow.js?v=af4350028f49c3bc"></script>
-<script type="module" src="/static/app/rodin3d-tripo.js?v=aba16bdda77b67eb"></script>
+<script type="module" src="/static/app/rodin3d-tripo.js?v=7e96630a1038cf4f"></script>
 </body>
 </html>

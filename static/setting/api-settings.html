@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<script src="/static/modules/text-dialog.js?v=99e29b38c31f87be"></script>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>API 设置</title>
     <script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
     <script>
         (function(){
             try {
@@ -26,11 +28,13 @@
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
 
     <script src="/static/i18n.js?v=c535b5800181c871"></script>
-    <script src="/static/modules/model-availability.js?v=5f825fd5993f2e33"></script>
+    <script src="/static/modules/model-availability.js?v=1f56cd623c64d108"></script>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+<script src="/static/modules/request-control.js?v=f8c1c5a9b3173774"></script>
+    <script src="/static/modules/settings-cards.js?v=b3cfdf232e73622b"></script>
     <style>
         /* 语义 token 统一映射到 studio-ui.css 契约（chrome 自动随深浅主题切换） */
         :root { --bg:var(--ui-bg); --panel:var(--ui-panel); --soft:var(--ui-soft); --line:var(--ui-line); --line-strong:var(--ui-line-strong); --text:var(--ui-text); --muted:var(--ui-muted); --faint:var(--ui-faint); --accent:var(--ui-accent); --accent-glow:var(--ui-accent-glow); --neon-cyan:var(--ui-accent); --neon-blue:var(--ui-accent-glow); }
@@ -726,7 +730,7 @@
             .picker-summary { padding:12px 14px; }
         }
     </style>
-    <link rel="stylesheet" href="/static/setting/settings-kit.css?v=6387f5774a58dfc6">
+    <link rel="stylesheet" href="/static/setting/settings-kit.css?v=3f3cc4ea382ec3e6">
 </head>
 <body class="sk-settings-page" data-ui-kit="1">
     <form id="apiForm" style="display:contents" onsubmit="return false">
@@ -897,15 +901,15 @@
                             </label>
                             <!-- 验证操作行 -->
                             <div class="verify-action-row">
-                                <button id="testUrlBtn" class="action-btn icon-act" type="button" title="验证地址" onclick="testConnection()">
+                                <button id="testUrlBtn" class="ui-btn action-btn icon-act" type="button" title="验证地址" onclick="testConnection()">
                                     <i data-lucide="check-circle-2" class="w-4 h-4"></i><span data-i18n="api.testUrl">验证地址</span>
                                 </button>
-                                <button id="probeAsyncBtn" class="action-btn icon-act" type="button" title="验证协议" onclick="probeAsync()">
+                                <button id="probeAsyncBtn" class="ui-btn action-btn icon-act" type="button" title="验证协议" onclick="probeAsync()">
                                     <i data-lucide="radar" class="w-4 h-4"></i><span>验证协议</span>
                                 </button>
                                 <div class="field-frame protocol-selector-wrap" style="flex-shrink:0">
                                     <select id="protocolInput" style="height:34px;padding:0 10px;border:0;background:transparent;color:var(--text);outline:none;font-size:13px;font-weight:650;white-space:nowrap">
-                                        <option value="webai2api">WebAI2API 网页网关</option>
+                                        <option value="webai2api">WebGate 网页网关</option>
                                         <option value="openai" data-i18n="api.protocolOpenAI">OpenAI 兼容</option>
                                         <option value="apimart" data-i18n="api.protocolApimart">APIMart 异步</option>
                                         <option value="gemini" data-i18n="api.protocolGemini">Gemini 协议</option>
@@ -927,7 +931,7 @@
                                     </select>
                                 </div>
                                 <div id="modelsHead" class="models-toolbar-actions" aria-label="模型列表操作">
-                                    <button id="fetchModelsBtn" class="action-btn primary-btn icon-act" type="button" title="拉取模型" onclick="fetchModels()">
+                                    <button id="fetchModelsBtn" class="ui-btn action-btn primary-btn icon-act" type="button" title="拉取模型" onclick="fetchModels()">
                                         <i data-lucide="download-cloud" class="w-4 h-4"></i><span data-i18n="api.fetchModels">拉取模型</span>
                                     </button>
                                     <button id="openPickerBtn" class="action-btn icon-act" type="button" title="选择模型" onclick="openModelPicker()" disabled style="opacity:.5">
@@ -941,7 +945,7 @@
 
                     <section id="webaiGatewayPanel" class="block" hidden>
                         <div class="block-head"><div><div class="block-title">网页 AI 网关</div>
-                        <div class="block-desc">复用独立运行的 WebAI2API。登录账号和平台管理在原工具完成。</div></div></div>
+                        <div class="block-desc">复用独立运行的 WebGate。登录账号和平台管理在原工具完成。</div></div></div>
                         <div class="jimeng-actions">
                             <button class="action-btn" type="button" onclick="checkWebaiGateway(false)">检测连接</button>
                             <button class="action-btn primary-btn" type="button" onclick="checkWebaiGateway(true)">同步对话与生图模型</button>
@@ -1213,80 +1217,7 @@
     </div>
 
     <script>
-/* 单字段输入弹层（本批统一配方，逐字复制，不要改写结构/文案/语义）
-   语义与原生 prompt 对齐：
-     - 点「确定」或按 Enter  → resolve(input.value)（空串就返回空串，不做 trim/兜底）
-     - 点「取消」/ 按 Esc / 点遮罩 → resolve(null)
-     - 打开时焦点落在输入框并全选；关闭后焦点还给打开它的元素
-   视觉完全复用共享层 .ui-modal 系列类，不新增任何 CSS。
-   放在页面脚本顶部（或所在 IIFE 内）即可，函数名固定 askText。 */
-function askText(o) {
-  o = o || {};
-  return new Promise(function (resolve) {
-    var opener = document.activeElement;
-    var dlg = document.createElement('dialog');
-    dlg.className = 'ui-modal';
-
-    var card = document.createElement('div');
-    card.className = 'ui-modal-card';
-
-    var head = document.createElement('div');
-    head.className = 'ui-modal-head';
-    head.textContent = o.title || '请输入';
-
-    var body = document.createElement('div');
-    body.className = 'ui-modal-body';
-    var input = document.createElement('input');
-    input.className = 'ui-input';
-    input.type = 'text';
-    input.style.width = '100%';
-    input.value = (o.value == null) ? '' : String(o.value);
-    if (o.placeholder) input.placeholder = o.placeholder;
-    body.appendChild(input);
-
-    var foot = document.createElement('div');
-    foot.className = 'ui-modal-foot';
-    var cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'ui-btn ui-btn-ghost';
-    cancel.textContent = o.cancelText || '取消';
-    var ok = document.createElement('button');
-    ok.type = 'button';
-    ok.className = 'ui-btn ui-btn-primary';
-    ok.textContent = o.okText || '确定';
-    foot.appendChild(cancel);
-    foot.appendChild(ok);
-
-    card.appendChild(head);
-    card.appendChild(body);
-    card.appendChild(foot);
-    dlg.appendChild(card);
-    document.body.appendChild(dlg);
-
-    var settled = false;
-    function close(v) {
-      if (settled) return;
-      settled = true;
-      try { dlg.close(); } catch (e) {}
-      if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
-      if (opener && typeof opener.focus === 'function') { try { opener.focus(); } catch (e) {} }
-      resolve(v);
-    }
-
-    cancel.addEventListener('click', function () { close(null); });
-    ok.addEventListener('click', function () { close(input.value); });
-    dlg.addEventListener('cancel', function (e) { e.preventDefault(); close(null); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(null); });
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
-    });
-
-    dlg.showModal();
-    input.focus();
-    try { input.select(); } catch (e) {}
-  });
-}
+const askText = StudioTextDialog.ask;
         let providers = [];
         let selectedId = '';
         let selectedTranslate = false;
@@ -1656,16 +1587,23 @@ function askText(o) {
         function showVerifyResult(html){ const el = document.getElementById('verifyResult'); if(el){ el.style.display = 'block'; el.innerHTML = html; } }
         function clearVerifyResult(){ const el = document.getElementById('verifyResult'); if(el){ el.style.display = 'none'; el.innerHTML = ''; } }
 
-        async function probeAsync(){
+        const runProviderTask = SettingsCards.gate();
+        function probeAsync(){ return runProviderTask('probe', performProbeAsync); }
+        function testConnection(){ return runProviderTask('test', performTestConnection); }
+        function fetchModels(){ return runProviderTask('models', performFetchModels); }
+        function providerRequestIsCurrent(item, baseUrl, apiKey){
+            return provider() === item && baseInput.value.trim() === baseUrl && keyInput.value.trim() === apiKey;
+        }
+        async function performProbeAsync(){
             const item = provider();
             if(!item) return;
             const btn = document.getElementById('probeAsyncBtn');
             const baseUrl = baseInput.value.trim();
+            const apiKey = keyInput.value.trim();
             if(!baseUrl){ UIKit.toast('请先填写请求地址', { type: 'info' }); return; }
-            if(btn){ btn.disabled = true; btn.querySelector('span').textContent = '检测中...'; }
+            if(btn) UIKit.busy(btn, true, '正在检测');
             showVerifyResult(`<span style="color:var(--muted);font-size:11px;font-weight:700">正在检测协议类型...</span>`);
             try {
-                const apiKey = keyInput.value.trim();
                 const data = await fetch('/api/providers/probe-async', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
@@ -1674,6 +1612,7 @@ function askText(o) {
                     if(!r.ok) throw new Error((await r.json()).detail || '请求失败');
                     return r.json();
                 });
+                if(!providerRequestIsCurrent(item, baseUrl, apiKey)) return;
                 const isAsync = data.ok === true;
                 // 自动设置协议下拉
                 if(protocolInput){
@@ -1693,10 +1632,11 @@ function askText(o) {
                         <pre style="margin-top:6px;padding:10px 12px;border-radius:10px;background:var(--soft);border:1px solid var(--line-2);font-size:10.5px;font-family:ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;color:var(--text);max-height:200px;overflow:auto">${escapeHtml(rawJson)}</pre>
                     </details>`);
             } catch(e){
+                if(!providerRequestIsCurrent(item, baseUrl, apiKey)) return;
                 if(protocolInput){ protocolInput.value = 'openai'; protocolInput.dispatchEvent(new Event('change')); }
                 showVerifyResult(`<div style="font-size:11px;font-weight:800;color:#b45309">⚠ ${escapeHtml(e.message || String(e))}，协议已设为 OpenAI 兼容</div>`);
             } finally {
-                if(btn){ btn.disabled = false; btn.querySelector('span').textContent = '验证协议'; refreshIcons(); }
+                if(btn) UIKit.busy(btn, false);
             }
         }
 
@@ -1724,17 +1664,17 @@ function askText(o) {
                 status.textContent = '已连接 · 对话 ' + data.chat_models.length + ' 个 · 生图 ' + data.image_models.length + ' 个' + (sync ? ' · 已同步，请刷新生成页面更新菜单' : '');
             } catch(error){ status.textContent = '未连接：' + error.message; }
         }
-        async function testConnection(){
+        async function performTestConnection(){
             if(provider()?.protocol === "webai2api") return checkWebaiGateway(false);
             const item = provider();
             if(!item) return;
             const btn = document.getElementById('testUrlBtn');
             const baseUrl = baseInput.value.trim();
+            const apiKey = keyInput.value.trim();
             if(!baseUrl){ UIKit.toast('请先填写请求地址', { type: 'info' }); return; }
-            if(btn){ btn.disabled = true; btn.querySelector('span').textContent = tr('api.testingUrl') || '验证中...'; }
+            if(btn) UIKit.busy(btn, true, '正在检测');
             showVerifyResult(`<span style="color:var(--muted);font-size:11px;font-weight:700">验证中...</span>`);
             try {
-                const apiKey = keyInput.value.trim();
                 const data = await fetch('/api/providers/test-connection', {
                     method: 'POST', headers: {'Content-Type':'application/json'},
                     body: JSON.stringify({ base_url: baseUrl, api_key: apiKey, provider_id: item.id })
@@ -1742,6 +1682,7 @@ function askText(o) {
                     if(!r.ok) throw new Error((await r.json()).detail || (tr('api.urlInvalid') || '验证失败'));
                     return r.json();
                 });
+                if(!providerRequestIsCurrent(item, baseUrl, apiKey)) return;
                 if(data.ok){
                     // 存入 picker 状态并启用「选择模型」按钮，但不自动弹出
                     lastFetchedAll = data.all || [];
@@ -1759,15 +1700,16 @@ function askText(o) {
                         <div style="font-size:11px;color:var(--muted);font-weight:600;margin-top:3px">${escapeHtml((data.message || '').slice(0,200))}</div>`);
                 }
             } catch(e){
+                if(!providerRequestIsCurrent(item, baseUrl, apiKey)) return;
                 showVerifyResult(`<div style="font-size:11px;font-weight:800;color:#b45309">⚠ ${escapeHtml(e.message || String(e))}</div>`);
             } finally {
-                if(btn){ btn.disabled = false; btn.querySelector('span').textContent = tr('api.testUrl') || '验证地址'; }
+                if(btn) UIKit.busy(btn, false);
             }
         }
         let lastFetchedAll = [];          // 全部模型 id 列表
         let lastFetchedSuggestion = null; // 后端自动分类建议
 
-        async function fetchModels(){
+        async function performFetchModels(){
             const item = provider();
             if(!item) return;
             syncEditor();
@@ -1775,7 +1717,7 @@ function askText(o) {
             const baseUrl = baseInput.value.trim();
             const apiKey = keyInput.value.trim();
             if(!baseUrl){ UIKit.toast('请先填写请求地址', { type: 'info' }); return; }
-            if(btn){ btn.disabled = true; btn.querySelector('span').textContent = tr('api.fetchingModels') || '拉取中...'; }
+            if(btn) UIKit.busy(btn, true, '正在检测');
             setStatus(tr('api.fetchingModels') || '正在从上游拉取模型列表...');
             try {
                 const data = await fetch('/api/providers/fetch-models', {
@@ -1786,6 +1728,7 @@ function askText(o) {
                     if(!r.ok) throw new Error((await r.json()).detail || (tr('api.urlInvalid') || '拉取失败'));
                     return r.json();
                 });
+                if(!providerRequestIsCurrent(item, baseUrl, apiKey)) return;
                 lastFetchedAll = data.all || [];
                 lastFetchedSuggestion = {
                     image: new Set(data.image_models || []),
@@ -1798,10 +1741,11 @@ function askText(o) {
                 setStatus(`已拉取 ${data.total} 个模型 · 点「选择模型」勾选要导入的`);
                 openModelPicker();
             } catch(e){
+                if(!providerRequestIsCurrent(item, baseUrl, apiKey)) return;
                 UIKit.toast('拉取失败：' + (e.message || e), { type: 'error' });
                 setStatus('拉取失败');
             } finally {
-                if(btn){ btn.disabled = false; btn.querySelector('span').textContent = tr('api.fetchModels') || '拉取模型'; }
+                if(btn) UIKit.busy(btn, false);
             }
         }
 
@@ -2541,7 +2485,7 @@ function askText(o) {
         // ====== 推荐 API：按分组渲染大卡片（INF 风格） ======
         const RECOMMEND_PROVIDERS = [
             {
-                name: 'WebAI2API', id: 'webai2api', category: 'selfhost',
+                name: 'WebGate', id: 'webai2api', category: 'selfhost',
                 base_url: '', protocol: 'webai2api',
                 summary: '连接你自己部署的网页 AI 网关，统一使用多个平台的对话和生图模型。地址与 Key 由你填写。',
                 tags: ['自行部署', '对话', '生图']

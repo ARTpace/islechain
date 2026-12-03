@@ -975,12 +975,14 @@ function promptServerUrl(offset, limit){
     return `/api/prompt-libraries/items?${params.toString()}`;
 }
 let promptServerSeq = 0;
+let promptRequestVersion = 0;
 
 async function fetchPromptServer(key, offset, replace){
+    const requestVersion = ++promptRequestVersion;
     const requestUrl = promptServerUrl(offset, PROMPT_SERVER_PAGE);
     try{
         const data = await apiJson(requestUrl);
-        if(promptServerKey(activePromptLibrary()) !== key) return; // 期间条件又变了，丢弃
+        if(requestVersion !== promptRequestVersion || promptServerKey(activePromptLibrary()) !== key) return; // 期间条件又变了，丢弃
         promptServerPool = {
             key,
             items: replace ? (data.items || []) : promptServerPool.items.concat(data.items || []),
@@ -990,13 +992,13 @@ async function fetchPromptServer(key, offset, replace){
             seq: ++promptServerSeq,
         };
     }catch(err){
-        if(promptServerKey(activePromptLibrary()) !== key) return;
+        if(requestVersion !== promptRequestVersion || promptServerKey(activePromptLibrary()) !== key) return;
         // 首页失败就清空；续页失败保留已拿到的内容，只是不再往下翻
         promptServerPool = replace
             ? { key, items:[], total:0, hasMore:false, loading:false, seq: ++promptServerSeq }
             : { ...promptServerPool, loading:false, hasMore:false, seq: ++promptServerSeq };
     }finally{
-        if(promptServerPool.key === key) render();
+        if(requestVersion === promptRequestVersion && promptServerPool.key === key) render();
     }
 }
 
@@ -1213,7 +1215,9 @@ function normalizeCanvasAssetState(){
     if(!selectedCanvasAssetId && items.length) selectedCanvasAssetId = items[0].id;
     selectedCanvasAssetIds = new Set([...selectedCanvasAssetIds].filter(id => findCanvasAssetItem(id)));
 }
-async function loadAll(){
+const runAssetRead = RequestControl.gate();
+function loadAll(){ return runAssetRead('all', performLoadAll); }
+async function performLoadAll(){
     setStatus('加载中...');
     const [assetData, promptData, providerData, canvasAssetData] = await Promise.all([
         apiJson('/api/asset-library').catch(() => ({library:{libraries:[]}})),
@@ -5393,19 +5397,6 @@ uploadInput?.addEventListener('change', event => {
     }
     event.target.value = '';
 });
-document.querySelectorAll('[data-tab]').forEach(btn => {
-    btn.addEventListener('click', () => {
-        activeTab = btn.dataset.tab || 'assets';
-        selectedAssetIds.clear();
-        selectedWorkflowIds.clear();
-        selectedPromptIds.clear();
-        selectedLocalIds.clear();
-        selectedLocalUploadIds.clear();
-        selectedCanvasAssetIds.clear();
-        render();
-    });
-});
-refreshBtn?.addEventListener('click', () => loadAll().catch(err => setStatus(err.message || '加载失败')));
 window.addEventListener('style-packs-changed', async () => {
     // 立即使旧分页请求失效；重新加载分类与总数，返回提示词页时拉取新列表。
     promptDataRevision++;
@@ -5419,12 +5410,16 @@ window.addEventListener('style-packs-changed', async () => {
 function applyAssetTab(tab){
     // 「素材资产」视图已并入提示词库：老入口/老链接统一落到提示词库的「素材」标签
     const legacyAssets = tab === 'assets' || tab === 'local';
-    activeTab = legacyAssets ? 'prompts' : (ASSET_TABS.includes(tab) ? tab : 'prompts');
-    if(tab === 'prompts') promptContentKind = '';
+    const nextTab = legacyAssets ? 'prompts' : (ASSET_TABS.includes(tab) ? tab : 'prompts');
+    let nextKind = tab === 'prompts' ? '' : promptContentKind;
     if(legacyAssets){
         const localLib = assetLibraries().find(lib => !lib.repository_source);
-        promptContentKind = localLib ? 'media:' + localLib.id : '';
+        nextKind = localLib ? 'media:' + localLib.id : '';
     }
+    if (activeTab === nextTab && promptContentKind === nextKind && root.childElementCount
+        && !assetDialogId && !promptDialogId && !promptCreateMode && !promptEditMode) return;
+    activeTab = nextTab;
+    promptContentKind = nextKind;
     assetDialogId = ''; promptDialogId = ''; promptCreateMode = false; promptEditMode = false;
     selectedAssetIds.clear(); selectedWorkflowIds.clear(); selectedPromptIds.clear();
     selectedLocalIds.clear(); selectedLocalUploadIds.clear(); selectedCanvasAssetIds.clear();
@@ -5481,8 +5476,7 @@ window.PromptLibraryStateBridge = {
 };
 window.addEventListener('message', event => {
     const type = event.data?.type;
-    if(type === 'studio-theme') window.StudioTheme?.apply?.(event.data.theme);
-    else if(type === 'asset-manager-tab') applyAssetTab(String(event.data.tab || ''));
+    if(type === 'asset-manager-tab') applyAssetTab(String(event.data.tab || ''));
 });
 // 管理页切换直连仓库开关后，素材资产页与提示词库的「资产」标签同步刷新
 window.addEventListener('asset-repos-changed', () => {

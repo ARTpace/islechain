@@ -2,13 +2,14 @@ import {MODEL_VERSIONS, MULTIVIEW_LABELS, MODEL_FORMATS, PARTS, partPrompt, shee
   modelFaceMin, modelFaceMax, decimateFaceRange, normalizeJob, isPSeries} from '/tripo-studio/shared/contracts.js';
 import {IMAGE_MODEL_INFO, modelAvailable} from '/tripo-studio/shared/image-models.js';
 import {estimateJobCredits} from '/tripo-studio/shared/credit-estimate.js';
-import {acceptSiteHandshake} from '/tripo-studio/shared/site.js';
+import {LOCAL_API_PREFIX} from '/tripo-studio/shared/local-api.js';
+import {createLocalApi} from '/tripo-studio/client-src/local-api.js';
 import {capabilities} from './rodin3d-capabilities.js';
 import * as imageTools from './rodin3d-image-tools.js?v=20261115004';
 
 const $ = id => document.getElementById(id);
 const root = $('tripoControls');
-const PREFIX = '/dsh-tripo-studio';
+const PREFIX = LOCAL_API_PREFIX;
 const KEY = 'rodin3d_tripo_v1';
 const titles = {'image-to-model':'生成','multiview-to-model':'视图',image:'绘图',parts:'拆件','mesh-decimate':'拓扑','model-convert':'导出'};
 const paths = {'image-to-model':'m12 3 9 5v8l-9 5-9-5V8Zm0 10 9-5M12 13 3 8m9 5v8','multiview-to-model':'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',image:'M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M15 7h1',parts:'m9 3 4 4-4 4-4-4Zm8 8 4 4-4 4-4-4ZM3 15h7v7H3z','mesh-decimate':'m12 3 9 5v8l-9 5-9-5V8Zm0 0v18M3 8l18 8M21 8 3 16','model-convert':'M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4'};
@@ -115,12 +116,7 @@ function persist() {
   const switches={};root.querySelectorAll('[role=switch]').forEach(el=>{if(!['tpPaid','tpRemember'].includes(el.id))switches[el.id]=on(el.id);});
   try { localStorage.setItem(KEY,JSON.stringify({platform:state.platform,project:state.project,kind:state.kind,channel:state.channel,fields,switches,views})); } catch {}
 }
-async function api(path, method='GET',body) {
-  const response=await fetch(PREFIX+path,{method,credentials:'same-origin',headers:{'x-tripo-studio':'1',...(method==='GET'?{}:{'content-type':'application/json','x-tripo-csrf':state.status?.csrfToken || '', 'x-tripo-site':state.status?.site || ''})},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('Tripo 后端未返回 JSON，请重启 art-canvas');
-  const data=await response.json();if(!response.ok)throw new Error(data.error || `HTTP ${response.status}`);return data;
-}
-function handshake(data) { acceptSiteHandshake(data);state.status=data; }
+const api = createLocalApi({getCsrf: () => state.status?.csrfToken || '', isOffline: () => false});
 function assetUrl(id) { return `${PREFIX}/assets/${encodeURIComponent(id)}?project=${encodeURIComponent(state.project)}`; }
 function bindSelect(id,values,empty) { const el=$(id),old=el.value;el.innerHTML=`<option value="">${esc(empty)}</option>`+values.map(v=>`<option value="${esc(v.id)}">${esc(v.label || v.name || v.id)}</option>`).join('');if(values.some(v=>v.id===old))el.value=old; }
 async function projects() {
@@ -281,7 +277,7 @@ function params() {
 
 async function initialize() {
   if(state.initialized)return;if(state.init)return state.init;
-  state.init=(async()=>{handshake(await api('/status'));await projects();await snapshot();state.initialized=true;
+  state.init=(async()=>{state.status=await api('/status');await projects();await snapshot();state.initialized=true;
     $('tpConnection').textContent=state.status.keyConfigured?`Tripo · ${state.status.site==='cn'?'国内站':'国际站'}${state.status.paidEnabled?'':' · 只读'}`:'Tripo · 未配置密钥';
     if(saved.fields){for(const [id,value] of Object.entries(saved.fields)){if($(id)&&!['tpProject','tpSite','tpImportId','tpProjectName','tpSize','tpQuality'].includes(id))$(id).value=value;}
       imageModelChoices();for(const id of ['tpSize','tpQuality'])if([...$(id).options].some(o=>o.value===saved.fields[id]))$(id).value=saved.fields[id];saved.fields=null;}
@@ -410,7 +406,7 @@ $('tpSettings').onclick=()=>{const s=state.status;if(!s){message('尚未连上�
 $('tpSettingsCancel').onclick=()=>{$('tpSettingsBox').hidden=true;$('tpKey').value='';};
 $('tpSettingsSave').onclick=()=>run(async()=>{
   try{
-    if($('tpSite').value!==state.status.site)handshake(await api('/site','PUT',{site:$('tpSite').value,confirm:true}));
+    if($('tpSite').value!==state.status.site)state.status=await api('/site','PUT',{site:$('tpSite').value,confirm:true});
     const key=$('tpKey').value.trim();
     await api('/credentials','PUT',{...(key?{key}:{}),paidEnabled:on('tpPaid'),remember:on('tpRemember'),site:state.status.site});
     $('tpKey').value='';$('tpSettingsBox').hidden=true;state.initialized=false;await initialize();message('连接已保存');

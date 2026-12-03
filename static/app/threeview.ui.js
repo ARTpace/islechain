@@ -197,11 +197,7 @@
         });
         window.addEventListener('resize', closeMenu);
 
-        $('loraRange').addEventListener('input', () => {
-            const v = Number($('loraRange').value).toFixed(2);
-            $('loraVal').textContent = v;
-            $('loraRange').setAttribute('aria-valuetext', v);
-        });
+        UIKit.range($('loraRange'), {output:'loraVal',format:value => value.toFixed(2)});
         ['widthInput', 'heightInput'].forEach(id =>
             $(id).addEventListener('input', syncSummary));
         $('seedRandomBtn').onclick = randomizeSeed;

@@ -396,28 +396,13 @@
     }
 
     function renderTile(cli) {
-        var st = cli.status || {};
-        var off = cli.enabled === false;
-        var label = off ? '已停用' : (STATE_TEXT[cli.state] || cli.state || '未知');
-        return '<div class="cli-tile' + (off ? ' is-off' : '') + '" data-open="' + esc(cli.id)
-            + '" role="button" tabindex="0" title="点击查看详情">'
-            + '<div class="cli-tile-top">'
-            + '<span class="cli-tile-mark">' + esc(String(cli.name || '?').slice(0, 1)) + '</span>'
-            + '<span class="cli-tile-name">' + esc(cli.name) + '</span>'
-            + '<span class="sk-state" data-state="' + esc(off ? 'off' : cli.state) + '" title="' + esc(label) + '"><i></i></span>'
-            + '</div>'
-            + '<div class="cli-tile-meta">'
-            + '<span><b>' + esc(cli.command || '—') + '</b></span>'
-            + '<span>版本 <b>' + esc(st.version || '—') + '</b></span>'
-            + '<span>' + esc(label) + '</span>'
-            + (cli.provider_added ? '<span class="cli-tile-tag">通道</span>' : '')
-            + '</div>'
-            + '<div class="cli-tile-foot">'
-            + '<span class="cli-tile-hint">' + (off ? '停用中 · 不参与识别' : '点击查看详情 ›') + '</span>'
-            + '<span class="sk-switch' + (off ? '' : ' is-on') + '" data-toggle="' + esc(cli.id)
-            + '" data-enabled="' + (off ? 'false' : 'true') + '" role="switch" aria-checked="'
-            + (off ? 'false' : 'true') + '" title="' + (off ? '启用' : '停用') + '"></span>'
-            + '</div></div>';
+        var st=cli.status || {},off=cli.enabled===false;
+        var label=off?'已停用':(STATE_TEXT[cli.state] || cli.state || '未知');
+        return SettingsCards.tile({prefix:'cli',id:cli.id,name:cli.name,
+            mark:String(cli.name || '?').slice(0,1),enabled:!off,status:off?'off':cli.state,statusLabel:label,
+            hint:off?'停用中 · 不参与识别':'点击查看详情 ›',
+            meta:'<span><b>'+esc(cli.command || '—')+'</b></span><span>版本 <b>'+esc(st.version || '—')+'</b></span><span>'+esc(label)+'</span>'
+                +(cli.provider_added?'<span class="cli-tile-tag">通道</span>':'')});
     }
 
     function render() {
@@ -448,7 +433,7 @@
         state.view = 'detail'; state.activeId = id; render();
         try { window.scrollTo(0, 0); } catch (e) {}
     }
-    function showList() { state.view = 'list'; state.activeId = ''; render(); }
+    function showList() { var id=state.activeId; state.view = 'list'; state.activeId = ''; render(); SettingsCards.focusCard($('cliList'),id); }
     async function toggleCli(id, next) {
         try {
             var d = await post('/api/cli/toggle', { id: id, enabled: next });
@@ -472,7 +457,9 @@
 
     // ---------------------------------------------------------------- 识别 / 验证
 
-    async function scan(force) {
+    const runSettingTask = SettingsCards.gate();
+    function scan(force) { return runSettingTask('scan', () => performScan(force)); }
+    async function performScan(force) {
         setStatus(force ? '正在重新识别...' : '正在读取已记住的识别结果...');
         try {
             var data = await api('/api/cli/list' + (force ? '?refresh=1' : ''));
@@ -692,7 +679,13 @@
         var nav = ev.target.closest('[data-nav]');
         if (nav) { if (nav.dataset.nav === 'back') showList(); return; }
         var tog = ev.target.closest('[data-toggle]');
-        if (tog) { toggleCli(tog.dataset.toggle, tog.dataset.enabled !== 'true'); return; }
+        if (tog) {
+            if (tog.disabled) return;
+            tog.disabled=true;
+            try { await runSettingTask('toggle:'+tog.dataset.toggle, () => toggleCli(tog.dataset.toggle, tog.dataset.enabled !== 'true')); }
+            finally { tog.disabled=false; }
+            return;
+        }
         var open = ev.target.closest('[data-open]');
         if (open) { showDetail(open.dataset.open); return; }
         var el = ev.target.closest('[data-act]');
@@ -709,11 +702,7 @@
         else if (act === 'codex-login') codexLogin();
         else if (['terminal', 'logout', 'credit', 'help'].indexOf(act) >= 0) (await simpleAction(id, act));
     });
-    document.addEventListener('keydown', function (ev) {
-        if (ev.key !== 'Enter' && ev.key !== ' ') return;
-        var el = ev.target.closest && ev.target.closest('[data-open]');
-        if (el) { ev.preventDefault(); showDetail(el.dataset.open); }
-    });
+    SettingsCards.bindNavigation(document, showDetail);
 
     enhanceStaticButtons();
     scan();

@@ -1,15 +1,42 @@
 <!doctype html>
 <html lang="zh-CN"><head>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>生成数据</title><script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script><script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
-<link rel="stylesheet" href="/static/generation-dashboard.css?v=6dcdaee8b8443c31"><script src="/static/generation-dashboard.js?v=529e3e226e4a4343" defer></script><link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
-<link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-<script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script><script src="/static/modules/auth-token.js?v=02163d3364d870e5"></script>
+<link rel="stylesheet" href="/static/generation-dashboard.css?v=6dcdaee8b8443c31"><script src="/static/generation-dashboard.js?v=c6b9333aaadf2242" defer></script><link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
+<link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+<script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
+<script src="/static/modules/request-control.js?v=f8c1c5a9b3173774"></script>
 </head>
 <body data-ui-kit="1"><main>
 <header><div><span class="eyebrow">CREATION ANALYTICS</span><h1>生成数据<span class="dot"></span></h1><p id="scope">每一次生成，都有据可查。</p></div><div class="actions"><span id="updated" aria-live="polite"></span><button type="button" id="refresh">刷新</button><button type="button" id="export">导出 CSV</button></div></header>
 <section class="metrics" aria-label="生成总览" id="metrics"></section>
+<section class="panel records" aria-labelledby="agent-usage-heading">
+    <div class="section-heading"><h2 id="agent-usage-heading">Agent 用量</h2><span>当前账号 · 最近记录</span></div>
+    <p class="note" id="agent-usage-summary" role="status">正在读取…</p>
+    <div class="table-scroll" id="agent-usage-table" hidden><table>
+        <thead><tr><th>时间</th><th>工具</th><th>模型 / 平台</th><th>Token</th><th>费用</th></tr></thead>
+        <tbody id="agent-usage-records"></tbody>
+    </table></div>
+</section>
+<section class="panel records" aria-labelledby="agent-runs-heading">
+    <div class="section-heading"><h2 id="agent-runs-heading">Agent 运行</h2><span>当前账号 · 最近记录</span></div>
+    <p class="note" id="agent-runs-status" role="status"></p>
+    <div class="table-scroll" id="agent-runs-table" hidden><table>
+        <thead><tr><th>开始时间</th><th>入口</th><th>状态</th><th>步骤</th></tr></thead>
+        <tbody id="agent-runs-records"></tbody>
+    </table></div>
+    <section id="agent-run-timeline" aria-labelledby="agent-run-timeline-title" hidden>
+        <h2 id="agent-run-timeline-title">运行时间线</h2>
+        <p class="note" id="agent-run-timeline-status" role="status"></p>
+        <div class="table-scroll"><table>
+            <thead><tr><th>时间</th><th>事件</th><th>步骤 / 工具</th><th>状态</th></tr></thead>
+            <tbody id="agent-run-timeline-records"></tbody>
+        </table></div>
+        <footer><button type="button" id="agent-run-more" hidden>读取后续事件</button></footer>
+    </section>
+</section>
 <form id="filters" class="panel filters"><div class="quick"><strong>筛选记录</strong><button type="button" data-days="1">今日</button><button type="button" data-days="7" class="selected">近 7 天</button><button type="button" data-days="30">近 30 天</button><button type="button" data-days="0">全部</button></div>
 <div class="fields"><label>开始日期<input type="date" id="start"></label><label>结束日期<input type="date" id="end"></label><label id="user-field">用户<select id="user"><option value="">全部用户</option></select></label><label>生成类型<select id="kind"><option value="">全部类型</option></select></label><label>模型 / 工作流<select id="model"><option value="">全部模型</option></select></label><label>平台<select id="provider"><option value="">全部平台</option></select></label><label>状态<select id="status"><option value="">全部状态</option><option value="succeeded">成功</option><option value="failed">失败</option><option value="running">进行中</option><option value="interrupted">结果未知</option></select></label><button class="primary" type="submit">查询</button></div></form>
 <p id="message" role="status"></p>

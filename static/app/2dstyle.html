@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <script src="/static/lucide.min.js?v=82a83a2ffe91c253"></script>
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
 
     <script src="/static/modules/image-viewer.js?v=e520b85d3bdd7bf3"></script>
     <link rel="stylesheet" href="/static/css/generation-ui.css?v=c087c7e3d6edfe81">
@@ -83,18 +83,18 @@
     </style>
     <link rel="stylesheet" href="/static/theme.css?v=8bf6816127be628f">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
-    <link rel="stylesheet" href="/static/css/ui-kit.css?v=78afe0a904fba1ad">
-    <script src="/static/modules/ui-kit.js?v=fd00e506c2d62f0f"></script>
+    <link rel="stylesheet" href="/static/css/ui-kit.css?v=651e0dcfe2ccd0b7">
+    <script src="/static/modules/ui-kit.js?v=a7484f97e0da7836"></script>
 
     <!-- 公共缩略图 / 历史模块（统一一处改全处同步） -->
     <link rel="stylesheet" href="/static/modules/gallery/style.css?v=95ca507d9c5a545b">
     <script src="/static/history-bulk-manager.js?v=bbc4535e2fadef8c"></script>
     <script src="/static/modules/gallery/prompt-panel.js?v=4786dd6733e3d332"></script>
     <script src="/static/modules/gallery/actions.js?v=71da88ee426993b0"></script>
-    <script src="/static/modules/gallery/list.js?v=f871ff3312eb5ea0"></script>
+    <script src="/static/modules/gallery/list.js?v=01155e4c8d354356"></script>
 <script src="/static/modules/gallery/card.js?v=ee23162f674e66ac"></script>
     <script src="/static/modules/gallery/context-menu.js?v=f9aec83224d856c7"></script>
-    <script src="/static/modules/gallery/display.js?v=cdf991001b5fa923"></script>
+    <script src="/static/modules/gallery/display.js?v=d69839a3b0f25c97"></script>
 <style id="ui-responsive">
 /* 响应式底座：避免横向溢出；flex/grid 子项允许收缩 */
 body { overflow-x: hidden; }
@@ -122,11 +122,11 @@ body { overflow-x: hidden; }
 img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-width: 100%; height: auto; }
 </style>
     <script src="/static/modules/comfyui-utils.js?v=688303b0ef09f849"></script>
-    <script src="/static/modules/comfy-progress.js?v=7442f623e7629c56"></script>
-    <script src="/static/modules/comfy-tool-runtime.js?v=47c0bfc41b9f0293"></script>
-    <script src="/static/modules/upload-zone.js?v=028688aca26edec1"></script>
+    <script src="/static/modules/comfy-progress.js?v=93072c1f44b5952a"></script>
+    <script src="/static/modules/comfy-tool-runtime.js?v=e17df00354f21d4c"></script>
+    <script src="/static/modules/upload-zone.js?v=32fd4d1988e9e093"></script>
 <link rel="stylesheet" href="/static/app/mobile-layout.css?v=460040be5321afd3">
-    <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
+    <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
 </head>
 <body class="antialiased" data-ui-kit="1">
     <header class="pt-20 pb-12">
@@ -201,29 +201,7 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         const WORKFLOW_CONFIG = {
             name: "2D风格细化",
             type: "2dstyle",
-            workflow: {
-                "76": { "inputs": { "image": "uploaded_image.png" }, "class_type": "LoadImage", "_meta": { "title": "加载图像" } },
-                "122": { "inputs": { "sampler_name": "euler" }, "class_type": "KSamplerSelect", "_meta": { "title": "K采样器选择" } },
-                "123": { "inputs": { "noise": ["125", 0], "guider": ["137", 0], "sampler": ["122", 0], "sigmas": ["146", 0], "latent_image": ["148", 0] }, "class_type": "SamplerCustomAdvanced", "_meta": { "title": "自定义采样器(高级)" } },
-                "124": { "inputs": { "samples": ["123", 0], "vae": ["127", 0] }, "class_type": "VAEDecode", "_meta": { "title": "VAE解码" } },
-                "125": { "inputs": { "noise_seed": 313602191412550 }, "class_type": "RandomNoise", "_meta": { "title": "随机噪波" } },
-                "126": { "inputs": { "unet_name": "Flux2-Klein-9B-True-v2-fp8mixed.safetensors", "weight_dtype": "default" }, "class_type": "UNETLoader", "_meta": { "title": "UNET加载器" } },
-                "127": { "inputs": { "vae_name": "flux2-vae.safetensors" }, "class_type": "VAELoader", "_meta": { "title": "加载VAE" } },
-                "133": { "inputs": { "clip_name": "qwen_3_8b_fp8mixed.safetensors", "type": "flux2", "device": "default" }, "class_type": "CLIPLoader", "_meta": { "title": "加载CLIP" } },
-                "135": { "inputs": { "text": "把图像改成xy风格，最佳画质", "嵌入提示词": null, "clip": ["133", 0] }, "class_type": "CLIPTextEncode", "_meta": { "title": "CLIP Text Encode (Positive Prompt)" } },
-                "136": { "inputs": { "text": "", "嵌入提示词": null, "clip": ["133", 0] }, "class_type": "CLIPTextEncode", "_meta": { "title": "CLIP Text Encode ( Negative Prompt)" } },
-                "137": { "inputs": { "cfg": 1, "model": ["126", 0], "positive": ["141", 0], "negative": ["139", 0] }, "class_type": "CFGGuider", "_meta": { "title": "CFG引导" } },
-                "139": { "inputs": { "conditioning": ["136", 0], "latent": ["140", 0] }, "class_type": "ReferenceLatent", "_meta": { "title": "参考Latent" } },
-                "140": { "inputs": { "pixels": ["173", 0], "vae": ["127", 0] }, "class_type": "VAEEncode", "_meta": { "title": "VAE编码" } },
-                "141": { "inputs": { "conditioning": ["135", 0], "latent": ["140", 0] }, "class_type": "ReferenceLatent", "_meta": { "title": "参考Latent" } },
-                "146": { "inputs": { "steps": 6, "width": ["147", 0], "height": ["147", 1] }, "class_type": "Flux2Scheduler", "_meta": { "title": "Flux2代 调度器" } },
-                "147": { "inputs": { "image": ["173", 0] }, "class_type": "easy imageSize", "_meta": { "title": "图像尺寸" } },
-                "148": { "inputs": { "width": ["147", 0], "height": ["147", 1], "batch_size": 1 }, "class_type": "EmptyFlux2LatentImage", "_meta": { "title": "Flux2代 空Latent" } },
-                "173": { "inputs": { "target_size": ["183", 0], "resolution_multiple": 32, "upscale_method": "lanczos", "resize_and_pad": true, "input_image": ["76", 0] }, "class_type": "DINKI_Resize_And_Pad", "_meta": { "title": "调整大小并填充" } },
-                "174": { "inputs": { "remove_pad": true, "latent_scale": 0, "input_image": ["124", 0], "pad_info": ["173", 1] }, "class_type": "DINKI_Remove_Pad_From_Image", "_meta": { "title": "移除图像填充" } },
-                "183": { "inputs": { "value": 1536 }, "class_type": "PrimitiveInt", "_meta": { "title": "整数" } },
-                "185": { "inputs": { "filename_prefix": "comfyui", "images": ["174", 0] }, "class_type": "SaveImage", "_meta": { "title": "保存图像" } }
-            },
+            workflow: ComfyTool.refinementWorkflow({seed: 313602191412550, prompt: "把图像改成xy风格，最佳画质"}),
             nodeMappings: {
                 "76": { param: "image", label: "输入图像", type: "upload" },
                 "183": { param: "value", label: "目标尺寸", type: "number" },
@@ -237,27 +215,8 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         const generateUUID = ComfyTool.uuid;
         async function loadConfig() { await tool.loadConfig(); }
         // 统一缩略图模块配置（一处改全处同步）
-        window.GALLERY_CONFIG = {
-            type: '2dstyle',
-            container: '#masonry',
-            trigger: '#loadMoreTrigger',
-            pageSize: 15,
-            batchSelectBtn: '#batchSelectBtn',
-            deleteSelectedBtn: '#deleteSelectedBtn',
-            selectedCount: '#selectedCount',
-            features: {
-                delete: true,
-                openFolder: true,
-                download: true,
-                copyToCanvas: true,
-                regenerate: true,
-                batchSelect: true,
-                contextMenu: true,
-                imageFallback: true,
-                modelBadge: 'auto'
-            }
-        };
         GalleryDisplay.init({
+            liveImages: true,
             historyType: '2dstyle',
             masonrySelector: '#masonry',
             loadMoreSelector: '#loadMoreTrigger',
@@ -267,15 +226,6 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
         let currentPromptId = null;
         let isGenerating = false;
 
-        const backendSocket = new WebSocket(`${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/stats?client_id=${CLIENT_ID}`);
-        backendSocket.onmessage = (e) => {
-            try {
-                const msg = JSON.parse(e.data);
-                if (msg.type === 'new_image' && msg.data?.type === '2dstyle') {
-                        GalleryList.pushNewImage(msg.data);
-                    }
-            } catch (err) { }
-        };
 
         // 常驻 WS 收进度；非生成期间忽略（否则会把隐藏的进度条重新显示出来）
         tool.start();
@@ -292,26 +242,16 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
         UploadZone.bind(uploadZone, fileInput, handleFileUpload);
 
-        async function handleFileUpload(file) {
-            if (!file.type.startsWith('image/')) { UIKit.toast('请上传图片文件', { type: 'info' }); return; }
-            const reader = new FileReader();
-            reader.onload = (e) => { preview.src = e.target.result; preview.classList.add('active'); };
-            reader.readAsDataURL(file);
-            const formData = new FormData();
-            formData.append('files', file);
-            try {
-                const res = await fetch('/api/upload', { method: 'POST', body: formData });
-                const data = await res.json();
-                if (data.files?.length > 0) {
-                    uploadedImageName = data.files[0].comfy_name;
-                    updateGenButtonState();
-                    setStatus('Image uploaded');
-                }
-            } catch (e) { UIKit.toast('上传失败', { type: 'error' }); }
-        }
+        const uploadImage = UploadZone.createImageUploader({
+            preview,
+            onChange: name => { uploadedImageName = name; updateGenButtonState(); },
+            onUploaded: () => setStatus('Image uploaded'),
+            onError: () => UIKit.toast('上传失败', {type:'error'})
+        });
+        function handleFileUpload(file) { return uploadImage(file); }
 
         function updateGenButtonState() {
-            mainGenBtn.disabled = !uploadedImageName;
+            mainGenBtn.disabled = isGenerating || !uploadedImageName;
         }
         function randomizeSeed() { seedInput.value = Math.floor(Math.random() * 1000000000000000); }
         function setStatus(text) {
@@ -321,15 +261,12 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
 
         async function checkServerConnection() { await tool.checkConnection(); }
 
-        async function handleRender() {
-            if (!uploadedImageName) { UIKit.toast("请先上传图像", { type: 'info' }); return; }
-            isGenerating = true;
-            startProgress();
-            setLoading(true);
-            const placeholder = createPlaceholder("2D 风格细化");
-            document.getElementById('masonry').prepend(placeholder);
-            let ok = false;
-            try {
+        const imageTask = ComfyTool.imageTask(tool, {
+            ready: () => !!uploadedImageName,
+            placeholder: '2D 风格细化', feature: '2D风格', type: '2dstyle',
+            setLoading,
+            onState: state => { isGenerating = state.busy; currentPromptId = state.promptId; },
+            build: async () => {
                 const workflowData = JSON.parse(JSON.stringify(WORKFLOW_CONFIG.workflow));
                 const promptText = promptInput.value.trim() || "把图像改成xy风格，最佳画质";
                 const seed = parseInt(seedInput.value) || 313602191412550;
@@ -339,57 +276,18 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
                 workflowData["135"]["inputs"]["text"] = promptText;
                 workflowData["125"]["inputs"]["noise_seed"] = seed;
                 workflowData["183"]["inputs"]["value"] = size;
-
-                // 提交与等结果交给共享运行时：完成判定用 history 轮询，
-                // 不再依赖单次 WebSocket 事件（消息一旦丢失就会永久挂起）
-                const result = await tool.submit(workflowData, { onProgress: updateRealProgress });
-                currentPromptId = result.promptId;
-
-                const savedUrl = await saveToUserOutput(result.imageUrl, '2D风格');
-                const record = { timestamp: Date.now(), prompt: promptText, images: [savedUrl], type: '2dstyle' };
-                GalleryList.pushNewImage(record);
-                await fetch('/api/history/save', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(record)
-                });
-                placeholder.remove();
-                ok = true;
-            } catch (e) {
-                placeholder.remove();
-                UIKit.toast(e.message || "生成失败", { type: 'error' });
-            } finally {
-                isGenerating = false;
-                // 失败时不再显示「生成完成」，直接收起进度条
-                if (ok) { completeProgress(); setTimeout(hideProgress, 800); }
-                else { hideProgress(); }
-                setLoading(false);
+                return {workflow: workflowData, record: {prompt: promptText}};
             }
-        }
+        });
+        function handleRender() { return imageTask.run(); }
 
         function setLoading(isLoading) {
+            UIKit.busy(mainGenBtn, isLoading, '处理中');
             mainGenBtn.disabled = isLoading || !uploadedImageName;
-            if (isLoading) {
-                mainGenBtn.innerHTML = `<div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div><span class="ml-2">处理中...</span>`;
-            } else {
-                mainGenBtn.innerHTML = `<span>2D风格细化</span>`;
-            }
         }
 
 
-        // 进度条绘制统一由共享运行时负责（多页同一套 DOM 契约）
-        function startProgress(text) { tool.startProgress(text); }
-        // 常驻 WS 会收到别的任务的消息，非生成期间必须忽略
-        function updateRealProgress(msg) { if (!isGenerating) return; tool.updateProgress(msg); }
-        function completeProgress() { tool.completeProgress(); }
-        function hideProgress() { tool.hideProgress(); currentPromptId = null; }
 
-        function createPlaceholder(text) {
-            const div = document.createElement('div');
-            div.className = 'masonry-item bg-gray-50 flex flex-col items-center justify-center border-dashed border-2 border-gray-200';
-            div.innerHTML = `<div class="w-6 h-6 border-2 border-gray-100 border-t-black rounded-full animate-spin mb-3"></div><span class="text-[8px] font-bold text-gray-400 uppercase tracking-tighter">${text}</span>`;
-            return div;
-        }
         async function loadModels() {
             updateGenButtonState();
         }
@@ -399,11 +297,6 @@ img, .preview-image, .preview-image-large, .result-img, .masonry-item img { max-
             checkServerConnection();
             PageLifecycle.poll(checkServerConnection, 5000);
             loadModels();
-            GalleryList.load(0).then(() => {
-                const trigger = document.getElementById('loadMoreTrigger');
-                if (trigger) { trigger.onclick = () => GalleryList.load(1); }
-                window.HistoryBulkManager?.attach({masonry:'#masonry'});
-            });
             PageLifecycle.poll(async () => {
                 try {
                     const res = await fetch("/api/queue_status?client_id=" + encodeURIComponent(CLIENT_ID));

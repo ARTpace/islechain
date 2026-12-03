@@ -7,8 +7,9 @@
     const CHAT_DELETE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
     const CHAT_RESEND_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 21v-5h5"/></svg>';
     const CHAT_TO_INPUT_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg>';
+    const CHAT_BRANCH_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 7.2v9.6"/><path d="M8.2 5h4.6a3 3 0 0 1 3 3v1.8"/></svg>';
 
-    function create({thread, onResend, onToInput, onViewPrompt, onDelete,
+    function create({thread, onResend, onToInput, onViewPrompt, onDelete, onBranch = null,
         isPromptOpen = () => false, copyText = text => root.navigator.clipboard.writeText(text)}) {
         const document = thread.ownerDocument || root.document;
         const timers = new Set();
@@ -31,7 +32,7 @@
                 const replyNode = row.querySelector('.chat-reply');
                 const reply = (replyNode?.dataset.rawText ?? replyNode?.innerText ?? '').trim();
                 const prompt = (row.querySelector('.chat-prompt-body')?.textContent || '').trim();
-                if (reply) lines.push('助手：\n' + reply);
+                if (reply) lines.push((row?.dataset.groupMember || '助手') + '：\n' + reply);
                 if (prompt) lines.push('提示词：\n' + prompt);
             });
             return lines.join('\n\n');
@@ -44,6 +45,26 @@
             bar.innerHTML = '<button type="button" class="chat-user-act" data-act="resend" data-tip="重新发送" aria-label="重新发送">' + CHAT_RESEND_ICON + '</button><button type="button" class="chat-user-act" data-act="to-input" data-tip="复制到对话栏" aria-label="复制到对话栏">' + CHAT_TO_INPUT_ICON + '</button>';
             const resendBtn = bar.querySelector('[data-act="resend"]');
             const copyBtn = bar.querySelector('[data-act="to-input"]');
+            if (typeof onBranch === 'function') {
+                const branchBtn = document.createElement('button');
+                branchBtn.type = 'button';
+                branchBtn.className = 'chat-user-act';
+                branchBtn.dataset.act = 'branch';
+                branchBtn.dataset.tip = '从这里分支';
+                branchBtn.setAttribute('aria-label', '从这里分支');
+                branchBtn.innerHTML = CHAT_BRANCH_ICON;
+                branchBtn.addEventListener('mousedown', (e) => e.preventDefault());
+                branchBtn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    branchBtn.disabled = true;
+                    try {
+                        await onBranch(row);
+                    } finally {
+                        branchBtn.disabled = false;
+                    }
+                });
+                bar.appendChild(branchBtn);
+            }
             bar.querySelectorAll('button').forEach(btn => btn.addEventListener('mousedown', (e) => e.preventDefault()));
             resendBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -78,7 +99,7 @@
             const replyNode = bubble.querySelector('.chat-reply');
             const reply = (replyNode?.dataset.rawText ?? replyNode?.innerText ?? '').trim();
             const prompt = (chatActionBox(bubble)?.querySelector('.chat-prompt-body')?.textContent || '').trim();
-            if (reply) lines.push('助手：\n' + reply);
+            if (reply) lines.push((row?.dataset.groupMember || '助手') + '：\n' + reply);
             if (prompt) lines.push('提示词：\n' + prompt);
             return lines.join('\n\n');
         }

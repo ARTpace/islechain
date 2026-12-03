@@ -1,0 +1,767 @@
+/* 人设库三栏：左编队 / 中角色卡 / 右角色设定
+   所有颜色走 --ui-*，深浅主题共用；不改原有卡片样式，只加外层与两条侧栏。 */
+.app-shell.lib-wide { max-width: 1680px; }
+
+.lib-body {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr) 336px;
+  gap: 16px;
+  align-items: start;
+}
+.lib-body.is-single { grid-template-columns: minmax(0, 1fr); }
+
+.lib-rail {
+  position: sticky;
+  top: calc(var(--head-h, 76px) + 12px);
+  max-height: calc(100vh - var(--head-h, 76px) - 28px);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--ui-soft, rgba(127, 127, 127, .08));
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .18));
+  scrollbar-width: thin;
+}
+.lib-rail[hidden] { display: none; }
+
+.rail-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 10.5px;
+  letter-spacing: .1em;
+  color: var(--ui-muted);
+  padding: 2px 2px 0;
+}
+.rail-title i { font-style: normal; letter-spacing: 0; opacity: .8; }
+
+/* ---------- 左栏：小队 ---------- */
+.rail-teams { display: grid; gap: 4px; }
+.rail-team {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--ui-t-fast, .12s) var(--ui-ease, ease), border-color var(--ui-t-fast, .12s) var(--ui-ease, ease);
+}
+.rail-team:hover { background: color-mix(in srgb, var(--ui-text) 6%, transparent); }
+.rail-team.is-on {
+  border-color: color-mix(in srgb, var(--ui-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+}
+.rail-team-avs { display: flex; align-items: center; flex: 0 0 auto; }
+.rail-team-avs > * + * { margin-left: -7px; }
+.rail-mini {
+  width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center;
+  overflow: hidden; background: color-mix(in srgb, var(--ui-text) 8%, transparent);
+  font-size: 10px; color: var(--ui-muted);
+}
+.rail-mini svg, .rail-mini img { width: 100%; height: 100%; object-fit: contain; }
+.rail-mini.is-solo, .rail-mini.is-empty { font-size: 9px; }
+.rail-team-info { display: grid; min-width: 0; gap: 1px; }
+.rail-team-info b { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-team-info small { font-size: 10px; color: var(--ui-muted); }
+.rail-tick { margin-left: auto; font-style: normal; font-size: 11px; color: var(--ui-accent); }
+
+.rail-new {
+  height: 30px; border-radius: 10px; cursor: pointer;
+  border: 1px dashed var(--ui-line, rgba(127, 127, 127, .3));
+  background: transparent; color: var(--ui-muted); font-size: 11.5px;
+}
+.rail-new:hover { color: var(--ui-accent); border-color: color-mix(in srgb, var(--ui-accent) 50%, transparent); }
+
+.rail-name {
+  height: 30px; padding: 0 9px; border-radius: 9px;
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .25));
+  background: var(--ui-bg); color: var(--ui-text); font-size: 12px; width: 100%;
+}
+.rail-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.rail-slot {
+  position: relative; aspect-ratio: 1 / 1; padding: 2px; overflow: hidden;
+  border-radius: 12px; border: 1px solid var(--ui-line, rgba(127, 127, 127, .22));
+  background: color-mix(in srgb, var(--ui-text) 5%, transparent);
+  display: grid; place-items: center; cursor: pointer;
+}
+.rail-slot svg, .rail-slot img { width: 100%; height: 100%; object-fit: contain; }
+.rail-slot.is-empty { border-style: dashed; color: var(--ui-muted); font-size: 15px; }
+.rail-slot.is-captain { border-color: color-mix(in srgb, var(--tone-star) 60%, transparent); }
+.rail-slot-no {
+  position: absolute; left: 4px; top: 4px; font-size: 9px; line-height: 1.5;
+  padding: 0 4px; border-radius: 5px; background: rgba(0, 0, 0, .45); color: #fff;
+}
+.rail-crown { position: absolute; right: 3px; top: 2px; font-size: 10px; color: var(--tone-star); text-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.rail-hint { font-size: 10.5px; color: var(--ui-muted); line-height: 1.5; }
+.rail-actions { display: flex; gap: 6px; margin-top: 2px; }
+.rail-actions--stack { display: grid; gap: 6px; }
+.rail-btn {
+  flex: 1 1 auto; height: 32px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .25));
+  background: var(--ui-bg); color: var(--ui-text); font-size: 12px;
+}
+.rail-btn:hover { border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent); }
+.rail-btn.is-primary { background: var(--ui-accent); border-color: transparent; color: #05131a; font-weight: 700; }
+.rail-btn:disabled { opacity: .5; cursor: default; }
+
+/* ---------- 右栏：选中角色的设定 ---------- */
+.rail-empty { margin: 26px 0; display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--ui-muted); }
+.rail-empty span { font-size: 20px; color: color-mix(in srgb, var(--ui-accent) 60%, transparent); }
+.rail-empty b { font-size: 13px; color: var(--ui-text); }
+.rail-empty small { font-size: 11px; }
+
+.rail-hero { display: flex; align-items: center; gap: 10px; }
+.rail-hero > svg, .rail-hero > img { width: 48px; height: 48px; flex: 0 0 auto; object-fit: contain; }
+.rail-hero-id { display: grid; gap: 2px; min-width: 0; }
+.rail-hero-id b { font-size: 14px; }
+.rail-hero-id small { font-size: 11px; color: var(--ui-muted); }
+.rail-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.rail-badges em {
+  font-style: normal; font-size: 9.5px; padding: 1px 6px; border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-text) 8%, transparent); color: var(--ui-muted);
+}
+.rail-badges .is-slot { background: var(--ui-accent); color: #05131a; font-weight: 700; }
+.rail-badges .is-crown { color: color-mix(in srgb, var(--tone-star) 76%, var(--ui-text)); background: color-mix(in srgb, var(--tone-star) 20%, transparent); }
+.rail-badges .is-live { color: var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 14%, transparent); }
+
+.rail-more {
+  margin-left: auto; align-self: flex-start; flex: 0 0 auto;
+  height: 22px; padding: 0 7px; border-radius: 7px; cursor: pointer;
+  background: transparent; color: var(--ui-muted); border: 0;
+  font: inherit; font-size: 11px; opacity: .75;
+  transition: opacity .16s ease, color .16s ease, background .16s ease;
+}
+.rail-more:hover {
+  opacity: 1; color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 11%, transparent);
+}
+
+/* 模型：原生下拉，一栏看全渠道 */
+.rail-field {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px;
+  height: 32px; padding: 0 6px 0 10px; border-radius: 9px;
+  background: color-mix(in srgb, var(--ui-text) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-text) 10%, transparent);
+}
+.rail-field > span { font-size: 11px; color: var(--ui-muted); }
+.rail-field select {
+  width: 100%; min-width: 0; height: 26px; padding: 0 4px;
+  background: transparent; border: 0; color: var(--ui-text);
+  font: inherit; font-size: 12px; cursor: pointer; outline: none;
+  text-overflow: ellipsis;
+}
+.rail-field select:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; border-radius: 6px; }
+.rail-field select option, .rail-field select optgroup { background: var(--ui-panel, #14181f); color: var(--ui-text); }
+
+/* 侧栏折叠区：详情页的字段搬进来 */
+.rail-more-box {
+  border-radius: 10px; padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--ui-text) 10%, transparent);
+  background: color-mix(in srgb, var(--ui-text) 3%, transparent);
+}
+.rail-more-box > summary {
+  cursor: pointer; list-style: none; padding: 7px 0;
+  font-size: 11px; color: var(--ui-muted);
+}
+.rail-more-box > summary::-webkit-details-marker { display: none; }
+.rail-more-box > summary::before { content: '▸ '; }
+.rail-more-box[open] > summary::before { content: '▾ '; }
+.rail-more-box > summary:hover { color: var(--ui-text); }
+.rail-more-box > .rail-sec { padding: 0 0 8px; }
+.rail-more-box textarea.rail-prompt { min-height: 54px; }
+.rail-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.rail-tag {
+  font-size: 10.5px; padding: 2px 6px; border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-text) 7%, transparent); color: var(--ui-text);
+}
+.rail-tag.is-ok { background: color-mix(in srgb, var(--ui-accent) 14%, transparent); color: var(--ui-accent); }
+.rail-trait { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; }
+.rail-trait span { font-size: 10.5px; color: var(--ui-muted); }
+.rail-trait input[type="range"] { width: 100%; accent-color: var(--ui-accent); }
+
+.rail-scroll { display: grid; gap: 12px; }
+.rail-sec { display: grid; gap: 5px; }
+.rail-sec > span { font-size: 10.5px; color: var(--ui-muted); display: flex; gap: 6px; }
+.rail-sec > span i { font-style: normal; opacity: .85; }
+
+.rail-model {
+  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px;
+  border-radius: 10px; border: 1px solid var(--ui-line, rgba(127, 127, 127, .25));
+  background: var(--ui-bg); color: var(--ui-text); font-size: 12px; cursor: pointer;
+}
+.rail-model:hover { border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent); }
+.rail-model span { color: var(--ui-muted); }
+.rail-model b { margin-left: auto; font-weight: 600; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-model i { font-style: normal; color: var(--ui-muted); }
+
+.rail-skills { display: grid; gap: 4px; }
+.rail-skill {
+  display: flex; align-items: center; gap: 7px; padding: 5px 6px;
+  border-radius: 10px; border: 1px solid var(--ui-line, rgba(127, 127, 127, .2));
+  background: var(--ui-bg);
+}
+.rail-skill.is-pin {
+  border-color: color-mix(in srgb, var(--ui-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 6%, var(--ui-bg));
+}
+.rail-skill.is-keyword { border-color: color-mix(in srgb, var(--ui-accent) 20%, transparent); }
+.rail-skill-ic {
+  flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center;
+  font-size: 10.5px; font-weight: 700;
+  color: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-text));
+  background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
+}
+.rail-skill-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 0; }
+.rail-skill-main b { font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-skill-main small { font-size: 10px; color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-mode {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 6px; cursor: pointer; font-size: 9.5px;
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .3)); background: transparent; color: var(--ui-muted);
+}
+/* 指定 / 触发 / 常驻：同一族强调色，只靠实心、描边、灰阶区分，不再引金色 */
+.rail-skill.is-pin .rail-mode { background: var(--ui-accent); border-color: transparent; color: #05131a; font-weight: 700; }
+.rail-skill.is-keyword .rail-mode {
+  color: var(--ui-accent);
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+}
+.rail-skill.is-auto .rail-mode { color: var(--ui-muted); border-color: var(--ui-line, rgba(127, 127, 127, .3)); }
+.rail-off {
+  flex: 0 0 auto; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: var(--ui-muted); font-size: 13px; line-height: 1; cursor: pointer;
+}.rail-off:hover {
+  color: var(--tone-danger, #c2504f);
+  background: color-mix(in srgb, var(--tone-danger, #c2504f) 12%, transparent);
+}
+/* 全局技能：不属于这个角色，靠虚线边 + 灰色标签和角色自己的技能区分开 */
+.rail-skill.is-global {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ui-line, rgba(127, 127, 127, .3)) 90%, transparent);
+  background: color-mix(in srgb, var(--ui-muted) 5%, var(--ui-bg));
+}
+.rail-skill.is-global .rail-skill-ic {
+  color: var(--ui-muted);
+  background: color-mix(in srgb, var(--ui-muted) 14%, transparent);
+}
+.rail-global-tag {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 6px; font-size: 9.5px; font-style: normal;
+  color: var(--ui-muted); border: 1px dashed color-mix(in srgb, var(--ui-line, rgba(127, 127, 127, .3)) 80%, transparent);
+}
+/* 强制项角色关不掉：标签变强调色，右侧不再给 × */
+.rail-global-tag.is-locked {
+  color: color-mix(in srgb, var(--ui-accent) 78%, var(--ui-text));
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+}
+.rail-add {
+  height: 28px; border-radius: 9px; cursor: pointer; font-size: 11.5px;
+  border: 1px dashed var(--ui-line, rgba(127, 127, 127, .35));
+  background: transparent; color: var(--ui-muted);
+}
+.rail-add:hover { color: var(--ui-accent); border-color: color-mix(in srgb, var(--ui-accent) 50%, transparent); }
+
+.rail-skill-pick {
+  display: grid; gap: 6px; padding: 8px; border-radius: 10px;
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .2));
+  background: color-mix(in srgb, var(--ui-text) 4%, transparent);
+}
+.rail-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.rail-chip {
+  padding: 2px 7px; border-radius: 6px; cursor: pointer; font-size: 10px;
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .25)); background: var(--ui-bg); color: var(--ui-muted);
+}
+.rail-chip.is-on { background: var(--ui-accent); border-color: transparent; color: #05131a; font-weight: 700; }
+.rail-pool { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.rail-pool-card {
+  min-width: 0; display: grid; gap: 1px; text-align: left; padding: 5px 6px;
+  border-radius: 8px; cursor: pointer; font-size: 11px;
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .2)); background: var(--ui-bg); color: var(--ui-text);
+}
+.rail-pool-card:hover { border-color: color-mix(in srgb, var(--ui-accent) 50%, transparent); }
+.rail-pool-card b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-pool-card small { font-size: 9px; color: var(--ui-muted); }
+
+.rail-prompt {
+  width: 100%; min-height: 84px; resize: vertical; padding: 8px 9px;
+  border-radius: 10px; border: 1px solid var(--ui-line, rgba(127, 127, 127, .25));
+  background: var(--ui-bg); color: var(--ui-text); font-size: 12px; line-height: 1.55;
+}
+.rail-prompt-foot { display: flex; justify-content: flex-end; }
+
+/* 模型清单（在右栏里就地展开，不弹第二层） */
+.rail-sheet { display: grid; gap: 6px; }
+.rail-sheet-head { display: flex; align-items: center; gap: 8px; }
+.rail-sheet-head b { font-size: 12px; }
+.rail-back { border: 0; background: transparent; color: var(--ui-muted); font-size: 11.5px; cursor: pointer; padding: 0; }
+.rail-sheet-body { display: grid; gap: 4px; max-height: 52vh; overflow-y: auto; }
+.rail-opt {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .2)); background: var(--ui-bg); color: var(--ui-text); font-size: 11.5px;
+}
+.rail-opt.is-on { border-color: var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 10%, transparent); }
+.rail-opt span {
+  width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; flex: 0 0 auto;
+  font-size: 9px; background: color-mix(in srgb, var(--ui-text) 10%, transparent); color: var(--ui-muted);
+}
+.rail-opt b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-opt i { margin-left: auto; font-style: normal; color: var(--ui-accent); }
+.rail-opt-group { font-size: 9.5px; letter-spacing: .08em; color: var(--ui-muted); padding: 6px 2px 2px; }
+
+/* ---------- 卡片：单一外描边 + 统一的角标按钮 ---------- */
+/* 卡面内部那圈 1px 渐变线去掉：它和卡片外沿叠在一起就是「双层边框」，很脏 */
+.roster-faces { border-radius: inherit; }
+.roster-face::before { display: none; }
+/* 档位改用外沿一圈细描边表达，只留一条边 */
+.roster-card-wrap {
+  box-shadow: var(--ui-shadow), 0 0 0 1px color-mix(in srgb, var(--tone) 44%, transparent);
+}
+.roster-card-wrap:hover {
+  box-shadow: var(--ui-shadow-strong, var(--ui-shadow)), 0 0 0 1px color-mix(in srgb, var(--tone) 60%, transparent);
+}
+.roster-card-wrap.is-picked {
+  box-shadow: var(--ui-shadow), 0 0 0 2px var(--ui-accent), 0 0 0 6px color-mix(in srgb, var(--ui-accent) 13%, transparent);
+}
+.char-card.is-picked { outline: 0; }
+
+/* 角标按钮一套规格：28×28、9px 圆角、无边框、哑光；hover 抬起，按下回弹 */
+.roster-card-wrap .roster-join,
+.roster-card-wrap .roster-star.ui-icon-btn,
+.roster-card-wrap .roster-flip,
+.roster-card-wrap .rc-detail {
+  position: absolute; z-index: 4;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 9px;
+  display: grid; place-items: center; line-height: 1;
+  background: transparent; color: var(--ui-muted); cursor: pointer;
+  opacity: .8;
+  transition: opacity .18s ease, background .18s ease, color .18s ease,
+              box-shadow .18s ease, transform .18s cubic-bezier(.34, 1.56, .64, 1);
+}
+.roster-card-wrap:hover .roster-join,
+.roster-card-wrap:hover .roster-star.ui-icon-btn,
+.roster-card-wrap:hover .roster-flip,
+.roster-card-wrap:hover .rc-detail { opacity: 1; }
+/* 显式的空态底色，压掉旧的 hover 底色规则，配色只在 hover 时出现 */
+.roster-card-wrap:hover .roster-join,
+.roster-card-wrap:hover .roster-star.ui-icon-btn,
+.roster-card-wrap:hover .roster-flip { background: transparent; border-color: transparent; }
+.roster-card-wrap .roster-join:hover,
+.roster-card-wrap .roster-star.ui-icon-btn:hover,
+.roster-card-wrap .roster-flip:hover {
+  background: color-mix(in srgb, var(--ui-text) 10%, transparent);
+  color: var(--ui-text); opacity: 1;
+  transform: translateY(-2px) scale(1.08);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+}
+.roster-card-wrap .roster-join:active,
+.roster-card-wrap .roster-star.ui-icon-btn:active,
+.roster-card-wrap .roster-flip:active { transform: scale(.92); box-shadow: none; }
+
+/* 位置：收藏右上、入队底部居中、翻面右下 */
+.roster-card-wrap .roster-join {
+  top: auto; right: auto; bottom: 10px; left: 50%; translate: -50% 0;
+  font-size: 14px;
+}
+.roster-card-wrap .roster-star.ui-icon-btn { top: 8px; right: 8px; left: auto; bottom: auto; }
+.roster-card-wrap .roster-flip { left: auto; right: 10px; bottom: 10px; transform: none; }
+.roster-card-wrap .roster-flip span { display: none; }
+.roster-card-wrap .roster-flip svg,
+.roster-card-wrap .roster-star.ui-icon-btn svg { width: 15px; height: 15px; }
+.roster-card-wrap .roster-flip svg { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.roster-card-wrap .roster-flip:hover svg { transform: rotate(180deg); }
+.roster-card-wrap .roster-star.ui-icon-btn svg { transition: transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+.roster-card-wrap .roster-star.ui-icon-btn:hover svg { transform: scale(1.12) rotate(-8deg); }
+
+/* 已入队 = 实心强调色；已收藏 = 只换图标颜色，不再多一种块 */
+.roster-card-wrap .roster-join.is-on { background: var(--ui-accent); color: #05131a; font-weight: 800; opacity: 1; }
+.roster-card-wrap .roster-join.is-on:hover {
+  background: var(--ui-accent); color: #05131a;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--ui-accent) 35%, transparent);
+}
+.roster-card-wrap .roster-star[aria-pressed="true"] { color: var(--tone-star); opacity: 1; }
+/* 入队 / 收藏点下去时弹一下，给个明确反馈 */
+.roster-card-wrap .roster-join.is-pop,
+.roster-card-wrap .roster-star.ui-icon-btn.is-pop { animation: rosterPop .34s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes rosterPop {
+  0% { transform: scale(.72); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+/* 职业徽记跟着同一套圆角走 */
+.roster-card-wrap .rc-badge { top: 8px; left: 10px; width: 24px; height: 24px; border-radius: 8px; }
+
+/* 详情：名字右边一枚小箭头，点它进详情页（点卡片本身仍是选中） */
+.rc-name-row { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; }
+.rc-name-row .char-name { min-width: 0; }
+.roster-card-wrap .rc-detail {
+  position: static; flex: 0 0 auto; width: 20px; height: 20px; border-radius: 6px; opacity: .5;
+  transform: none;
+}
+.roster-card-wrap .rc-detail svg { width: 13px; height: 13px; }
+.roster-card-wrap .rc-detail:hover,
+.roster-card-wrap .rc-detail:focus-visible {
+  color: var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  outline: none; transform: translateX(2px);
+}
+
+@media (max-width: 1240px) {
+  .lib-body { grid-template-columns: 200px minmax(0, 1fr) 300px; }
+}
+@media (max-width: 1080px) {
+  .lib-body { grid-template-columns: minmax(0, 1fr) 300px; }
+  .lib-rail--left { display: none; }
+}
+@media (max-width: 820px) {
+  .lib-body { grid-template-columns: minmax(0, 1fr); }
+  .lib-rail { position: static; max-height: none; }
+  .lib-rail--right { order: 2; }
+}
+
+/* 嵌到别的界面里时（?embed=1）：省掉外层留白，组队弹窗入口收起，避免和左栏重复 */
+.plib-embed .app-shell { padding-top: 4px; }
+.plib-embed .topbar { padding-top: 8px; }
+.plib-embed #partyOpenBtn { display: none; }
+/* 嵌在别处选人时不跳详情页，只留「选这个角色」 */
+.plib-embed .rc-detail, .plib-embed .rail-more { display: none; }
+
+/* 全屏不再留大片空白：容器跟着窗口走，只留固定边距，多出来的宽度全给角色卡网格 */
+.app-shell.lib-wide { max-width: none; width: 100%; padding-left: 18px; padding-right: 18px; }
+@media (min-width: 1720px) {
+  .lib-body { grid-template-columns: 248px minmax(0, 1fr) 372px; gap: 20px; }
+  .roster-grid { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+}
+@media (min-width: 2200px) {
+  .lib-body { grid-template-columns: 268px minmax(0, 1fr) 400px; gap: 24px; }
+}
+
+/* 两条侧栏拉满一屏高度，别只顶着一个小盒子、下面空一片 */
+.lib-body { align-items: stretch; }
+.lib-rail { height: calc(100vh - var(--head-h, 76px) - 30px); max-height: none; }
+.rail-empty { margin-top: 34vh; }
+@media (max-width: 820px) { .lib-rail { height: auto; } .rail-empty { margin: 26px 0; } }
+
+/* ---------- 多种入队方式：拖拽 / 多选批量 ---------- */
+.roster-card-wrap[draggable="true"] { cursor: grab; }
+.roster-card-wrap.is-dragging { opacity: .45; }
+.roster-card-wrap.is-multi {
+  box-shadow: var(--ui-shadow), 0 0 0 2px var(--tone-star), 0 0 0 6px color-mix(in srgb, var(--tone-star) 15%, transparent);
+}
+.char-card.is-multi { outline: 0; }
+.char-card.is-multi::after {
+  content: "✓"; position: absolute; left: 10px; bottom: 12px; width: 24px; height: 24px;
+  display: grid; place-items: center; border-radius: 8px; font-size: 12px; font-weight: 800;
+  background: var(--tone-star); color: #1d1503;
+}
+
+.rail-add.is-on {
+  border-style: solid; border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+  color: var(--ui-accent);
+}
+.rail-batch {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+  font-size: 11px;
+}
+.rail-batch span { margin-right: auto; color: var(--ui-text); }
+.rail-batch .rail-btn { height: 26px; padding: 0 8px; font-size: 11px; flex: 0 0 auto; }
+
+.rail-slot.is-drop {
+  border-style: solid; border-color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-accent) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 45%, transparent);
+}
+.rail-slot.is-dragging { opacity: .45; }
+.rail-slot[draggable="true"] { cursor: grab; }
+
+
+/* 提示词预览：把 Markdown 源码渲染成可读排版，编辑/预览共用一块区域 */
+.rail-sec--prompt > span:first-child { display: none; }
+.rail-prompt-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px; color: var(--ui-text);
+}
+.rail-prompt-head > span { font-size: 12px; font-weight: 600; }
+.rail-prompt-head i { font-style: normal; font-weight: 400; color: var(--ui-muted); font-size: 11px; }
+.rail-prompt-toggle {
+  border: 1px solid var(--ui-line, rgba(127, 127, 127, .25)); border-radius: 8px;
+  background: transparent; color: var(--ui-muted); font-size: 11px; padding: 2px 9px; cursor: pointer;
+}
+.rail-prompt-toggle:hover { color: var(--ui-accent); border-color: var(--ui-accent); }
+.rail-prompt-md {
+  max-height: 320px; overflow-y: auto; padding: 10px 11px;
+  border-radius: 10px; border: 1px solid var(--ui-line, rgba(127, 127, 127, .25));
+  background: var(--ui-bg); color: var(--ui-text); font-size: 12px; line-height: 1.6;
+}
+.rail-prompt-md h1, .rail-prompt-md h2, .rail-prompt-md h3,
+.rail-prompt-md h4, .rail-prompt-md h5, .rail-prompt-md h6 {
+  margin: 12px 0 6px; font-weight: 700; line-height: 1.4; color: var(--ui-text);
+}
+.rail-prompt-md h1 { font-size: 16px; }
+.rail-prompt-md h2 { font-size: 14.5px; }
+.rail-prompt-md h3 { font-size: 13.5px; }
+.rail-prompt-md h4, .rail-prompt-md h5, .rail-prompt-md h6 { font-size: 12.5px; }
+.rail-prompt-md > :first-child { margin-top: 0; }
+.rail-prompt-md p { margin: 6px 0; }
+.rail-prompt-md ul, .rail-prompt-md ol { margin: 6px 0; padding-left: 20px; }
+.rail-prompt-md li { margin: 2px 0; }
+.rail-prompt-md strong { font-weight: 700; }
+.rail-prompt-md code { padding: 1px 4px; border-radius: 4px; background: rgba(127, 127, 127, .16); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; }
+.rail-prompt-md pre { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: rgba(127, 127, 127, .14); overflow-x: auto; }
+.rail-prompt-md pre code { background: transparent; padding: 0; }
+.rail-prompt-md a { color: var(--ui-accent); text-decoration: underline; }
+
+/* 编辑/预览两态锁成同一高度，切换不跳动（放后加载的文件确保覆盖） */
+.dossier-rule-area.dossier-md-input,
+.dossier-md-box > .rail-prompt-md.dossier-md-preview,
+.rail-sec--prompt .rail-prompt,
+.rail-sec--prompt .rail-prompt-md {
+  height:200px; min-height:200px; max-height:200px; overflow-y:auto;
+  box-sizing:border-box; resize:none;
+}
+
+/* 文本框右下角展开按钮 */
+.md-field-wrap { position: relative; }
+.md-expand {
+  position: absolute; right: 8px; bottom: 8px; z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 5px;
+  border: 1px solid var(--ui-line, rgba(127,127,127,.25)); border-radius: 7px;
+  background: color-mix(in srgb, var(--ui-panel, #222) 88%, transparent);
+  color: var(--ui-muted); cursor: pointer;
+}
+.md-expand svg { width: 100%; height: 100%; }
+.md-expand:hover { color: var(--ui-accent); border-color: var(--ui-accent); }
+/* 右下角给按钮留位，避免文字被压 */
+.md-field-wrap .rail-prompt,
+.md-field-wrap .rail-prompt-md { padding-bottom: 22px; }
+
+/* 放大编辑弹窗 */
+.big-text-modal { width: min(1000px, 94vw); }
+.big-text-modal .ui-modal-card { width: 100%; box-sizing: border-box; }
+.big-text-body { padding-top: 10px; }
+.big-text-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.big-text-tab {
+  padding: 4px 14px; border: 1px solid var(--ui-line); border-radius: 8px;
+  background: transparent; color: var(--ui-muted); font-size: 12px; cursor: pointer;
+}
+.big-text-tab.is-on { background: var(--ui-accent); color: var(--ui-bg); border-color: var(--ui-accent); }
+.big-text-count { margin-left: auto; color: var(--ui-faint); font-size: 11px; }
+.big-text-area {
+  width: 100%; height: min(66vh, 620px); box-sizing: border-box; resize: vertical;
+  padding: 12px 14px; border: 1px solid var(--ui-line); border-radius: 10px;
+  background: var(--ui-soft); color: var(--ui-text); font: inherit; font-size: 13px; line-height: 1.7;
+}
+.big-text-preview { height: min(66vh, 620px); }
+
+/* ---------- 角色卡改版：立绘吃满卡面、比例更竖、动作更大 ---------- */
+.roster-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 212px), 1fr)); gap: 18px; }
+/* 4:5 更贴立绘的人形比例，卡背靠内部滚动兜住 */
+.roster-card-wrap { aspect-ratio: auto; min-height: 0; }
+.roster-faces { position: relative; inset: auto; }
+.roster-face { height: auto; }
+.roster-card-wrap .roster-back { position: absolute; inset: 0; }
+.roster-card-wrap .char-card {
+  padding: 10px 10px 40px; gap: 0;
+  grid-template-rows: auto auto auto;
+}
+.roster-card-wrap .stage-mini { height: auto; margin: 0 0 6px; padding: 0; }
+.roster-card-wrap .stage-mini img,
+.roster-card-wrap .stage-mini .island-svg { width: 100%; height: auto; max-height: 320px; max-width: 100%; object-fit: contain; }
+.roster-card-wrap .rc-name-row .char-name { font-size: 15px; }
+.roster-card-wrap .rc-role { font-size: 11.5px; }
+
+/* 角标按钮放大一档：34px 方，图标 17，圆角 11 */
+.roster-card-wrap .roster-join,
+.roster-card-wrap .roster-star.ui-icon-btn,
+.roster-card-wrap .roster-flip {
+  width: 34px; height: 34px; border-radius: 11px; opacity: .92;
+}
+.roster-card-wrap .roster-join { top: auto; bottom: 10px; left: 10px; right: auto; translate: none; font-size: 17px; }
+.roster-card-wrap .roster-flip { right: 10px; bottom: 10px; }
+.roster-card-wrap .roster-flip svg,
+.roster-card-wrap .roster-star.ui-icon-btn svg { width: 17px; height: 17px; }
+.roster-card-wrap .roster-join:hover,
+.roster-card-wrap .roster-star.ui-icon-btn:hover,
+.roster-card-wrap .roster-flip:hover {
+  transform: translateY(-3px) scale(1.12);
+  background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .32);
+}
+.roster-card-wrap .roster-join.is-on {
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--ui-accent) 30%, transparent);
+}
+
+/* 拖动中的卡片：立起来一点、略微透明，给出「我在搬它」的感觉 */
+.roster-card-wrap.is-dragging {
+  opacity: .5;
+  transform: perspective(850px) rotateX(0deg) rotateY(0deg) scale(.96) rotate(-1.5deg);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .38);
+}
+
+/* 左栏接收态：整块亮起来，槽位间距微张，告诉用户「松手就行」 */
+#partyRail.is-dropzone { border-color: color-mix(in srgb, var(--ui-accent) 45%, transparent); }
+#partyRail.is-dropzone .rail-slots { gap: 10px; }
+#partyRail.is-dropzone .rail-slot.is-empty {
+  border-color: color-mix(in srgb, var(--ui-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-accent) 8%, transparent);
+  transform: translateY(-2px);
+}
+
+.rail-slots { position: relative; transition: gap .18s var(--ui-ease); }
+.rail-slot { transition: transform .18s var(--ui-ease), box-shadow .18s var(--ui-ease),
+  background .18s var(--ui-ease), border-color .18s var(--ui-ease); }
+
+/* 落位：新进槽位的角色弹进来，外圈亮一下再退掉 */
+.rail-slot.is-landing { animation: railLand .52s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes railLand {
+  0% { transform: scale(.55) translateY(10px); opacity: 0; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 60%, transparent); }
+  55% { transform: scale(1.12) translateY(0); opacity: 1; box-shadow: 0 0 0 6px color-mix(in srgb, var(--ui-accent) 26%, transparent); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-slot.is-landing { animation: none; }
+  .roster-card-wrap.is-dragging { transform: none; }
+}
+/* 名字旁的详情箭头也跟上新尺寸 */
+.roster-card-wrap .rc-detail { width: 24px; height: 24px; border-radius: 8px; opacity: .6; }
+.roster-card-wrap .rc-detail svg { width: 15px; height: 15px; }
+/* 三个角标图标统一到 17px：加号以前是全角字，跟箭头、星星粗细体重都不一致 */
+.roster-card-wrap .roster-join svg,
+.roster-card-wrap .roster-star.ui-icon-btn svg,
+.roster-card-wrap .roster-flip svg { width: 17px; height: 17px; }
+.roster-card-wrap .roster-join { font-size: 0; }
+/* 拖拽预览：一小张立绘卡片跟着指针，落点由左栏高亮回答 */
+.card-ghost {
+  position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none;
+  width: 104px; height: 146px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+  border-radius: 14px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-panel) 92%, transparent);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, .5);
+  transform: translate(-50%, -58%) rotate(3deg);
+  opacity: .96;
+}
+.card-ghost img, .card-ghost svg { max-width: 96px; max-height: 112px; object-fit: contain; }
+.card-ghost b { font-size: 11px; font-weight: 600; color: var(--ui-text); }
+.card-ghost.is-drop-out {
+  opacity: 0; transform: translate(-50%, -58%) rotate(0) scale(.88);
+  transition: opacity .16s ease, transform .16s ease;
+}
+body.is-card-dragging { cursor: grabbing; user-select: none; }
+body.is-card-dragging .stage-mini { pointer-events: none; }
+/* ---------- 卡片固定尺寸：列宽写死，窗口再宽也不会把卡片撑大 ---------- */
+/* 卡面宽度 164 → 188，角标按钮仍是 34px，不做缩放 */
+.roster-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 188px), 188px));
+  /* 固定列宽剩下的零头平均分到两边，避免右侧挂一条空条 */
+  justify-content: center;
+  gap: 14px;
+}
+.roster-card-wrap { min-height: 0; }
+/* 立绘区锁 4:5；宽度收到卡面的 88%，人物小一档、两侧留出空气 */
+.roster-card-wrap .stage-mini { aspect-ratio: 4 / 5; height: auto; width: 88%; margin: 0 auto 4px; }
+.roster-card-wrap .stage-mini img {
+  width: 100%; height: 100%; max-height: none; max-width: 100%;
+  object-fit: cover; object-position: center center;
+}
+.roster-card-wrap .stage-mini .island-svg {
+  width: 100%; height: 100%; max-height: none; max-width: 100%;
+  object-fit: contain; object-position: center center;
+}
+.roster-card-wrap .rc-name-row .char-name,
+.roster-card-wrap .rc-role {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* ---------- 卡片内排布：职业（亮色小字）在头顶，名字在脚下且左右真正居中 ---------- */
+.roster-card-wrap .char-card {
+  grid-template-rows: auto 1fr auto;
+  row-gap: 2px;
+  /* 上下留白跟着卡面收：顶部给星星角标留出约一行，底部 44 = 角标 34 + 10 */
+  padding: 30px 8px 44px;
+  align-content: stretch;
+}
+.roster-card-wrap .rc-role {
+  justify-self: center;
+  max-width: 100%;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--ui-accent) 80%, #ffffff);
+  opacity: .95;
+}
+.roster-card-wrap .rc-name-row {
+  position: relative;
+  justify-self: stretch;
+  width: 100%;
+  justify-content: center;
+  margin-top: 4px;
+  padding: 0 16px;
+}
+.roster-card-wrap .rc-name-row .char-name {
+  font-size: 12.5px;
+  letter-spacing: .02em;
+  text-align: center;
+}
+/* 详情箭头脱离文档流，名字就能落在卡片中线上 */
+.roster-card-wrap .rc-name-row .rc-detail {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  translate: 0 -50%;
+  margin: 0;
+}
+@media (max-width: 460px) {
+  .roster-grid { grid-template-columns: repeat(auto-fill, minmax(0, 1fr)); }
+}
+@media (max-width: 460px) {
+  .roster-grid { grid-template-columns: repeat(auto-fill, minmax(0, 1fr)); }
+}
+/* ---------- 悬停：一圈 1px 亮线浮起 + 淡光晕，鼠标离开自动回落 ---------- */
+.roster-card-wrap:not(.is-picked):not(.is-dragging):hover {
+  box-shadow:
+    var(--ui-shadow-strong, var(--ui-shadow)),
+    0 0 0 1px color-mix(in srgb, var(--ui-accent) 78%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--ui-accent) 9%, transparent),
+    0 10px 28px -14px color-mix(in srgb, var(--ui-accent) 55%, transparent);
+}
+/* 选中态的 2px accent 描边优先级更高，这里不抢 */
+.roster-card-wrap.is-picked:hover {
+  box-shadow: var(--ui-shadow), 0 0 0 2px var(--ui-accent), 0 0 0 6px color-mix(in srgb, var(--ui-accent) 13%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .roster-card-wrap { transition: none; }
+}
+/* 卡片区撑满可视高度：角色列表下方的留白也算「空白处」，点它能取消选择 */
+.lib-body > #stage { min-height: calc(100vh - var(--head-h, 76px) - 110px); }
+/* 多选勾标挪到卡片顶部居中：原来压在左下角的入队按钮上，两个图标重叠 */
+.char-card.is-multi::after {
+  content: "";
+  left: 50%; top: 6px; bottom: auto; translate: -50% 0;
+  width: 22px; height: 22px; border-radius: 7px;
+  background-color: var(--tone-star);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1503' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12.5l5.2 5.2L20 6.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: center; background-size: 13px 13px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--tone-star) 45%, transparent);
+}
+/* ---------- 空白治理：没选角色时，右侧设定栏整块收起，卡片区直接铺过去 ---------- */
+.lib-body.no-detail #personaRail { display: none; }
+/* 宽屏三栏：卡片区跨过第 2、3 列，把那 336px 也拿来放卡 */
+@media (min-width: 1081px) {
+  .lib-body.no-detail #stage { grid-column: 2 / 4; }
+}
+/* 窄屏本来就只有「卡片 + 右栏」两列，收起后直接变一列 */
+@media (max-width: 1080px) {
+  .lib-body.no-detail { grid-template-columns: minmax(0, 1fr); }
+}

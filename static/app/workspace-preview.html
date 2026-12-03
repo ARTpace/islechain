@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作区预览</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+    font: 13px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    background: #14161a; color: #d8dbe0; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+    border-bottom: 1px solid #2a2f36; background: #191c21; }
+  header b { font-weight: 600; color: #84e6d0; }
+  header span { color: #8b929c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header a { color: #8b929c; text-decoration: none; }
+  header a.hist { margin-left: auto; border: 1px solid #333a42; border-radius: 7px; padding: 3px 10px; }
+  header a.hist:hover { border-color: #46515c; color: #d8dbe0; }
+  header a#raw { margin-left: 0; }
+  main { flex: 1; min-height: 0; position: relative; }
+  iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  pre { margin: 0; padding: 18px 20px; height: 100%; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  img { display: block; margin: 0 auto; max-width: 100%; max-height: 100%; padding: 14px; }
+  .state { padding: 40px; text-align: center; color: #8b929c; }
+  .err { color: #ff9a8a; }
+</style>
+</head>
+<body>
+<header><b>工作区预览</b><span id="path"></span><a class="hist" id="history" hidden>改动历史</a><a id="raw" hidden target="_blank" rel="noreferrer">在新标签打开原文件</a></header>
+<main id="stage"><div class="state">正在读取…</div></main>
+<script>
+  const params = new URLSearchParams(location.search);
+  const output = params.get('output') || '';
+  const browser = params.get('browser') || '';
+  const path = browser || output || params.get('path') || '';
+  const token = localStorage.getItem('xy_auth_token') || '';
+  const stage = document.getElementById('stage');
+  document.getElementById('path').textContent = path;
+  document.title = path ? path.split('/').pop() + ' · 预览' : '工作区预览';
+  if (browser) document.querySelector('header b').textContent = '浏览器截图';
+  else if (output) document.querySelector('header b').textContent = '产物预览';
+  // 工作区文件才有改动历史；暂存产物是副本，不提供回滚
+  if (!browser && !output && path) {
+    const link = document.getElementById('history');
+    link.href = '/static/app/file-history.html?path=' + encodeURIComponent(path);
+    link.hidden = false;
+  }
+
+  function fail(text) {
+    stage.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'state err';
+    box.textContent = text;
+    stage.append(box);
+  }
+
+  async function load() {
+    if (!path) return fail('缺少 path 参数');
+    if (!token) return fail('没有登录态：请从工具页面重新打开预览');
+    let response;
+    try {
+      response = await fetch((browser ? '/api/packs/browser/file?path='
+        : output ? '/api/packs/outputs/file?path=' : '/api/packs/workspace/file?path=')
+        + encodeURIComponent(path), {
+        headers: {Authorization: 'Bearer ' + token},
+      });
+    } catch (error) { return fail('读取失败：' + error.message); }
+    if (!response.ok) return fail('读取失败：HTTP ' + response.status);
+    const type = (response.headers.get('content-type') || '').toLowerCase();
+    const raw = document.getElementById('raw');
+    raw.href = URL.createObjectURL(await response.clone().blob());
+    raw.hidden = false;
+    stage.replaceChildren();
+    if (type.includes('image/')) {
+      const blobUrl = URL.createObjectURL(await response.blob());
+      const img = document.createElement('img');
+      img.src = blobUrl;
+      img.alt = path;
+      stage.append(img);
+      return;
+    }
+    const text = await response.text();
+    if (type.includes('html')) {
+      // 用 sandbox 隔开：预览页不能读 localStorage 里的登录态
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-popups');
+      frame.srcdoc = text;
+      stage.append(frame);
+      return;
+    }
+    const pre = document.createElement('pre');
+    pre.textContent = text;
+    stage.append(pre);
+  }
+  load();
+</script>
+</body>
+</html>

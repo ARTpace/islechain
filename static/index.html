@@ -2,6 +2,17 @@
 <html lang="zh-CN" data-studio-scale="off">
 
 <head>
+    <script>
+        let restoringAfterRestart = false;
+        try {
+            const restarted = Number(sessionStorage.getItem('islechain-restart-complete'));
+            restoringAfterRestart = restarted > 0 && Date.now() - restarted < 120000;
+        } catch (_) {}
+        if (restoringAfterRestart || new URLSearchParams(location.search).has('desktop-startup')) {
+            document.documentElement.classList.add('desktop-startup');
+            history.replaceState(history.state, '', location.pathname + location.hash);
+        }
+    </script>
 <script src="/static/js/ui-confirm.js?v=2d9efc667b902fdc"></script>
     <meta charset="UTF-8">
     <meta name="app-version" content="20261129001">
@@ -10,13 +21,13 @@
     <script src="/static/modules/load-log.js?v=ac9d945e208bf67d"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="/static/js/theme-default.js?v=f7be51b7fc08f7f7"></script>
-<script src="/static/js/theme.js?v=10afb5a3f5888c63"></script>
+<script src="/static/js/theme.js?v=ee7b6d4980c2d564"></script>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <title>IsleChain</title>
     <link rel="stylesheet" href="/static/tailwind.min.css?v=dc2ee2aead1954dc">
     <link rel="stylesheet" href="/static/css/studio-ui.css?v=2d5f4ebac05c9798">
 
-    <link rel="stylesheet" href="/static/css/workspace-loading.css?v=c346ed9aefbcc2be">
+    <link rel="stylesheet" href="/static/css/workspace-loading.css?v=81e580570f17385b">
     <link rel="stylesheet" href="/static/css/appearance-settings.css?v=bb05967e1f518903">
     <script src="/static/js/ui-refine.js?v=a6c685e06d790a0f" defer></script>
     <script src="/static/js/sidebar-order.js?v=c79c00d4341d6a08" defer></script>
@@ -509,6 +520,63 @@
             transition: background 0.3s, border-color 0.3s;
         }
 
+        /* 后端连接中断时的应用样式错误遮罩，替代浏览器原生错误页 */
+        .stage-error {
+            position: absolute;
+            inset: 0;
+            z-index: 6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 32px;
+            background: var(--ui-bg, #14161c);
+        }
+        .stage-error[hidden] { display: none; }
+        .stage-error-card {
+            width: min(440px, 100%);
+            background: var(--ui-panel, #1c202a);
+            border: 1px solid var(--ui-line, #343b4c);
+            border-radius: 18px;
+            padding: 28px 26px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            box-shadow: 0 18px 48px rgba(0, 0, 0, .42);
+        }
+        .stage-error-head { display: flex; align-items: center; gap: 14px; }
+        .stage-error-icon {
+            flex: none; width: 44px; height: 44px; border-radius: 14px;
+            display: flex; align-items: center; justify-content: center;
+            background: color-mix(in srgb, var(--ui-error, #d0483d) 14%, transparent);
+            color: var(--ui-error, #d0483d);
+        }
+        .stage-error-icon svg { width: 24px; height: 24px; }
+        .stage-error-title { font-size: 17px; font-weight: 600; margin: 0 0 2px; color: var(--ui-text, #edebe7); }
+        .stage-error-sub { font-size: 12.5px; color: var(--ui-muted, #a7adb9); margin: 0; }
+        .stage-error-reason {
+            background: var(--ui-soft, #252b38);
+            border: 1px solid var(--ui-line, #343b4c);
+            border-left: 3px solid var(--ui-error, #d0483d);
+            border-radius: 12px;
+            padding: 12px 14px;
+            font-size: 12.5px; line-height: 1.6; color: var(--ui-text, #edebe7);
+            word-break: break-word; white-space: pre-wrap;
+            font-family: "Consolas", "Microsoft YaHei", monospace;
+        }
+        .stage-error-label {
+            display: block; font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+            font-size: 11px; color: var(--ui-faint, #7c8290); margin-bottom: 4px;
+        }
+        .stage-error-actions { display: flex; gap: 10px; justify-content: flex-end; }
+        .stage-error-btn {
+            appearance: none; border: 1px solid var(--ui-line, #343b4c);
+            background: var(--ui-text, #edebe7); color: #14161c;
+            font: inherit; font-size: 13px; font-weight: 500;
+            padding: 9px 18px; border-radius: 10px; cursor: pointer;
+        }
+        .stage-error-btn:hover { background: #fff; }
+        .stage-error-btn:disabled { opacity: .55; cursor: default; }
+
         .nav-text {
             opacity: 0;
             margin-left: 18px;
@@ -963,6 +1031,9 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2" stroke-linejoin="round"><path d="M4 6.6A3.6 3.6 0 0 1 7.6 3h8.8A3.6 3.6 0 0 1 20 6.6v4.6a3.6 3.6 0 0 1-3.6 3.6H10l-3.9 3.4c-.7.6-1.9.1-1.9-.9V6.6Z"/><path d="M12 5.4 13 8.2 15.8 9.2 13 10.2 12 13 11 10.2 8.2 9.2 11 8.2Z" fill="currentColor" stroke="none"/></svg>
                     <span class="nav-text">对话生图</span>
                 </div>
+                <div class="nav-item" data-module="text-assistant" onclick="switchUI(this, 'text-assistant')" title="文字助手">
+                    <i data-lucide="message-square" class="w-5 h-5 flex-shrink-0"></i><span class="nav-text">文字助手</span>
+                </div>
                 <div class="nav-item" data-module="training" onclick="switchUI(this, 'training')" title="模型训练">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24"><rect x="5.4" y="5.4" width="13.2" height="13.2" rx="3.6" stroke="currentColor" stroke-width="2.2"/><rect x="9.7" y="9.7" width="4.6" height="4.6" rx="1.6" fill="currentColor"/><path d="M9 2.4v2.6M15 2.4v2.6M9 19v2.6M15 19v2.6M2.4 9h2.6M2.4 15h2.6M19 9h2.6M19 15h2.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
                     <span class="nav-text">模型训练</span>
@@ -1018,6 +1089,10 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="3.2" width="5.4" height="9.2" rx="1.6"/><rect x="9.3" y="3.2" width="5.4" height="9.2" rx="1.6"/><rect x="16" y="3.2" width="5.4" height="9.2" rx="1.6" opacity=".55"/><path d="M12 15.2v2.2M6.6 17.4h10.8M4.4 20.6h15.2"/></svg>
                     <span class="nav-text">三视图</span>
                 </div>
+                <div class="nav-item nav-child" data-module="sprite-forge" onclick="switchUI(this, 'sprite-forge', 'comfy')" title="动作精灵">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="3.4" width="5.6" height="7.4" rx="1.4"/><rect x="9.2" y="3.4" width="5.6" height="7.4" rx="1.4"/><rect x="15.8" y="3.4" width="5.6" height="7.4" rx="1.4"/><rect x="2.6" y="13.2" width="5.6" height="7.4" rx="1.4" opacity=".55"/><rect x="9.2" y="13.2" width="5.6" height="7.4" rx="1.4" opacity=".55"/><rect x="15.8" y="13.2" width="5.6" height="7.4" rx="1.4" opacity=".55"/></svg>
+                    <span class="nav-text">动作精灵</span>
+                </div>
                 <div class="nav-item nav-child" data-module="cgstyle" onclick="switchUI(this, 'cgstyle', 'comfy')" title="CG一键细化">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 2l2.09 6.26L20.18 9l-5 4.18L16.36 20 12 17.27 7.64 20l1.18-6.82L3.82 9l6.09-.74L12 2z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     <span class="nav-text">CG一键细化</span>
@@ -1066,10 +1141,12 @@
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="16" rx="2"></rect><path d="m22 8-6 4 6 4V8Z"></path></svg>
                     <span class="nav-text">视频生成</span>
                 </div>
+                <!-- 内部组件库原型 / 优化展示页（/static/app/ui-kit-preview.html）：仅开发评审时直接访问 URL 查看，不进入应用侧边栏导航。
                 <div class="nav-item nav-child" data-module="ui-kit" onclick="switchUI(this, 'ui-kit', 'comfy')" title="UI Kit · 组件原型">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
                     <span class="nav-text">组件库 UI Kit</span>
                 </div>
+                -->
             </div>
 
             <!-- 素材库子菜单：挂在「素材库」按钮上（素材资产已并入提示词库的「素材」标签） -->
@@ -1122,14 +1199,39 @@
                 <div class="workspace-loading-track" aria-hidden="true"></div>
                 <div class="workspace-loading-label">正在打开工作区</div>
             </div>
+            <div id="stage-error" class="stage-error" hidden role="alert" aria-live="assertive">
+                <div class="stage-error-card">
+                    <div class="stage-error-head">
+                        <div class="stage-error-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path>
+                                <line x1="12" y1="9" x2="12" y2="13"></line>
+                                <line x1="12" y1="16.5" x2="12.01" y2="16.5"></line>
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="stage-error-title">连接已中断</p>
+                            <p class="stage-error-sub">本地服务停止响应，当前界面数据可能不再更新。</p>
+                        </div>
+                    </div>
+                    <div class="stage-error-reason">
+                        <span class="stage-error-label">出错原因</span>
+                        <span id="stage-error-reason-text">正在检测本地服务连接…</span>
+                    </div>
+                    <div class="stage-error-actions">
+                        <button id="stage-error-retry" class="stage-error-btn" type="button">重试</button>
+                    </div>
+                </div>
+            </div>
             <iframe id="frame-tripo-studio" data-src="/tripo-studio/"></iframe>
             <iframe id="frame-rodin3d" data-src="/static/app/rodin3d.html?v=20261115004"></iframe>
-            <iframe id="frame-zimage" data-src="/static/app/generation-workspace.html?v=20261115005"></iframe>
+            <iframe id="frame-zimage" data-src="/static/app/generation-workspace.html?v=webgate-name-v1"></iframe>
             <iframe id="frame-klein" data-src="/static/app/klein.html?v=20261115004"></iframe>
             <iframe id="frame-texture-repaint" data-src="/static/app/texture-repaint.html?v=20261115004"></iframe>
             <iframe id="frame-angle" data-src="/static/app/angle.html?v=20261024008"></iframe>
             <iframe id="frame-cgstyle" data-src="/static/app/cgstyle.html?v=20261024008"></iframe>
             <iframe id="frame-threeview" data-src="/static/app/threeview.html?v=20261103a"></iframe>
+            <iframe id="frame-sprite-forge" data-src="/static/app/sprite-forge.html?v=20261202a"></iframe>
             <iframe id="frame-2dstyle" data-src="/static/app/2dstyle.html"></iframe>
             <iframe id="frame-rmbg" data-src="/static/app/rmbg.html"></iframe>
             <iframe id="frame-yichuwuti" data-src="/static/app/yichuwuti.html?v=20261024008"></iframe>
@@ -1140,22 +1242,27 @@
             <iframe id="frame-textmatting" data-src="/static/app/textmatting.html?v=20261024008"></iframe>
             <iframe id="frame-poster" data-src="/static/app/poster.html?v=20261024004"></iframe>
             <iframe id="frame-chat-gen" data-src="/static/app/generation-workspace.html?chat=1&v=20261119022"></iframe>
+            <iframe id="frame-text-assistant" data-src="/static/app/generation-workspace.html?chat=1&assistant=1" title="文字助手"></iframe>
             <iframe id="frame-tts" data-src="/static/app/tts.html"></iframe>
     <iframe id="frame-litevideo" data-src="/static/app/litevideo.html?v=20261024009"></iframe>
             <iframe id="frame-canvas" data-src="/static/canvas.html?v=20261115004"></iframe>
             <iframe id="frame-asset-manager" data-src="/static/asset-manager.html?v=20261102mergetab"></iframe>
-            <iframe id="frame-skill-library" data-src="/static/app/skill-library.html"></iframe>
+            <iframe id="frame-skill-library" data-src="/static/app/skill-library.html?v=3041cef2b4fdedd5"></iframe>
+            <!-- 内部组件库原型展示页不挂载到应用工作区；页面文件保留在 /static/app/ui-kit-preview.html 供开发直访。
             <iframe id="frame-ui-kit" data-src="/static/app/ui-kit-preview.html"></iframe>
+            -->
             <iframe id="frame-training" data-src="/static/app/training.html?v=20261025"></iframe>
             <iframe id="frame-generation-dashboard" data-src="/static/app/generation-dashboard.html"></iframe>
-            <iframe id="frame-api-settings" data-src="/static/setting/api-settings.html?v=20261115001"></iframe>
+            <iframe id="frame-api-settings" data-src="/static/setting/api-settings.html?v=webgate-name-v1"></iframe>
             <iframe id="frame-comfyui-settings" data-src="/static/setting/comfyui-settings.html?v=20261112015"></iframe>
             <iframe id="frame-mcp-settings" data-src="/static/setting/mcp-settings.html?v=20261109mcp1"></iframe>
+            <iframe id="frame-capability-settings" data-src="/static/setting/capability-settings.html?v=20261202cap4"></iframe>
             <iframe id="frame-cli-settings" data-src="/static/setting/cli-settings.html?v=20261109cli11"></iframe>
+            <iframe id="frame-webai2api-settings" data-src="/static/setting/webai2api-settings.html?v=webgate-name-v1" allow="fullscreen" allowfullscreen></iframe>
             <iframe id="frame-wildcard-settings" data-src="/static/setting/wildcard-settings.html?v=20261024004"></iframe>
         </main>
-        <script src="/static/modules/page-lifecycle.js?v=4b1347b2e80f2363"></script>
-        <script src="/static/js/workspace-loading.js?v=f223307c54b5bdad"></script>
+        <script src="/static/modules/page-lifecycle.js?v=9adc3eab0db28789"></script>
+        <script src="/static/js/workspace-loading.js?v=554b73cd5ab6e465"></script>
     </div>
     <script>
         window.FeatureModules = {
@@ -1232,6 +1339,7 @@
             groups: [
                 { title: '主功能', items: [
                     { id: 'chat-gen', name: '对话生图', locked: true },
+                    { id: 'text-assistant', name: '文字助手' },
                     { id: 'training', name: '模型训练' },
                     { id: 'generation-dashboard', name: '生成数据' },
                     { id: 'canvas', name: '无限画布' },
@@ -1245,6 +1353,7 @@
                     { id: 'texture-repaint', name: '贴图重绘' },
                     { id: 'angle', name: '3D视角变换' },
                     { id: 'threeview', name: '三视图' },
+                    { id: 'sprite-forge', name: '动作精灵' },
                     { id: 'cgstyle', name: 'CG一键细化' },
                     { id: '2dstyle', name: '2D风格细化' },
                     { id: 'watermark-removal', name: '图片去水印' },
@@ -1266,7 +1375,8 @@
             isOn: function (id) {
                 if (!this.access) return id === 'chat-gen';
                 var disabled = this.access.guest_disabled;
-                if (this.access.visitor && Array.isArray(disabled) && disabled.indexOf(id) >= 0) return false;
+                var permission = id === 'text-assistant' ? 'chat-gen' : id;
+                if (this.access.visitor && Array.isArray(disabled) && disabled.indexOf(permission) >= 0) return false;
                 if (!id || id === 'chat-gen') return true;
                 return this.map()[id] !== false;
             },
@@ -1334,13 +1444,13 @@
                 var saved = JSON.parse(localStorage.getItem('lastSelectedApp') || 'null');
                 if (saved && saved.id) id = saved.id;
             } catch (e) {}
-            if (id === 'gpt-chat' || id === 'online' || id === 'api-settings' || id === 'comfyui-settings' || id === 'wildcard-settings' || id === 'cli-settings' || !FeatureModules.isOn(id)) id = FeatureModules.firstOn();
+            if (id === 'gpt-chat' || id === 'online' || id === 'api-settings' || id === 'comfyui-settings' || id === 'wildcard-settings' || id === 'cli-settings' || id === 'webai2api-settings' || !FeatureModules.isOn(id)) id = FeatureModules.firstOn();
             var frame = id && document.getElementById('frame-' + id);
             if (!frame) return;
             window.WorkspaceLoading?.activate(frame);
             if (!frame.getAttribute('src')) frame.src = frame.dataset.src;
             frame.classList.add('active');
-            document.body.classList.toggle('chat-view', frame.id === 'frame-chat-gen');
+        document.body.classList.toggle('chat-view', ['frame-chat-gen','frame-text-assistant'].includes(frame.id));
         })();
         document.addEventListener('click', function (event) {
             if (event.target.closest && event.target.closest('iframe')) return;
@@ -1355,9 +1465,11 @@
         });
     </script>
 
-    <script src="/static/modules/model-availability.js?v=5f825fd5993f2e33"></script>
+    <script src="/static/modules/model-availability.js?v=1f56cd623c64d108"></script>
     <script src="/static/modules/model-visibility.js?v=38e35344713ad387"></script>
-    <script src="/static/modules/settings.js?v=6542911249bc993c"></script>
+    <script src="/static/js/portrait-appearance.js?v=9ab8a0caab0faf8f"></script>
+    <script src="/static/modules/text-dialog.js?v=99e29b38c31f87be"></script>
+    <script src="/static/modules/settings.js?v=bd5bb53c7a03a819"></script>
     <script>
         if (!AuthManager.isLoggedIn()) {
             window.location.replace('/static/login.html');
@@ -1452,16 +1564,17 @@
             });
             closeAssetFlyout();
             if (!frame) return;
+            frame.dataset.selectedAssetTab = tab;
             var post = function () {
-                try { frame.contentWindow.postMessage({ type: 'asset-manager-tab', tab: tab }, '*'); } catch (e) {}
+                try { frame.contentWindow.postMessage({ type: 'asset-manager-tab', tab: frame.dataset.selectedAssetTab }, '*'); } catch (e) {}
             };
-            post();
-            if (frame.dataset.ready !== '1') {
-                frame.addEventListener('load', function () {
-                    frame.dataset.ready = '1';
-                    post();
-                }, { once: true });
+            // One load listener, always using the latest selection. Rapid clicks
+            // while loading must not queue obsolete views or lose reload state.
+            if (!frame._assetTabLoadBound) {
+                frame._assetTabLoadBound = true;
+                frame.addEventListener('load', post);
             }
+            post();
         }
 
         // 人设库：挂在自己独占的 iframe 里打开，侧边栏保持可见（不要用整页跳转）
@@ -1470,7 +1583,7 @@
             var frame = document.getElementById('frame-skill-library');
             if (!frame) {
                 // 极端情况（iframe 被裁掉）退化成整页跳转
-                window.location.href = '/static/app/skill-library.html';
+                window.location.href = '/static/app/skill-library.html?v=20261202persona2';
                 return;
             }
             if (!frame.getAttribute('src')) frame.src = frame.dataset.src;
@@ -1604,7 +1717,7 @@
             }
 
             // Load the iframe
-            document.body.classList.toggle('chat-view', id === 'chat-gen');
+            document.body.classList.toggle('chat-view', ['chat-gen','text-assistant'].includes(id));
             const target = document.getElementById('frame-' + id);
             if (!target.src) target.src = target.dataset.src;
             showFrame(target);
@@ -1763,12 +1876,48 @@
         window.addEventListener('resize', positionSubmenu);
 
         let queueStatusPending = false;
+        let offlineStreak = 0;
+        const OFFLINE_LIMIT = 3;
+
+        function describeFailure(e, res) {
+            if (res) {
+                return `本地服务返回错误：HTTP ${res.status} ${res.statusText || ''}`.trim();
+            }
+            if (e && e.name === 'AbortError') {
+                return '请求本地服务超时：后端在限定时间内没有响应。';
+            }
+            return '无法连接本地服务（127.0.0.1:7000）：连接被拒绝，服务进程可能已退出或端口被占用。';
+        }
+
+        function showStageError(reason) {
+            const box = document.getElementById('stage-error');
+            if (!box) return;
+            const text = document.getElementById('stage-error-reason-text');
+            if (text) text.textContent = reason || '本地服务未响应。';
+            box.hidden = false;
+        }
+
+        function hideStageError() {
+            const box = document.getElementById('stage-error');
+            if (box) box.hidden = true;
+        }
+
+        async function probeBackend() {
+            const res = await fetch(`/api/queue_status?client_id=${CID}`, {signal: AbortSignal.timeout(10000)});
+            if (!res.ok) throw Object.assign(new Error('bad status'), { res });
+            return await res.json();
+        }
+
         async function syncStatus() {
             if (queueStatusPending || document.hidden) return;
             queueStatusPending = true;
+            let res = null;
             try {
-                const res = await fetch(`/api/queue_status?client_id=${CID}`, {signal: AbortSignal.timeout(10000)});
+                res = await fetch(`/api/queue_status?client_id=${CID}`, {signal: AbortSignal.timeout(10000)});
+                if (!res.ok) throw Object.assign(new Error('bad status'), {res});
                 const data = await res.json();
+                offlineStreak = 0;
+                hideStageError();
                 const monitor = document.getElementById('nano-monitor');
                 const queueVal = document.getElementById('queue-val');
                 const logoDot = document.getElementById('logo-dot');
@@ -1785,50 +1934,157 @@
                 }
                 const onlineVal = document.getElementById('online-val');
                 if (onlineVal) monitor.title = `在线 ${onlineVal.innerText} · 队列 ${queueVal.innerText}`;
-            } catch (e) { }
+            } catch (e) {
+                offlineStreak += 1;
+                if (offlineStreak >= OFFLINE_LIMIT) showStageError(describeFailure(e, res));
+            }
             finally { queueStatusPending = false; }
+        }
+
+        const retryStageError = document.getElementById('stage-error-retry');
+        if (retryStageError) {
+            retryStageError.addEventListener('click', async () => {
+                retryStageError.disabled = true;
+                try {
+                    await probeBackend();
+                    offlineStreak = 0;
+                    hideStageError();
+                } catch (e) {
+                    showStageError(describeFailure(e, e.res));
+                } finally {
+                    retryStageError.disabled = false;
+                }
+            });
         }
 
         const host = window.location.host;
         if (host) {
+            const statsSubscribers = new Set();
+            window.StudioStats = {subscribe(listener) {
+                statsSubscribers.add(listener);
+                return () => statsSubscribers.delete(listener);
+            }};
             const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
-            const ws = new WebSocket(`${protocol}://${host}/ws/stats?client_id=${CID}`);
-            ws.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                if (data.type === 'stats') {
-                    document.getElementById('online-val').innerText = data.online_count;
-                } else if (data.type === 'cloud_status') {
-                    const iframe = document.querySelector('iframe.active');
-                    if (iframe && iframe.contentWindow) {
-                        iframe.contentWindow.postMessage(data, '*');
+            let statsSocket = null, reconnectTimer = null, heartbeatTimer = null;
+            let reconnectAttempt = 0, lastStatsMessage = 0, statsStopped = false;
+            function scheduleStatsReconnect() {
+                if (statsStopped || reconnectTimer !== null) return;
+                const delay = Math.min(15000, 1000 * 2 ** Math.min(reconnectAttempt++, 4));
+                reconnectTimer = setTimeout(() => { reconnectTimer = null; connectStats(); }, delay);
+            }
+            function connectStats() {
+                if (statsStopped || (statsSocket && statsSocket.readyState < 2)) return;
+                let socket;
+                try { socket = new WebSocket(`${protocol}://${host}/ws/stats?client_id=${CID}`); }
+                catch (_) { scheduleStatsReconnect(); return; }
+                statsSocket = socket;
+                // Detect a stalled handshake as well as a silently broken open socket.
+                lastStatsMessage = Date.now();
+                socket.onopen = () => {
+                    if (statsSocket !== socket) return;
+                    lastStatsMessage = Date.now();
+                    syncStatus();
+                };
+                socket.onmessage = event => {
+                    if (statsSocket !== socket) return;
+                    let data;
+                    try { data = JSON.parse(event.data); } catch (_) { return; }
+                    if (!data || typeof data !== 'object') return;
+                    lastStatsMessage = Date.now();
+                    reconnectAttempt = 0;
+                    if (data.type === 'stats') {
+                        const online = document.getElementById('online-val');
+                        if (online) online.innerText = data.online_count;
+                    } else if (data.type === 'new_image') {
+                        for (const listener of statsSubscribers) {
+                            try { listener(data); } catch (_) { /* A tool cannot interrupt other subscribers. */ }
+                        }
+                    } else if (data.type === 'cloud_status') {
+                        const iframe = document.querySelector('iframe.active');
+                        iframe?.contentWindow?.postMessage(data, '*');
                     }
+                };
+                socket.onclose = () => {
+                    if (statsSocket !== socket) return;
+                    statsSocket = null;
+                    scheduleStatsReconnect();
+                };
+                socket.onerror = () => {
+                    if (statsSocket === socket) socket.close();
+                };
+            }
+            function resumeStats() {
+                if (document.hidden || statsStopped) return;
+                if (statsSocket && Date.now() - lastStatsMessage > 45000) {
+                    statsSocket.close();
+                    statsSocket = null;
                 }
-            };
+                if (!statsSocket || statsSocket.readyState > 1) {
+                    if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+                    reconnectTimer = null;
+                    connectStats();
+                } else if (statsSocket.readyState === 1) {
+                    try { statsSocket.send('ping'); } catch (_) { statsSocket.close(); }
+                }
+            }
+            function startStats() {
+                statsStopped = false;
+                connectStats();
+                if (heartbeatTimer === null) heartbeatTimer = setInterval(resumeStats, 15000);
+            }
+            function stopStats() {
+                statsStopped = true;
+                clearTimeout(reconnectTimer); reconnectTimer = null;
+                clearInterval(heartbeatTimer); heartbeatTimer = null;
+                const socket = statsSocket;
+                statsSocket = null;
+                socket?.close();
+            }
+            window.addEventListener('online', resumeStats);
+            document.addEventListener('visibilitychange', resumeStats);
+            window.addEventListener('pagehide', stopStats);
+            window.addEventListener('pageshow', event => { if (event.persisted) startStats(); });
+            startStats();
             setInterval(syncStatus, 2000);
         }
 
         // --- 夜间模式 ---
 
-        function syncThemeToFrame(iframe) {
+        const frameThemeState = new WeakMap();
+        const frameAuthState = new WeakMap();
+        function syncThemeToFrame(iframe, force = false) {
             const theme = (window.StudioTheme || {get: () => 'dark'}).get();
             try {
                 if (iframe && iframe.contentWindow) {
-                    iframe.contentWindow.postMessage({ type: 'studio-theme', theme }, '*');
-                    iframe.contentWindow.postMessage({
+                    const look = {
                         type: 'studio-look',
                         scanlines: window.StudioLook ? window.StudioLook.scanlines() : false,
                         accent: window.StudioLook ? window.StudioLook.accent() : '',
                         scale: window.StudioScale ? window.StudioScale.getMode() : 'auto'
-                    }, '*');
+                    };
+                    const doc = iframe.contentDocument;
+                    const previous = frameThemeState.get(iframe);
+                    const lookKey = JSON.stringify(look);
+                    // Cached tools already have this appearance. A new document
+                    // (reload/navigation) must still receive the full state.
+                    if (force || !doc || previous?.doc !== doc || previous.theme !== theme)
+                        iframe.contentWindow.postMessage({ type: 'studio-theme', theme }, '*');
+                    if (force || !doc || previous?.doc !== doc || previous.lookKey !== lookKey)
+                        iframe.contentWindow.postMessage(look, '*');
+                    frameThemeState.set(iframe, {doc, theme, lookKey});
                 }
             } catch (e) {}
         }
 
-        function syncAuthToFrame(iframe) {
+        function syncAuthToFrame(iframe, force = false) {
             const token = AuthManager.getAuthToken();
             try {
                 if (iframe && iframe.contentWindow && token) {
+                    const doc = iframe.contentDocument;
+                    const previous = frameAuthState.get(iframe);
+                    if (!force && doc && previous?.doc === doc && previous.token === token) return;
                     iframe.contentWindow.postMessage({ type: 'auth-token', token }, '*');
+                    frameAuthState.set(iframe, {doc, token});
                 }
             } catch (e) {}
         }
@@ -1886,7 +2142,7 @@
                             const t0 = document.querySelector(`.nav-item[onclick*="'${id0}'"]`);
                             if (t0) t0.classList.add('active');
                         }
-                        document.body.classList.toggle('chat-view', id0 === 'chat-gen');
+                        document.body.classList.toggle('chat-view', ['chat-gen','text-assistant'].includes(id0));
                     }
                 }
             } catch (e) {}
@@ -1902,7 +2158,7 @@
             if (saved) {
                 try {
                     let { id, parentId } = JSON.parse(saved);
-                    if (id === 'gpt-chat' || id === 'online' || id === 'api-settings' || id === 'comfyui-settings' || id === 'wildcard-settings' || id === 'cli-settings' || (window.FeatureModules && !FeatureModules.isOn(id))) {
+                    if (id === 'gpt-chat' || id === 'online' || id === 'api-settings' || id === 'comfyui-settings' || id === 'wildcard-settings' || id === 'cli-settings' || id === 'webai2api-settings' || (window.FeatureModules && !FeatureModules.isOn(id))) {
                         id = FeatureModules.firstOn();
                         parentId = null;
                     }
@@ -1937,7 +2193,7 @@
                             }
                         }
                         // Activate the iframe
-                        document.body.classList.toggle('chat-view', id === 'chat-gen');
+                        document.body.classList.toggle('chat-view', ['chat-gen','text-assistant'].includes(id));
                         const target = document.getElementById('frame-' + id);
                         if (target) {
                             target.classList.add('active');
@@ -1970,8 +2226,8 @@
         // sync theme and auth when iframe loads
         document.querySelectorAll('iframe').forEach(f => {
             f.addEventListener('load', () => {
-                syncThemeToFrame(f);
-                syncAuthToFrame(f);
+                syncThemeToFrame(f, true);
+                syncAuthToFrame(f, true);
             });
         });
 

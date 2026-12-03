@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机配对</title>
+<link rel="stylesheet" href="/static/css/pair.css?v=82c9cef5d5669114">
+</head>
+<body>
+<header>
+  <b>手机配对</b>
+  <span class="sub">用配对码把这台电脑上的对话带到手机</span>
+  <span class="grow"></span>
+  <a href="/static/app/generation-workspace.html?chat=1">返回对话</a>
+</header>
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <span>配对码</span>
+      <span class="grow"></span>
+      <button type="button" id="pairNew" class="ghost">重新生成</button>
+    </div>
+    <div class="code-wrap">
+      <div id="pairCode" class="code">------</div>
+      <p class="hint" id="pairHint">正在申请配对码…</p>
+    </div>
+    <ol class="steps">
+      <li>手机连到同一个局域网（或能访问下面地址的网络）。</li>
+      <li>手机浏览器打开其中一个地址，进「对话」页。</li>
+      <li>填这 6 位配对码 + 设备名，配对成功后手机上就能收发对话。</li>
+    </ol>
+    <div class="urls" id="pairUrls"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <span>已配对设备</span>
+      <span class="grow"></span>
+      <button type="button" id="revokeAll" class="ghost danger">全部吊销</button>
+    </div>
+    <div id="deviceList" class="devices"><p class="empty">还没有配对过设备。</p></div>
+    <p class="hint">吊销后那台手机立刻失效，需要重新配对。设备令牌只存哈希，页面上看不到原文。</p>
+  </section>
+</main>
+<script src="/static/js/pair.js?v=fdf14693eec1215b" defer></script>
+</body>
+</html>

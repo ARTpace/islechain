@@ -1,0 +1,118 @@
+/* 撤销入口：顶栏按钮上带待撤销计数，点开是改动列表。 */
+#chatUndoBtn { position: relative; }
+.chat-undo-count {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: #e86060;
+    color: #fff;
+    font-size: 10px;
+    line-height: 14px;
+    text-align: center;
+}
+.chat-undo-count[hidden] { display: none; }
+
+.chat-undo-panel {
+    position: fixed;
+    z-index: 220;
+    width: 320px;
+    max-height: 60vh;
+    overflow: auto;
+    padding: 12px 12px 10px;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 12px;
+    background: var(--ui-card, #1b1f28);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, .38);
+    font-size: 12px;
+    color: var(--ui-text, inherit);
+}
+.chat-undo-panel[hidden] { display: none; }
+.chat-undo-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.chat-undo-head strong { font-size: 13px; }
+.chat-undo-close {
+    border: 0;
+    background: transparent;
+    color: var(--ui-muted, #8b929c);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+.chat-undo-note,
+.chat-undo-state {
+    margin: 0 0 8px;
+    color: var(--ui-muted, #8b929c);
+    font-size: 11px;
+    line-height: 1.5;
+}
+.chat-undo-state:empty { display: none; }
+.chat-undo-list {
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.chat-undo-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--ui-soft, rgba(255, 255, 255, .05));
+}
+.chat-undo-file {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+.chat-undo-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ui-muted, #8b929c);
+    font-size: 11px;
+}
+.chat-undo-one {
+    flex: 0 0 auto;
+    padding: 2px 8px;
+    border: 1px solid var(--ui-line, #343b4c);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+.chat-undo-one:hover { border-color: #e86060; color: #ff9b9b; }
+.chat-undo-all {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid rgba(232, 96, 96, .55);
+    border-radius: 8px;
+    background: rgba(232, 96, 96, .12);
+    color: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.chat-undo-all:hover { background: rgba(232, 96, 96, .2); }
+.chat-undo-empty {
+    padding: 8px 4px;
+    color: var(--ui-muted, #8b929c);
+    font-size: 11px;
+    line-height: 1.6;
+}

@@ -76,6 +76,7 @@
         currentPage: 0,
         hasMore: true,
         isLoading: false,
+        failedPage: null,
         pageSize: 15,
         type: 'unknown',
         selectedItems: new Set(),
@@ -98,25 +99,30 @@
      *   - deleteSelectedBtn: '#deleteSelectedBtn'
      *   - selectedCount: '#selectedCount'
      */
+    let filterSubscriptions = [], batchListeners = [];
     function init(opts = {}) {
+        filterSubscriptions.forEach(off => off?.());
+        filterSubscriptions = [];
+        batchListeners.forEach(off => off());
+        batchListeners = [];
         // [Task 5 收敛] 配置中心：NS.Config 是单一来源（display.js 在本模块之前 setupGalleryConfig）
         // 老的 window.GALLERY_CONFIG 镜像保留给非模块化旧代码用
         const cfg = (NS.Config && NS.Config._data) || {};
         // === 订阅过滤模式事件：进入 fav-mode / nsfw-mode / nsfw-only-mode 时自动连加载匹配项 ===
         if (NS.Base && NS.Base.bus) {
-            NS.Base.bus.on('fav:filter', () => {
+            filterSubscriptions.push(NS.Base.bus.on('fav:filter', () => {
                 // 切到 fav-mode (on=true) 时：若已加载的页没匹配项，自动加载下一页
                 if (document.body.classList.contains('fav-mode')) {
                     setTimeout(() => ensureMatchingItemsLoaded(), 0);
                 }
-            });
-            NS.Base.bus.on('nsfw:change', () => {
+            }));
+            filterSubscriptions.push(NS.Base.bus.on('nsfw:change', () => {
                 // 切到 nsfw-mode (block) / nsfw-only-mode 时同理
                 if (document.body.classList.contains('nsfw-mode') ||
                     document.body.classList.contains('nsfw-only-mode')) {
                     setTimeout(() => ensureMatchingItemsLoaded(), 0);
                 }
-            });
+            }));
         }
         state.type = opts.type || cfg.type || 'unknown';
         state.pageSize = opts.pageSize || cfg.pageSize || 15;
@@ -126,13 +132,20 @@
         state.trigger = typeof (opts.trigger || cfg.trigger) === 'string'
             ? document.querySelector(opts.trigger || cfg.trigger)
             : (opts.trigger || cfg.trigger);
+        if (state.trigger) state.trigger.onclick = () => {
+            if (!state.isLoading && (state.failedPage !== null || state.hasMore)) load(state.failedPage ?? 1);
+        };
 
         if (opts.batchSelect || (cfg.features && cfg.features.batchSelect)) {
             bindBatchSelect();
         }
+        // Start page zero before observing: a visible trigger must not race it
+        // with a page-one request, and an off-screen trigger must not block it.
+        const initialLoad = load(0);
         bindObserver();
         // 管理员可见的"仅看我的 / 查看全部"范围切换开关（默认仅看我的，隐藏其他用户的图）
         injectScopeToggle();
+        return initialLoad;
     }
 
     /**
@@ -220,7 +233,7 @@
     // 连续加载下一页直到找到至少 1 个匹配项，或 hasMore 耗尽。
     // 解决"切到收藏 / NSFW 后要手动点很多次 Load More 才能看到旧日期图片"的体验问题。
     function ensureMatchingItemsLoaded() {
-        if (state.isLoading) return;
+        if (state.isLoading || state.failedPage !== null) return;
         const c = state.container;
         if (!c) return;
         // 防御：仅在过滤模式生效时跑
@@ -255,7 +268,7 @@
 
     /** 确保有足够可见图片填充视口，不够则自动加载下一页 */
     function ensureLoadMore() {
-        if (!state.hasMore || state.isLoading) return;
+        if (!state.hasMore || state.isLoading || state.failedPage !== null) return;
         const c = state.container;
         if (!c) return;
         const visibleItems = c.querySelectorAll('.masonry-item');
@@ -296,7 +309,7 @@
             hasMore: !!json.hasMore,
             total: typeof json.total === 'number' ? json.total : json.items.length
         };
-        return { items: [], hasMore: false, total: 0 };
+        throw new Error('历史接口返回格式异常');
     }
 
     /**
@@ -337,11 +350,14 @@
      * - state.allHistory 始终保持"已拉取 + 已渲染"的累计列表
      * - state.hasMore 标记是否还有下一页
      */
+    let reloadRequested = false;
     async function load(page = 0) {
-        if (state.isLoading) return;
+        if (state.isLoading) { if (page === 0) reloadRequested = true; return; }
         const trigger = state.trigger;
         try {
             state.isLoading = true;
+            state.failedPage = null;
+            let nextData;
             if (page === 0) {
                 state.allHistory = [];
                 if (state.container) state.container.innerHTML = '';
@@ -352,6 +368,7 @@
                 const res = await fetch(`/api/history?type=${encodeURIComponent(state.type)}&page=0&page_size=${state.pageSize}${state.scope === 'mine' ? '&mine=1' : ''}`);
                 if (!res.ok) throw new Error('History API ' + res.status);
                 const json = await res.json();
+                if (reloadRequested) return;
                 const norm = normalizeHistoryResponse(json);
                 // 去重：按主媒体 URL 去重（图片优先，视频兜底），保留最新的记录
                 const seenUrls = new Set();
@@ -367,6 +384,7 @@
                 // 按时间倒序排列（最新在前）
                 state.allHistory.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
                 state.hasMore = norm.hasMore;
+                nextData = state.allHistory;
             } else {
                 if (trigger) trigger.innerText = 'Loading...';
                 await new Promise(r => setTimeout(r, 200));
@@ -374,6 +392,7 @@
                 const res = await fetch(`/api/history?type=${encodeURIComponent(state.type)}&page=${nextPage}&page_size=${state.pageSize}${state.scope === 'mine' ? '&mine=1' : ''}`);
                 if (!res.ok) throw new Error('History API ' + res.status);
                 const json = await res.json();
+                if (reloadRequested) return;
                 const norm = normalizeHistoryResponse(json);
                 // 防御：后端重复返回首页/旧数据时跳过
                 const knownTs = new Set(state.allHistory.map(x => String(x.timestamp)));
@@ -383,12 +402,16 @@
                     return imgs.length ? imgs : vids;
                 }));
                 const fresh = norm.items.filter(x => {
-                    if (knownTs.has(String(x.timestamp))) return false;
                     const meds = (x.images || []).filter(Boolean);
                     if (meds.length === 0) meds.push(...(x.videos || []).filter(Boolean));
-                    if (meds.length > 0 && knownUrls.has(meds[0])) return false;
+                    if (meds.length > 0) {
+                        if (knownUrls.has(meds[0])) return false;
+                        meds.forEach(url => knownUrls.add(url));
+                    } else if (knownTs.has(String(x.timestamp))) return false;
+                    knownTs.add(String(x.timestamp));
                     return true;
                 });
+                nextData = fresh;
                 state.allHistory = state.allHistory.concat(fresh);
                 // 追加后重新按时间倒序排列
                 state.allHistory.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
@@ -396,7 +419,6 @@
                 state.currentPage = nextPage;
             }
             // 渲染从 currentIndex 到末尾(分页模式:这些是新增的;老接口模式:一次拉全量则全部要渲染)
-            const nextData = state.allHistory.slice(state.currentIndex);
             nextData.forEach(item => {
                 const dateKey = getDateKey(item.timestamp);
                 if (state.container && getLastRenderedDateKey() !== dateKey) {
@@ -428,31 +450,33 @@
             if (page === 0) {
                 const purgeResult = await purgeOrphansOnce();
                 if (purgeResult && (purgeResult.removed > 0 || purgeResult.trimmed > 0)) {
-                    state.isLoading = false;
                     _purgeRan = true;
-                    try { await load(0); } catch (e) { console.error('[GalleryList] reload after purge error:', e); }
+                    reloadRequested = true;
                     return;
                 }
             }
             // 小图模式下内容高度可能不够撑满滚动区，触发器一直可见，
             // IntersectionObserver 不会再次触发 → 需要主动继续加载下一页
-            if (trigger && state.hasMore && !state.isLoading) {
+            if (trigger && state.hasMore) {
                 const root = document.querySelector('main');
                 if (root && trigger.offsetHeight > 0) {
                     const rect = trigger.getBoundingClientRect();
                     const rootRect = root.getBoundingClientRect();
                     if (rect.top < rootRect.bottom && rect.bottom > rootRect.top) {
-                        // 触发器仍在可视区，继续加载（先释放锁）
-                        state.isLoading = false;
-                        await load(1);
+                        // 当前请求在 finally 释放锁后再续页；旧 finally
+                        // 不能在下一页进行中提前解锁。
+                        setTimeout(() => { if (!state.isLoading && state.hasMore && state.failedPage === null) load(1); }, 0);
                     }
                 }
             }
         } catch (e) {
+            if (reloadRequested) return;
             console.error('[GalleryList] load error:', e);
-            if (trigger) trigger.innerText = 'Error Loading History';
+            state.failedPage = page;
+            if (trigger) { trigger.classList.remove('hidden'); trigger.innerText = '历史加载失败，点击重试'; }
         } finally {
             state.isLoading = false;
+            if (reloadRequested) { reloadRequested = false; return load(0); }
             // [过滤模式自动加载] 进入 fav-mode / nsfw-only-mode 后，若当前已加载页
             // 没有匹配项（CSS 隐藏后用户看到空画廊），自动连加载下一页直到找到。
             // ensureMatchingItemsLoaded 内部会检查 isLoading 锁、过滤模式、可见匹配数、hasMore。
@@ -498,10 +522,17 @@
         const delBtn = typeof cfg.deleteSelectedBtn === 'string' ? document.querySelector(cfg.deleteSelectedBtn) : cfg.deleteSelectedBtn;
         const countEl = typeof cfg.selectedCount === 'string' ? document.querySelector(cfg.selectedCount) : cfg.selectedCount;
 
-        if (batchBtn) batchBtn.addEventListener('click', toggleBatchSelect);
-        if (delBtn) delBtn.addEventListener('click', (e) => {
+        if (batchBtn) {
+            batchBtn.addEventListener('click', toggleBatchSelect);
+            batchListeners.push(() => batchBtn.removeEventListener('click', toggleBatchSelect));
+        }
+        if (delBtn) {
+            const removeSelected = (e) => {
             global.GalleryActions.deleteSelected(state.selectedItems, e);
-        });
+            };
+            delBtn.addEventListener('click', removeSelected);
+            batchListeners.push(() => delBtn.removeEventListener('click', removeSelected));
+        }
     }
 
     function toggleBatchSelect() {
@@ -556,12 +587,11 @@
         // 使用 main 元素作为滚动容器
         const root = document.querySelector('main');
         state.observer = new IntersectionObserver((entries) => {
-            if (entries[0].isIntersecting && !state.isLoading && state.hasMore) {
+            if (entries[0].isIntersecting && !state.isLoading && state.hasMore && state.failedPage === null) {
                 load(1);
             }
         }, { threshold: 0.1, root: root });
         state.observer.observe(state.trigger);
-        state.trigger.addEventListener('click', () => { if (!state.isLoading && state.hasMore) load(1); });
     }
 
     global.GalleryList = {

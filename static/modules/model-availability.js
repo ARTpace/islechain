@@ -75,7 +75,13 @@
                 if (!res.ok) throw new Error('availability HTTP ' + res.status);
                 return res.json();
             })
-            .then(function (data) { apply(data); return data; })
+            .then(function (data) {
+                apply(data);
+                if (data.pending) setTimeout(function () {
+                    if (!document.hidden) ensure();
+                }, 1500);
+                return data;
+            })
             .catch(function (err) {
                 // 失败时保留旧快照；完全没有快照就保持「全部放行」，不把菜单清空
                 console.warn('[ModelAvailability] 检测不可用，暂按全部可用处理:', err.message);
@@ -169,7 +175,7 @@
         state.started = true;
         readCache();
         ensure();  // 不 await：首屏零阻塞
-        setInterval(function () { if (!document.hidden) ensure(); }, SETTINGS.pollMs);
+        setInterval(function () { if (!document.hidden && window.PageLifecycle?.active !== false) ensure(); }, SETTINGS.pollMs);
         try {
             state.channel = new BroadcastChannel(SETTINGS.channel);
             state.channel.onmessage = function (event) {

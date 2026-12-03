@@ -1,0 +1,106 @@
+.portrait-history-bar, .portrait-exports {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.portrait-history-bar label, .portrait-exports label { display: flex; align-items: center; gap: 6px; }
+.portrait-generator select {
+    max-width: min(280px, 70vw);
+    min-width: 0;
+    padding: 5px 8px;
+    background: var(--ui-soft);
+    color: var(--ui-text);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-r-sm);
+}
+.portrait-history-bar { padding-bottom: 12px; }
+.portrait-toolbar h3 { white-space: nowrap; }
+.portrait-toolbar button { white-space: nowrap; padding: 4px; }
+.portrait-generator .portrait-model select { padding: 0; }
+.portrait-history-bar button, .portrait-exports button, .portrait-tile-actions button {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    min-height: 32px;
+    background: transparent;
+    border: 0;
+    color: var(--ui-text);
+    cursor: pointer;
+}
+.portrait-history-bar svg, .portrait-exports svg, .portrait-tile-actions svg { width: 18px; height: 18px; }
+.portrait-tile { position: relative; min-width: 0; min-height: 0; }
+.portrait-candidates .portrait-pick { width: 100%; height: 100%; padding: 8px 8px 28px; }
+.portrait-tile-actions { position: absolute; right: 4px; bottom: 2px; display: flex; gap: 2px; }
+.portrait-preview .portrait-stage > [data-placeholder] svg { width: 48px; height: 48px; }
+.portrait-stage > [data-zoom] { right: auto; left: 6px; z-index: 2; }
+.portrait-stage > [data-apply] { z-index: 2; }
+.portrait-stage > .portrait-base {
+    top: auto;
+    bottom: 3px;
+    left: 4%;
+    width: 92%;
+    height: 24%;
+    image-rendering: pixelated;
+}
+.portrait-stage:not([data-base="none"]) > .portrait-character {
+    top: auto;
+    bottom: 24%;
+    left: 8px;
+    width: calc(100% - 16px);
+    height: calc(76% - 8px);
+    object-position: center bottom;
+    z-index: 1;
+}
+.portrait-with-base { position: relative; }
+.stage-mini.portrait-with-base { width: 150px; }
+.portrait-with-base > [data-persona-portrait] {
+    position: absolute;
+    bottom: 24%;
+    left: 0;
+    width: 100%;
+    height: 76%;
+    max-height: 76%;
+    object-fit: contain;
+    object-position: center bottom;
+    z-index: 1;
+}
+.portrait-with-base > .portrait-mounted-base {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 25%;
+    object-fit: fill;
+    image-rendering: pixelated;
+}
+.detail-avatar.portrait-with-base { width: 46px; height: 46px; }
+.portrait-lightbox.ui-modal { width: min(900px, calc(100% - 24px)); padding: 0; }
+.portrait-lightbox .ui-modal-card { width: 100%; box-sizing: border-box; }
+.portrait-lightbox .portrait-toolbar { justify-content: space-between; }
+.portrait-lightbox .portrait-toolbar button { background: transparent; border: 0; color: inherit; cursor: pointer; }
+.portrait-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.portrait-comparison figure { min-width: 0; margin: 0; text-align: center; }
+.portrait-comparison img { width: 100%; height: min(380px, 50vh); object-fit: contain; }
+.portrait-comparison figcaption { margin: 8px; }
+.portrait-stage > .portrait-character:not([data-portrait-pixel]),
+.portrait-candidates .portrait-character:not([data-portrait-pixel]),
+.stage-mini [data-persona-portrait]:not([data-portrait-pixel]) { image-rendering: auto; }
+
+/* 卡片里的贴纸立绘要尽量撑满舞台：原来的 max-height:132px 会把角色缩得很小，
+   四周留一片空。这里把舞台和图片高度都用固定值，避免百分比在 grid 行高里
+   解析出意外结果（角色被拉高、压到名字上）。 */
+.stage-mini:has(> img[data-persona-portrait]) { height: 172px; }
+.stage-mini img[data-persona-portrait] {
+    height: 162px;
+    max-height: 162px;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+}
+@media (max-width: 540px) {
+    .portrait-comparison { grid-template-columns: 1fr; }
+    .portrait-history-bar label { max-width: 100%; }
+    .portrait-history-bar select { max-width: 60vw; }
+}
