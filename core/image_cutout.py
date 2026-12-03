@@ -10,13 +10,15 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit, parse_qs
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
+from core import cutout_engine
 from core.cutout_workflow import load_branch, workflow_methods
 
 router = APIRouter(prefix='/api/image-cutout')
 _locks = {}
+_grants = set()
 EXTRA_MODELS = {
     'BiRefNetRMBG': ['Lucida', 'BiRefNet-general', 'BiRefNet-HR-matting', 'BiRefNet_toonout'],
     'SAM3Segment': ['SAM3'],
@@ -254,6 +256,50 @@ async def _json(client, method, url, **kwargs):
     return response.json()
 
 
+def _save_png(main, key, attempt, png):
+    directory = Path(main.OUTPUT_DIR) / main.account_dirname() / '抠图'
+    directory.mkdir(parents=True, exist_ok=True)
+    filename = f'{key}_{attempt}.png'
+    (directory / filename).write_bytes(png)
+    return '/output/' + main.account_dirname() + '/抠图/' + filename
+
+
+async def _engine_cutout(main, payload, key, manifest, versions, data, reason):
+    """Fallback path: the shared service picks the backend (local ONNX, then cloud).
+
+    The agent and this page therefore run the same code, including the cloud
+    approval gate — the page asks the user in the browser and then posts a grant.
+    """
+    from core import cutout_service
+    owner = main.account_dirname()
+    params = {'model': '' if payload.model == 'auto' else payload.model, 'target': payload.target}
+    try:
+        record = await asyncio.to_thread(cutout_service.submit_data, data, params, owner)
+    except cutout_service.CutoutError as exc:
+        raise HTTPException(503, f'抠图后端都不可用（ComfyUI：{reason}｜{exc}）') from exc
+    job_id = record['id']
+    try:
+        result = await asyncio.to_thread(cutout_service.run, record, params, owner)
+    except cutout_service.ApprovalRequired as exc:
+        return {'id': key, 'status': 'needs_approval', 'job_id': job_id,
+                'approve_url': f'/static/cutout-approve.html?job={job_id}',
+                'error': str(exc), 'attempt': record.get('attempt', ''),
+                'note': f'ComfyUI 不可用（{reason}），本机抠图也不可用，需授权后才能上传云端'}
+    except cutout_service.CutoutError as exc:
+        raise HTTPException(503, f'抠图后端都不可用（ComfyUI：{reason}｜{exc}）') from exc
+    engine = result.get('engine') or result.get('backend') or '本地抠图'
+    backend = result.get('backend') or 'onnx'
+    attempt = result.get('attempt') or uuid.uuid4().hex
+    result = {'id': key, 'status': 'done', 'url': result['artifacts'][0]['url'], 'model': engine,
+              'kind': f'{engine}（{backend} 兜底）', 'created_at': time.time(),
+              'selection': 'fallback', 'attempt': attempt, 'backend': backend,
+              'progress': {'stage': 'done', 'label': '抠图完成', 'value': 100},
+              'note': f'ComfyUI 不可用（{reason}），已改用 {backend} 后端'}
+    result['versions'] = _versions(result)
+    main.atomic_write_json(str(manifest), result, ensure_ascii=False)
+    return result
+
+
 @router.post('')
 async def start_cutout(payload: CutoutRequest, request: Request):
     import main
@@ -274,7 +320,10 @@ async def start_cutout(payload: CutoutRequest, request: Request):
         if not payload.retry and versions and main.output_file_from_url(versions[-1]['url']):
             return {**existing, **versions[-1], 'status': 'done', 'versions': versions}
         if not main.COMFYUI_ADDRESS:
-            raise HTTPException(503, '请先启动并配置 ComfyUI')
+            if path is None:
+                raise HTTPException(503, '请先启动并配置 ComfyUI')
+            data = await asyncio.to_thread(Path(path).read_bytes)
+            return await _engine_cutout(main, payload, key, manifest, versions, data, '未配置 ComfyUI')
         base = 'http://' + main.COMFYUI_ADDRESS
         try:
             async with httpx.AsyncClient(timeout=60, trust_env=False) as client:
@@ -315,28 +364,141 @@ async def start_cutout(payload: CutoutRequest, request: Request):
                           'progress': {'stage': 'queued', 'label': '已提交，等待 ComfyUI 处理'}}
                 main.atomic_write_json(str(manifest), result, ensure_ascii=False)
                 return result
-        except HTTPException:
-            raise
         except Exception as exc:
-            raise HTTPException(502, f'无法提交抠图，请检查 ComfyUI：{exc}') from exc
+            # ComfyUI offline or misbehaving: keep the feature alive through another backend.
+            reason = getattr(exc, 'detail', None) or str(exc)
+            if isinstance(exc, HTTPException) and exc.status_code < 500:
+                raise
+            if path is None:
+                raise HTTPException(502, f'无法提交抠图，请检查 ComfyUI：{reason}') from exc
+            data = await asyncio.to_thread(Path(path).read_bytes)
+            return await _engine_cutout(main, payload, key, manifest, versions, data, reason)
+
+
+@router.get('/backends')
+async def cutout_backends():
+    """Which matting backends are live right now (used by settings and the client)."""
+    import main
+    main.account_dirname()
+    return await asyncio.to_thread(cutout_engine.status)
+
+
+@router.post('/save')
+async def save_local_cutout(request: Request, file: UploadFile = File(...), model: str = Form('浏览器端抠图')):
+    """Persist a PNG produced in the browser (WASM fallback) so it gets a real asset URL."""
+    import main
+    main.ensure_same_origin_request(request)
+    main.account_dirname()
+    data = await file.read()
+    if not data or len(data) > 40 * 1024 * 1024:
+        raise HTTPException(413, '抠图结果为空或超过 40 MB')
+    def save():
+        directory = Path(main.OUTPUT_DIR) / main.account_dirname() / '抠图'
+        directory.mkdir(parents=True, exist_ok=True)
+        filename = 'local_' + uuid.uuid4().hex + '.png'
+        with Image.open(io.BytesIO(data)) as image:
+            image.convert('RGBA').save(directory / filename, 'PNG')
+        return '/output/' + main.account_dirname() + '/抠图/' + filename
+    return {'id': 'local', 'status': 'done', 'url': await asyncio.to_thread(save), 'model': model,
+            'backend': 'browser', 'kind': f'{model}（浏览器兜底）', 'selection': 'fallback',
+            'attempt': uuid.uuid4().hex, 'versions': [],
+            'progress': {'stage': 'done', 'label': '抠图完成', 'value': 100}}
 
 
 @router.get('/models')
 async def cutout_models():
     import main
     main.account_dirname()
-    if not main.COMFYUI_ADDRESS:
-        raise HTTPException(503, '请先启动并配置 ComfyUI')
+    state = await asyncio.to_thread(cutout_engine.status)
+    comfy_ready = any(item['id'] == 'comfyui' and item['ready'] for item in state['backends'])
+    if comfy_ready:
+        try:
+            async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
+                catalog, models = await _models(client, 'http://' + main.COMFYUI_ADDRESS)
+                return {'models': models, 'labels': {name: item.get('label', name) for name, item in catalog.items()},
+                        'target_models': [name for name, item in catalog.items() if item.get('requires_target')],
+                        'workflow_models': [name for name, item in catalog.items() if item['node_type'] == 'workflow'],
+                        'backends': state}
+        except Exception:
+            pass
+    local = next((item for item in state['backends'] if item['id'] == 'onnx'), {})
+    models = [item['id'] for item in local.get('models', []) if item['ready']]
+    if not models and not any(item['id'] == 'remote' and item['ready'] for item in state['backends']):
+        raise HTTPException(503, '抠图后端都不可用：请启动 ComfyUI、下载本地模型或配置云端密钥')
+    labels = {item['id']: item['label'] for item in local.get('models', [])}
+    return {'models': models, 'labels': labels, 'target_models': [], 'workflow_models': [],
+            'backends': state, 'degraded': True}
+
+
+class GrantRequest(BaseModel):
+    job_id: str = Field(min_length=8, max_length=128)
+    granted: bool = True
+
+
+def _job_view(record):
+    """HTTP view of a capability job: no paths, no digests, no owner internals."""
+    from core import agent_jobs
+    view = agent_jobs.public(record)
+    if record.get('approval'):
+        view['approval'] = record['approval']
+    ref = str(record.get('ref') or '')
+    if ref.startswith('output:'):
+        view['source_url'] = '/output/' + ref[len('output:'):]
+    view['created_at'] = record.get('created_at')
+    return view
+
+
+@router.get('/job/{job_id}')
+async def capability_job(job_id: str):
+    import main
+    from core import cutout_service
+    owner = main.account_dirname()
     try:
-        async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
-            catalog, models = await _models(client, 'http://' + main.COMFYUI_ADDRESS)
-            return {'models': models, 'labels': {name: item.get('label', name) for name, item in catalog.items()},
-                    'target_models': [name for name, item in catalog.items() if item.get('requires_target')],
-                    'workflow_models': [name for name, item in catalog.items() if item['node_type'] == 'workflow']}
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(502, f'读取抠图模型失败：{exc}') from exc
+        record = await asyncio.to_thread(cutout_service.status, job_id, owner)
+    except cutout_service.CutoutError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return _job_view(record)
+
+
+@router.post('/job/{job_id}/cancel')
+async def cancel_capability_job(job_id: str, request: Request):
+    import main
+    from core import cutout_service
+    main.ensure_same_origin_request(request)
+    owner = main.account_dirname()
+    try:
+        record = await asyncio.to_thread(cutout_service.cancel, job_id, owner)
+    except cutout_service.CutoutError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return _job_view(record)
+
+
+@router.post('/grant')
+async def grant_cloud_upload(payload: GrantRequest, request: Request):
+    """The only path that lets a job upload its source image offsite.
+
+    A human clicks this in the authenticated UI; the model can only ask for it.
+    The grant is minted here, bound to this job's source hash and parameters, and
+    consumed once by the next remote attempt.
+    """
+    import main
+    from core import cutout_service
+    main.ensure_same_origin_request(request)
+    owner = main.account_dirname()
+    try:
+        record = await asyncio.to_thread(cutout_service.status, payload.job_id, owner)
+    except cutout_service.CutoutError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    if not payload.granted:
+        return _job_view(await asyncio.to_thread(cutout_service.cancel, payload.job_id, owner))
+    if record.get('status') == 'done':
+        return _job_view(record)
+    await asyncio.to_thread(cutout_service.request_grant, payload.job_id, owner)
+    task = asyncio.create_task(asyncio.to_thread(cutout_service.resume, payload.job_id, owner))
+    # Failures land in the job record; keep a reference so the task is not garbage collected mid-run.
+    _grants.add(task)
+    task.add_done_callback(_grants.discard)
+    return {**_job_view(record), 'status': 'processing', 'queued': True}
 
 
 @router.get('/{key}')

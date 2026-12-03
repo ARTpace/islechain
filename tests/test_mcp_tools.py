@@ -16,6 +16,59 @@ from core.canvas_agent import run_agent, run_model, validate_proposal
 
 
 class MCPTests(unittest.IsolatedAsyncioTestCase):
+    async def test_selected_canvas_files_are_local_and_explicit(self):
+        import main
+        from importlib import import_module
+        from core.agent_runs import RunManager
+        from core.agent_store import AgentStore
+
+        route = import_module('routers.mcp_tools')
+        canvases = import_module('routers.canvases')
+        directory = Path(self.directory.name)
+        (directory / 'brief.txt').write_text('Design brief', encoding='utf-8')
+        (directory / 'AGENTS.md').write_text('Use concise headings. api_key=hidden-example', encoding='utf-8')
+        manager = RunManager(AgentStore(directory / 'runs'))
+        app = FastAPI()
+        app.include_router(route.router)
+        selections, browser_scopes, notes = [], [], []
+
+        async def run(*args, **kwargs):
+            selections.append(kwargs['file_selection'])
+            browser_scopes.append(kwargs['browser_urls'])
+            notes.extend(kwargs['context'])
+            return {'text': 'Done'}
+
+        try:
+            with (patch.object(main, 'get_username_by_token', return_value='owner'),
+                  patch.object(main, 'account_dirname', return_value='owner'),
+                  patch.object(main, 'validate_canvas_owner'),
+                  patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
+                  patch.object(main, 'AGENT_RUN_MANAGER', manager),
+                  patch.object(canvases, '_owned_canvas', return_value={}),
+                  patch.object(mcp_tools, 'servers', return_value=[]),
+                  patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
+                  patch.object(route, 'run_agent', side_effect=run)):
+                payload = {'canvasId': 'canvas', 'prompt': 'Read the brief', 'snapshot': {},
+                           'includeMedia': False,
+                           'fileSelection': {'directory': str(directory), 'names': ['brief.txt', 'AGENTS.md']},
+                           'browserUrls': ['https://docs.example/#overview']}
+                for address, expected in [('192.0.2.1', 403), ('127.0.0.1', 200)]:
+                    transport = httpx.ASGITransport(app=app, client=(address, 1234))
+                    async with httpx.AsyncClient(transport=transport, base_url='http://localhost') as client:
+                        response = await client.post('/api/mcp/agent', headers={'X-Art-MCP': '1'}, json=payload)
+                        self.assertEqual(response.status_code, expected)
+                        if expected == 200:
+                            invalid = await client.post('/api/mcp/agent', headers={'X-Art-MCP': '1'},
+                                                        json={**payload, 'browserUrls': ['http://localhost/']})
+                            self.assertEqual(invalid.status_code, 422)
+                self.assertEqual(len(selections), 1)
+                self.assertEqual(selections[0]['snapshot']['files'][0]['name'], 'brief.txt')
+                self.assertEqual(browser_scopes, [('https://docs.example/',)])
+                self.assertIn('Use concise headings.', notes[-1]['content'])
+                self.assertNotIn('hidden-example', notes[-1]['content'])
+        finally:
+            await manager.shutdown()
+
     async def test_canvas_delegation_uses_member_context_and_equipment(self):
         import main
         from importlib import import_module
@@ -31,19 +84,37 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             'member': {'id': 'member', 'server_ids': ['member-tool', 'shared-tool'], 'prompt': 'Review layout'},
         }
 
+        shared_budget = []
+
         async def run(base, headers, model, task, snapshot, servers, **kwargs):
-            if task == 'review':
+            if task in ('review', 'follow up'):
                 self.assertIsNone(snapshot)
                 self.assertEqual(servers, ['shared-tool'])
                 self.assertTrue(kwargs['readonly_tools'])
                 self.assertIn('Review layout', kwargs['context'][0]['content'])
+                self.assertIs(kwargs['usage_context'].budget, shared_budget[0])
+                self.assertEqual(kwargs['usage_context'].budget.limit, 100)
+                self.assertEqual(str(kwargs['usage_context'].budget.cost_limit), '0.10')
+                self.assertEqual(kwargs['usage_context'].budget.currency, 'USD')
+                self.assertEqual(kwargs['history'], [] if task == 'review' else [
+                    {'role': 'user', 'content': 'review'},
+                    {'role': 'assistant', 'content': 'Member reply'},
+                ])
                 return {'text': 'Member reply'}
+            shared_budget.append(kwargs['usage_context'].budget)
             state = kwargs['persona_state']
             self.assertEqual([item['name'] for item in state['search_skills']('')], ['layout'])
             self.assertEqual(state['resolve']('layout'), Path('layout'))
             with self.assertRaises(KeyError):
                 state['resolve']('disabled')
             result = await state['delegate']({'persona_id': 'member', 'question': 'review'}, readonly=True)
+            self.assertEqual(len(result['session_id']), 32)
+            refused = await state['delegate']({'persona_id': 'member', 'artifact': 'modify',
+                                               'session_id': result['session_id']})
+            self.assertIn('只读子会话', refused['error'])
+            continued = await state['delegate']({'persona_id': 'member', 'question': 'follow up',
+                                                  'latest_session': True}, readonly=True)
+            self.assertEqual(continued['session_id'], result['session_id'])
             return {'text': result['text']}
 
         from core.agent_runs import RunManager
@@ -51,6 +122,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         manager = RunManager(AgentStore(Path(self.directory.name) / 'runs'))
         try:
             with (patch.object(canvases, '_owned_canvas', return_value={}),
+                  patch.object(main, 'USER_DATA_DIR', self.directory.name),
                   patch.object(main, 'validate_canvas_owner'),
                   patch.object(main, 'account_dirname', return_value='owner'),
                   patch.object(main, 'resolve_chat_provider', return_value=('http://model', {}, 'model')),
@@ -66,13 +138,18 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                   patch.object(packs, 'recall_persona_memory', return_value=''),
                   patch.object(route, 'comfy_context'), patch.object(route, 'dcc_context'),
                   patch.object(route, 'run_agent', side_effect=run)):
-                payload = route.AgentRequest(canvasId='canvas', prompt='delegate', snapshot={}, includeMedia=False, personaId='lead')
+                payload = route.AgentRequest(canvasId='canvas', prompt='delegate', snapshot={}, includeMedia=False,
+                                             personaId='lead', maxTokens=100,
+                                             maxCost={'amount': '0.10', 'currency': 'usd'})
                 response = await route.agent(payload)
                 events = [json.loads(line) async for line in response.body_iterator]
             self.assertEqual(events[0]['type'], 'meta')
             self.assertEqual(events[-1], {'type': 'result', 'text': 'Member reply'})
             self.assertEqual(len(events), 2)
             self.assertEqual(manager.get('owner', events[0]['run_id']).status.value, 'succeeded')
+            self.assertEqual(manager.get('owner', events[0]['run_id']).budget['max_tokens'], 100)
+            self.assertEqual(manager.get('owner', events[0]['run_id']).budget['max_cost'],
+                             {'amount': '0.10', 'currency': 'USD'})
         finally:
             await manager.shutdown()
 
@@ -279,7 +356,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 'tool_calls': [{'id': str(count), 'type': 'function', 'function': {
                     'name': 'canvas_propose_workflow', 'arguments': '{} {}'}}]}}]})
         original = httpx.AsyncClient
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'test', [], [],
                 snapshot={'nodes': [], 'connections': []})
         self.assertEqual(count, 3)
@@ -308,7 +385,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                     'name': 'canvas_propose_plugin', 'arguments': json.dumps({
                         'candidate_id': candidate['id'], 'revision': candidate['revision']})}}]}}]})
         original = httpx.AsyncClient
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'test', [], [],
                 snapshot={'nodes': [], 'connections': []}, comfy=comfy)
         self.assertEqual(count, 1)
@@ -327,7 +404,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         for status, hint in [(400, '拒绝请求'), (429, '限流或额度不足')]:
             def handler(request):
                 return httpx.Response(status, json={'error': {'message': 'detail Bearer private-test-key'}})
-            with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+            with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
                 with self.assertRaises(mcp_tools.MCPError) as caught:
                     await run_model('https://model.test/v1', {'Authorization': 'Bearer private-test-key'}, 'test', [], [])
             self.assertIn(hint, str(caught.exception))
@@ -348,7 +425,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         events = []
         async def emit(item):
             events.append(item)
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'test', [], [], snapshot={'nodes': [], 'connections': []}, emit=emit)
         failure = next(item for item in events if item.get('status') == 'failed')
         self.assertIn('error', failure)
@@ -381,7 +458,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         events = []
         async def emit(item):
             events.append(item)
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'test', [], [],
                 snapshot={'nodes': [], 'connections': []}, emit=emit, comfy=comfy)
         self.assertEqual(result['trace'][0]['status'], 'failed')
@@ -488,7 +565,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         async def emit(event):
             events.append(event)
         # Patch only the model client constructor; SDK stdio uses no HTTP client.
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'tool-model',
                 [{'role': 'user', 'content': '生成角色工作流'}], ['fixture'], snapshot=snapshot, emit=emit)
         self.assertEqual(result['proposal']['nodes'][1]['x'], 440)
@@ -552,7 +629,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn('4', data['messages'][-1]['content'])
                 message = {'role': 'assistant', 'content': '{"summary":"工程方案"}'}
             return httpx.Response(200, json={'choices': [{'message': message}], 'usage': {'total_tokens': 12}})
-        with patch.object(routes.projects, 'main', return_value=main), patch('core.canvas_agent.httpx.AsyncClient',
+        with patch.object(routes.projects, 'main', return_value=main), patch('core.agent_runtime.httpx.AsyncClient',
                 side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             with self.assertRaisesRegex(ValueError, '授权上下文缺失'):
                 await routes.engineering_model(candidate, '生成工程 JSON', {'instruction': 'test'})
@@ -645,12 +722,52 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         async def approve(request):
             asked.append(request['tool'])
             return {'granted': False, 'remember': False}
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'tool-model',
                 [{'role': 'user', 'content': '破坏点什么'}], ['fixture'], snapshot={'nodes': [], 'connections': []},
                 emit=None, approve=approve)
         self.assertEqual(asked, ['fixture/smash'])
         self.assertEqual([item['status'] for item in result['trace']], ['denied'])
+        await mcp_tools.close_pool()
+
+    async def test_checkpoint_resumes_exact_tool_call_without_replaying_prior_tool(self):
+        from core.agent_contracts import PolicyContext
+
+        self.server()
+        mcp_tools.save_server({'id': 'fixture', 'enabledTools': ['peek', 'smash']})
+        peek = mcp_tools.tool_alias('fixture', 'peek')
+        smash = mcp_tools.tool_alias('fixture', 'smash')
+        requests = []
+
+        def handler(request):
+            body = json.loads(request.content)
+            requests.append(body)
+            if len(requests) == 1:
+                message = {'role': 'assistant', 'content': None, 'tool_calls': [
+                    {'id': 'one', 'type': 'function', 'function': {'name': peek, 'arguments': '{}'}},
+                    {'id': 'two', 'type': 'function', 'function': {'name': smash, 'arguments': '{}'}},
+                ]}
+            else:
+                message = {'role': 'assistant', 'content': '完成。'}
+            return httpx.Response(200, json={'choices': [{'message': message}]})
+
+        original = httpx.AsyncClient
+        policy = PolicyContext(owner='alice', entry='party-step', server_ids=frozenset({'fixture'}))
+        params = ('https://model.test/v1', {}, 'tool-model', [{'role': 'user', 'content': 'fixture'}], ['fixture'])
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(
+                transport=httpx.MockTransport(handler), **kw)):
+            paused = (await run_model(*params, policy_context=policy,
+                                      suspend_for_approval=True))['approval_pause']
+            self.assertEqual(paused['details']['tool'], 'fixture/smash')
+            saved = json.loads(json.dumps(paused['checkpoint']))
+            self.assertEqual([item['id'] for item in saved['pending']], ['two'])
+            self.assertEqual(saved['messages'][-1]['tool_call_id'], 'one')
+            saved['decision'] = {'allow': True, 'fingerprint': paused['fingerprint']}
+            done = await run_model(*params, policy_context=policy, suspend_for_approval=True, checkpoint=saved)
+        self.assertEqual(done['text'], '完成。')
+        self.assertEqual([item['name'] for item in done['trace']], ['fixture / smash'])
+        self.assertEqual([item['tool_call_id'] for item in requests[-1]['messages'] if item['role'] == 'tool'],
+                         ['one', 'two'])
         await mcp_tools.close_pool()
 
     async def test_readonly_tool_runs_without_approval_and_remembered_tools_skip_the_prompt(self):
@@ -676,7 +793,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         async def approve(request):
             asked.append(request['tool'])
             return {'granted': True, 'remember': True}
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'tool-model',
                 [{'role': 'user', 'content': '执行'}], ['fixture'], snapshot={'nodes': [], 'connections': []},
                 emit=None, approve=approve)
@@ -684,6 +801,38 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(asked, ['fixture/smash'])
         self.assertIn('fixture/smash', result['remembered'])
         await mcp_tools.close_pool()
+
+    async def test_plan_mode_rejects_hidden_mutating_builtin(self):
+        from core.agent_contracts import PolicyContext, ToolMode
+
+        requests = []
+
+        def model(request):
+            payload = json.loads(request.content)
+            requests.append(payload)
+            if len(requests) == 1:
+                message = {'role': 'assistant', 'content': None, 'tool_calls': [
+                    {'id': 'try-write', 'type': 'function', 'function': {
+                        'name': 'canvas_test_config_node', 'arguments': '{}',
+                    }},
+                ]}
+            else:
+                message = {'role': 'assistant', 'content': '方案'}
+            return httpx.Response(200, json={'choices': [{'message': message}]})
+
+        original = httpx.AsyncClient
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(
+                transport=httpx.MockTransport(model), **kw)):
+            result = await run_model('https://model.test/v1', {}, 'tool-model',
+                [{'role': 'user', 'content': '先规划'}], [],
+                snapshot={'nodes': [], 'connections': []},
+                policy_context=PolicyContext(owner='alice', entry='test', mode=ToolMode.PLAN))
+
+        names = [tool['function']['name'] for tool in requests[0]['tools']]
+        self.assertIn('canvas_propose_workflow', names)
+        self.assertNotIn('canvas_test_config_node', names)
+        self.assertIn('当前工具模式', requests[1]['messages'][-1]['content'])
+        self.assertEqual(result['text'], '方案')
 
     async def test_readonly_mode_exposes_only_readonly_equipment(self):
         self.server()
@@ -704,7 +853,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
 
         original = httpx.AsyncClient
         try:
-            with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+            with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
                 result = await run_model('https://model.test/v1', {}, 'tool-model',
                                          [{'role': 'user', 'content': '检查'}], ['fixture'], readonly_tools=True)
             self.assertEqual(seen, [[mcp_tools.tool_alias('fixture', 'peek')]] * 2)
@@ -732,7 +881,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         async def approve(request):
             asked.append(request['tool'])
             return {'granted': True, 'remember': False}
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'tool-model',
                 [{'role': 'user', 'content': '执行'}], ['fixture'], snapshot={'nodes': [], 'connections': []},
                 emit=None, approve=approve)
@@ -758,7 +907,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         events = []
         async def emit(event):
             events.append(event)
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             await run_model('https://model.test/v1', {}, 'tool-model',
                 [{'role': 'user', 'content': '跑起来'}], ['fixture'], snapshot={'nodes': [], 'connections': []},
                 emit=emit, approve=None)
@@ -769,7 +918,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         await mcp_tools.close_pool()
 
     async def test_execution_typeerror_never_repeats_side_effect(self):
-        from core.canvas_agent import _call_tool
+        from core.agent_runtime import _call_tool
         class Client:
             count = 0
             async def call_tool(self, name, arguments, progress_callback=None):
@@ -787,7 +936,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         await _call_tool(OldClient(), 'read', {}, 'read', emit)
 
     async def test_tool_failure_keeps_reason_and_redacts_saved_credentials(self):
-        from core.canvas_agent import _call_tool
+        from core.agent_runtime import _call_tool
         from mcp.types import CallToolResult, TextContent
         mcp_tools.save_server({'id': 'secret', 'url': 'https://example.test',
                                'headers': {'Authorization': 'Bearer private-token-123'}})

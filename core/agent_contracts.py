@@ -25,6 +25,13 @@ class ToolMode(str, Enum):
     VERIFY = "verify"
 
 
+TOOL_MODE_INSTRUCTIONS = {
+    ToolMode.ASK: "回答问题，可查阅资料。",
+    ToolMode.PLAN: "仅制定方案，说明步骤和验收条件。",
+    ToolMode.VERIFY: "仅检查现有结果，报告证据和未通过项。",
+}
+
+
 class RunStatus(str, Enum):
     QUEUED = "queued"
     RUNNING = "running"

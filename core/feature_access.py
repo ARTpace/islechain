@@ -8,7 +8,8 @@ from .user_paths import user_data_dir
 
 MODULES = frozenset(('chat-gen','training','generation-dashboard','canvas','asset-manager',
     'zimage','klein','texture-repaint','angle','cgstyle','2dstyle','watermark-removal','rmbg','gaoqingxiufu',
-    'kuotu','promptgen','textmatting','yichuwuti','poster','tts','litevideo','threeview','tripo-studio'))
+    'kuotu','promptgen','textmatting','yichuwuti','poster','tts','litevideo','threeview','tripo-studio',
+    'sprite-forge'))
 COMFY_MODULES = MODULES - {'training','generation-dashboard','canvas','asset-manager'}
 router = APIRouter()
 

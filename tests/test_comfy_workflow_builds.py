@@ -14,6 +14,7 @@ import httpx
 from fastapi import FastAPI
 from PIL import Image
 
+from core.agent_contracts import PolicyContext
 from core.canvas_agent import run_model
 from core.comfy_node_index import NodeIndex
 from core.comfy_workflow_builds import ComfyBuilds, pinned_instance
@@ -364,8 +365,13 @@ class BuildTests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json={'choices': [{'message': message}]})
 
         original = httpx.AsyncClient
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
-            result = await run_model('https://model.test/v1', {}, 'test', [], [], snapshot={'nodes': [], 'connections': []}, comfy=self.service)
+        approve = AsyncMock(return_value={'granted': True})
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+            result = await run_model('https://model.test/v1', {}, 'test', [], [],
+                                     snapshot={'nodes': [], 'connections': []}, comfy=self.service,
+                                     policy_context=PolicyContext('alice', 'canvas'), approve=approve)
+        approve.assert_awaited_once()
+        self.assertEqual(approve.await_args.args[0]['arguments'], {'build_id': draft['id']})
         self.assertEqual(result['proposal']['nodes'][0]['type'], 'comfy')
         self.assertEqual(result['proposal']['nodes'][0]['fields']['comfyBuildId'], draft['id'])
         self.assertFalse(any(self.service.workflow_root.rglob('*.json')), 'proposal does not publish until adopted')

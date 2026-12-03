@@ -4,8 +4,9 @@
 """
 from fastapi import HTTPException, Header, Request
 import asyncio, httpx, os, time, uuid
+import logging
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List
 
 import main as _main
@@ -160,19 +161,24 @@ async def canvas_llm(payload: _main.CanvasLLMRequest):
                 raise HTTPException(status_code=502, detail="上游接口返回了空响应")
             raw = response.json()
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=exc.response.status_code, detail=f"上游接口错误:{exc.response.text}") from exc
+        retry_after = exc.response.headers.get("Retry-After")
+        raise HTTPException(status_code=exc.response.status_code, detail=f"上游接口错误:{exc.response.text}",
+                            headers={"Retry-After": retry_after} if retry_after else None) from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"请求上游接口失败:{exc}") from exc
     text = _main.text_from_chat_response(raw).strip() or "接口返回了空回复。"
-    return {"text": text, "model": model, "raw_usage": raw.get("usage") if isinstance(raw, dict) else None}
+    choice = (raw.get("choices") or [{}])[0] if isinstance(raw, dict) else {}
+    reasoning = _main.reasoning_delta_from_chat_chunk({"choices": [{"delta": choice.get("message")}]})
+    return {"text": text, "model": model, "reasoning": reasoning,
+            "raw_usage": raw.get("usage") if isinstance(raw, dict) else None}
 
 # --- 对话管理 ---
 
 @router.get("/api/conversations")
 async def conversations(request: Request, x_user_id: str = Header(default=""), offset: int = 0,
-                        limit: int = None, q: str = "", archived: bool = False):
+                        limit: int = None, q: str = "", archived: bool = False, include_roles: bool = False):
     user_id = _main.account_dirname()
-    records = _main.list_conversations(user_id, archived=archived)
+    records = _main.list_conversations(user_id, None if include_roles else "", archived=archived)
     query = q.strip().casefold()[:200]
     if query:
         matches = []
@@ -211,6 +217,15 @@ async def delete_conversation(conversation_id: str, request: Request, x_user_id:
     user_id = _main.account_dirname()
     path = _main.conversation_path(user_id, conversation_id)
     if os.path.exists(path):
+        from routers.party_chat import conversation_active_runs
+
+        conversation = _main.load_conversation(user_id, conversation_id)
+        if active := conversation_active_runs(user_id, conversation):
+            raise HTTPException(409, f'这条对话还有 {len(active)} 个进行中、排队或待确认的小队任务。请在任务卡上取消或等待完成后再删除。')
+        if conversation.get('persona_id') and not conversation.get('party_id'):
+            from routers.ability_packs import delete_archived_role_summary
+
+            delete_archived_role_summary(_main.USER_DATA_DIR, user_id, conversation)
         os.remove(path)
     return {"ok": True}
 
@@ -223,14 +238,89 @@ class ConversationArchiveRequest(BaseModel):
 async def archive_conversation(conversation_id: str, payload: ConversationArchiveRequest):
     user_id = _main.account_dirname()
     conversation = _main.load_conversation(user_id, conversation_id)
-    if conversation.get("persona_id"):
-        raise HTTPException(409, "该会话属于角色试聊")
+    if payload.archived and conversation.get("party_id"):
+        from routers.party_chat import conversation_active_runs
+
+        if conversation_active_runs(user_id, conversation):
+            raise HTTPException(409, '请等待小队任务结束后归档')
     if payload.archived:
         conversation.setdefault("archived_at", _main.now_ms())
     else:
         conversation.pop("archived_at", None)
     _main.save_conversation(user_id, conversation, update_archive=True)
+    if payload.archived and conversation.get('persona_id') and not conversation.get('party_id'):
+        from routers.ability_packs import queue_archived_role_summary
+
+        try:
+            queue_archived_role_summary(_main.USER_DATA_DIR, user_id, conversation)
+        except (OSError, ValueError):
+            logging.getLogger(__name__).exception('角色对话已归档，记忆总结暂未入队')
     return {"ok": True}
+
+class ConversationForkRequest(BaseModel):
+    message_id: str = Field(default="", max_length=128)
+    message_index: int | None = Field(default=None, ge=0)
+    title: str = Field(default="", max_length=120)
+
+
+MAX_BRANCH_DEPTH = 5
+
+
+def _branch_depth(conversation: dict) -> int:
+    """分支层级：父会话的层级 +1；老数据没有层级就按 1 算。"""
+    try:
+        return int(conversation.get("branch_depth") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+@router.post("/api/conversations/{conversation_id}/fork")
+async def fork_conversation(conversation_id: str, payload: ConversationForkRequest):
+    """从某一轮分叉出新会话：原会话一条不动，新会话继承到该轮为止的上下文。"""
+    user_id = _main.account_dirname()
+    source = _main.load_conversation(user_id, conversation_id)
+    messages = source["messages"]
+    index = len(messages) - 1
+    if payload.message_id:
+        found = next((i for i, message in enumerate(messages) if message.get("id") == payload.message_id), None)
+        if found is None:
+            raise HTTPException(404, "分支起点消息不存在")
+        index = found
+    elif payload.message_index is not None:
+        if payload.message_index >= len(messages):
+            raise HTTPException(422, "分支轮次超出对话范围")
+        index = payload.message_index
+    depth = _branch_depth(source) + 1
+    if depth > MAX_BRANCH_DEPTH:
+        raise HTTPException(409, "分支层级已达上限（%d 层），请回到上层会话继续" % MAX_BRANCH_DEPTH)
+    messages = messages[:index + 1]
+
+    copied = []
+    for source_message in messages:
+        message = {key: value for key, value in source_message.items()
+                   if key not in {"pending_generation", "party", "memory_turn", "memory_user_id"}}
+        if source_message.get("pending_generation") and not (message.get("content") or message.get("image_urls") or message.get("video_urls")):
+            continue
+        copied.append(message)
+    timestamp = _main.now_ms()
+    base_title = (payload.title or source.get('title') or '新对话')[:70]
+    forked = {
+        "id": uuid.uuid4().hex,
+        "title": f"{base_title}（分支 {depth}）",
+        "created_at": timestamp,
+        "updated_at": timestamp,
+        "messages": copied,
+        "forked_from": {"conversation_id": conversation_id, "message_id": payload.message_id,
+                        "message_index": index},
+        "parent_id": conversation_id,
+        "branch_at": index,
+        "branch_depth": depth,
+        "branch_title": source.get("title", ""),
+        **{key: source[key] for key in ("persona_id", "party_id", "party_name") if key in source},
+    }
+    _main.save_conversation(user_id, forked)
+    return {"conversation": forked, "branch_at": index, "branch_depth": depth}
+
 
 class ConversationImagesRequest(BaseModel):
     image_urls: List[str] = []

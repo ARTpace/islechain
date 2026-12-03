@@ -1,14 +1,31 @@
 """阶段回收与灰模策略的最小回归检查，无需启动 Blender。"""
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from core import blender_modeller as modeller, dcc_bridge
 from tests.test_glb_stats import glb, indexed_gltf
 
 
 class ModellerTests(unittest.TestCase):
+    def test_model_job_passes_only_existing_blender_allowlist_to_the_gateway(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job = {'id': 'test', 'dir': temp, 'owner': 'artist', 'canvasId': 'canvas-1'}
+            model_agent = AsyncMock(return_value={'text': 'Done'})
+            with (patch.object(dcc_bridge, 'load', return_value=job), patch.object(dcc_bridge, 'save'),
+                  patch.object(dcc_bridge, 'refresh', return_value=[]),
+                  patch('core.canvas_agent.run_agent', model_agent)):
+                asyncio.run(modeller.build('test', 'Make a prop', 'https://model.example', {}, 'fixture'))
+            arguments, options = model_agent.await_args
+            self.assertEqual(arguments[4:6], (None, ['blender']))
+            policy = options['policy_context']
+            self.assertEqual((policy.owner, policy.workspace_id), ('artist', 'canvas-1'))
+            self.assertTrue(policy.restrict_tools)
+            self.assertEqual(policy.allowed_tools, frozenset(modeller.ALLOWED))
+            self.assertEqual(options['preapproved'], policy.allowed_tools)
+
     def test_reads_eight_reference_images(self):
         with tempfile.TemporaryDirectory() as temp:
             from PIL import Image

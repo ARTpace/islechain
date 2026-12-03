@@ -116,6 +116,44 @@ class CatalogTests(unittest.TestCase):
 
 
 class CatalogAPITests(unittest.IsolatedAsyncioTestCase):
+    async def test_standalone_plugin_page_is_local_hash_bound_and_script_free(self):
+        routes = importlib.import_module('routers.mcp_tools')
+        main = importlib.import_module('main')
+        app = FastAPI()
+        app.include_router(routes.router)
+        item = sample()
+        item['contributions'] = {'page': {'title': '使用说明', 'body': '第一行\n第二行'}}
+        endpoint = '/api/mcp/node-plugin/test.text/1.0.0/page'
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(catalog, 'catalog_path', return_value=Path(directory) / 'catalog.json'),
+              patch.object(main, 'get_username_by_token', side_effect=lambda token: 'test-owner' if token == 'fixture' else None)):
+            installed = catalog.install(item)
+            digest = catalog.digest(installed)
+            params = {'definition_hash': digest}
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://localhost') as client:
+                self.assertEqual((await client.get(endpoint, params=params)).status_code, 401)
+                client.params = {'token': 'fixture'}
+                response = await client.get(endpoint, params=params)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertIn('<h1>使用说明</h1><p>第一行</p><p>第二行</p>', response.text)
+                self.assertIn("default-src 'none'", response.headers['content-security-policy'])
+                self.assertIn('sandbox', response.headers['content-security-policy'])
+                self.assertEqual(response.headers['cache-control'], 'no-store')
+                self.assertEqual((await client.get(endpoint, params={'definition_hash': '0' * 64})).status_code, 404)
+                updated = {**item, 'version': '2.0.0',
+                           'contributions': {'page': {'title': 'A < B', 'body': '<img>A & B'}}}
+                second = catalog.install(updated)
+                escaped = await client.get(endpoint.replace('1.0.0', '2.0.0'),
+                                           params={'definition_hash': catalog.digest(second)})
+                self.assertIn('A &lt; B', escaped.text)
+                self.assertIn('&lt;img&gt;A &amp; B', escaped.text)
+                revision = catalog.public_catalog()['revision']
+                catalog.set_enabled('test.text', '1.0.0', False, revision)
+                self.assertEqual((await client.get(endpoint, params=params)).status_code, 404)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=('192.0.2.1', 12345)),
+                                         base_url='http://localhost', params={'token': 'fixture'}) as remote:
+                self.assertEqual((await remote.get(endpoint, params=params)).status_code, 403)
+
     async def test_ai_queries_sdk_tests_and_proposes_without_installing(self):
         calls = []
         proposal = {'summary': '文本转换', 'nodes': [{'id': 'new', 'type': 'extension',
@@ -137,7 +175,7 @@ class CatalogAPITests(unittest.IsolatedAsyncioTestCase):
             return httpx.Response(200, json={'choices': [{'message': message}]})
 
         original = httpx.AsyncClient
-        with patch('core.canvas_agent.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
+        with patch('core.agent_runtime.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw)):
             result = await run_model('https://model.test/v1', {}, 'model', [{'role': 'user', 'content': '创建节点'}],
                                      [], snapshot={'nodes': [], 'connections': []})
         self.assertEqual(len(result['proposal']['nodes']), 1)
@@ -149,7 +187,7 @@ class CatalogAPITests(unittest.IsolatedAsyncioTestCase):
         routes = importlib.import_module('routers.mcp_tools')
         app = FastAPI()
         app.include_router(routes.router)
-        app.dependency_overrides[routes.local_request] = lambda: None
+        app.dependency_overrides[routes.local_request] = lambda: 'test-owner'
         with tempfile.TemporaryDirectory() as directory, patch.object(catalog, 'catalog_path', return_value=Path(directory) / 'catalog.json'):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1') as client:
                 installed = await client.post('/api/mcp/node-catalog', json={'action': 'install', 'definition': sample()})
@@ -165,7 +203,7 @@ class CatalogAPITests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await client.post('/api/mcp/node-run', json=request)).status_code, 400)
                 self.assertEqual((await client.post('/api/mcp/node-catalog', json={'action': 'groups', 'groups': [], 'revision': 0})).status_code, 400)
                 disabled = await client.post('/api/mcp/node-catalog', json={'action': 'enabled', 'typeId': 'test.text',
-                    'version': '1.0.0', 'enabled': False, 'revision': 1})
+                    'version': '1.0.0', 'enabled': False, 'revision': result['revision']})
                 self.assertEqual(disabled.status_code, 200)
                 request['definitionHash'] = result['hashes']['test.text@1.0.0']
                 self.assertEqual((await client.post('/api/mcp/node-run', json=request)).status_code, 400)
@@ -178,6 +216,43 @@ class CatalogAPITests(unittest.IsolatedAsyncioTestCase):
             for path in ('node-catalog', 'node-run'):
                 response = await client.post('/api/mcp/' + path, json={})
                 self.assertEqual(response.status_code, 403)
+
+    async def test_declared_plugin_route_reuses_local_auth_and_enabled_version(self):
+        routes = importlib.import_module('routers.mcp_tools')
+        main = importlib.import_module('main')
+        app = FastAPI()
+        app.include_router(routes.router)
+        app_token = 'plugin-fixture'
+        headers = {'X-Art-MCP': '1'}
+        definition = sample()
+        definition['contributions'] = {'route': {'name': 'format'}}
+        route = '/api/mcp/node-plugin/test.text/1.0.0/format'
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(catalog, 'catalog_path', return_value=Path(directory) / 'catalog.json'),
+              patch.object(main, 'get_username_by_token', side_effect=lambda token: 'test-owner' if token == app_token else None)):
+            catalog.install(definition)
+            manifest = catalog.public_catalog()
+            payload = {'definitionHash': manifest['hashes']['test.text@1.0.0'],
+                       'params': {'text': 'hello'}, 'inputs': []}
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://localhost') as client:
+                self.assertEqual((await client.post(route, headers=headers, json=payload)).status_code, 401)
+                self.assertEqual((await client.post(route, params={'token': app_token}, json=payload)).status_code, 403)
+                client.headers.update(headers)
+                client.params = {'token': app_token}
+                denied = await client.post(route, headers={'Origin': 'https://example.test'}, json=payload)
+                self.assertEqual(denied.status_code, 403)
+                response = await client.post(route, json=payload)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()['outputs']['text'], '[HELLO]')
+                self.assertEqual((await client.post(route + '-other', json=payload)).status_code, 404)
+                self.assertEqual((await client.post(route, json={**payload, 'definitionHash': '0' * 64})).status_code, 400)
+                self.assertEqual((await client.post(route, json={**payload, 'action': 'cancel'})).status_code, 422)
+                self.assertEqual((await client.post(route, json={**payload, 'inputs': ['x'] * 25})).status_code, 422)
+                catalog.set_enabled('test.text', '1.0.0', False, manifest['revision'])
+                self.assertEqual((await client.post(route, json=payload)).status_code, 400)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=('192.168.1.2', 3000)),
+                                         base_url='http://localhost', params={'token': app_token}, headers=headers) as remote:
+                self.assertEqual((await remote.post(route, json=payload)).status_code, 403)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,5 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
-const html = fs.readFileSync('static/app/generation-workspace.html','utf8');
+const html = require('./helpers/workspace-source.cjs').readWorkspace();
 const ctx = {window:{}};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('static/modules/chat-image-generation.js','utf8'),ctx);

@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .persona_visual import context_lines as visual_context_lines, wants_character
+from .yuan_templates import yuan_prompt
 
 PIN_BUDGET = 8000
 SKILL_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,63}$')
@@ -172,10 +173,108 @@ def binding_mode(rule):
     return 'auto'
 
 
-def build_context(persona, catalog, task='', manual_skill=''):
-    """常驻进上下文；按需只留名称和一句话；未装备不出现。"""
+# 心性要写成能执行的行为约束，光一句“感受和判断一起走”模型基本无视
+YUAN_LINES = {
+    'hanako': [
+        '感受和判断一起走，边说边想，像真人在对话，不刻意分阶段',
+        '先给一句自己的直接感受，再给判断；两者不一致时如实说出来',
+    ],
+    'butter': [
+        '先凭感受和直觉判断，再给结论',
+        '开头先用一句话说出直觉：舒服 / 别扭 / 说不准，再展开理由',
+        '不要一上来就做结构化拆解',
+    ],
+    'ming': [
+        '先拆前提再动手',
+        '回答前先用一行写清你假设的前提；前提缺失就直接问，不要编',
+        '结论放在拆解之后，不要先给答案再补理由',
+    ],
+    'kong': [
+        '只给结果，不写内心独白',
+        '不输出思考过程，不写“让我想想”“我觉得”，不解释你是怎么得出答案的',
+        '需要理由时只补一句，不展开推理链',
+    ],
+}
+
+# 岗位规则里已经写了同样的做事方式，就别再叠一句心性，重复的指令只会让模型两头猜
+YUAN_HINTS = {
+    'hanako': ('感受和判断', '先体会', '先感受'),
+    'butter': ('先感受', '先体会', '凭直觉'),
+    'ming': ('先推理', '先拆', '先厘清', '先分析', '先确认前提'),
+    'kong': ('不写内心', '不写独白', '无独白', '不叙述心理'),
+}
+
+TRAITS_AXES = (('严谨', '发散'), ('精简', '详尽'), ('审校', '提速'), ('听命', '主动'))
+
+# 心里话改成 openhanako 那种「输出契约」：模型必须在回复开头写一个带标签的区块，
+# 后端解析剥离后单独存在消息里，前端当折叠块展示。
+# 原来那句「把括号句塞进思考过程」的做法作废——非思考型模型根本没有思考通道，
+# 界面上就只剩一条空提示条。
+
+
+def traits_line(persona):
+    """四维滑条换成一句人话——原来只写 “50 / 50 / 50 / 50”，模型读不出含义。"""
+    traits = persona.get('traits') or []
+    if not isinstance(traits, list) or len(traits) != 4:
+        return ''
+    picked = []
+    for value, (left, right) in zip(traits, TRAITS_AXES):
+        try:
+            score = int(value)
+        except (TypeError, ValueError):
+            continue
+        if score <= 40:
+            picked.append('偏' + left)
+        elif score >= 60:
+            picked.append('偏' + right)
+    if len(picked) < 2:  # 全在中位等于没倾向，不写废话
+        return ''
+    return '输出倾向：' + '、'.join(picked) + '。'
+
+
+def merge_bindings(persona_bindings, global_bindings=()):
+    """全局技能先铺底，角色绑定覆盖同名项。
+
+    规则：角色显式写了的技能，一律按角色的来（包括 enabled:false 关掉）；
+    只有标了 enforced 的全局项，角色关不掉。
+    输出每条都带 scope（global/persona），后面据此区分文案与工具白名单。
+    """
+    persona_rules = [{**rule, 'scope': rule.get('scope') or 'persona'}
+                     for rule in (persona_bindings or []) if isinstance(rule, dict)]
+    merged, used = [], set()
+    for rule in global_bindings or []:
+        if not isinstance(rule, dict):
+            continue
+        name = str(rule.get('skill') or '')
+        if not name or name in used:
+            continue  # 同一技能重复配了几次，只认第一条，否则正文会被塞两遍
+        used.add(name)
+        rule = {**rule, 'scope': 'global'}
+        local = next((item for item in persona_rules if str(item.get('skill') or '') == name), None)
+        if local is not None:
+            if local.get('enabled') is False and not rule.get('enforced'):
+                continue
+            merged.append(rule if (rule.get('enforced') and local.get('enabled') is False) else local)
+        else:
+            merged.append(rule)
+    merged.extend(rule for rule in persona_rules if str(rule.get('skill') or '') not in used)
+    return merged
+
+
+def build_context(persona, catalog, task='', manual_skill='', inner_voice=False, global_bindings=()):
+    """常驻进上下文；按需只留名称和一句话；未装备不出现。
+
+    inner_voice=True 时才注入心里话契约：只有对话主链路有解析剥离层，
+    群聊/工具/试聊这些旁路拿不到解析，注入了只会把 <mood> 标签漏给用户。
+    """
     persona = persona or {}
     sections = []
+    # 心里话：hanako/butter/ming 各有一套四池契约，模型在回复开头写 <mood>/<pulse>/<reflect>；
+    # 「空」这档不给契约，也就不会有独白。契约必须每轮注入，不能被岗位规则去重掉。
+    yuan_key = persona.get('yuan') or ''
+    contract = yuan_prompt(yuan_key, agent=persona.get('name') or '') if inner_voice else ''
+    if contract:
+        sections.append('心里话（硬格式，先写它再说话）：\n' + contract)
     for title, key in (('岗位规则', 'prompt'), ('工作规范与习惯', 'standards'), ('交付与验收', 'acceptance')):
         if persona.get(key):
             sections.append(f'{title}：\n{persona[key]}')
@@ -188,25 +287,24 @@ def build_context(persona, catalog, task='', manual_skill=''):
     habits = [item for item in persona.get('habits') or [] if item][:6]
     if habits:
         sections.append('习惯：\n' + '\n'.join(f'- {item}' for item in habits))
-    yuan = {
-        'hanako': '花子，感受和判断一起走',
-        'butter': '奶油，先感受再开口',
-        'ming': '明，先拆前提再动手',
-        'kong': '空，不写内心独白',
-    }.get(persona.get('yuan') or '')
-    if yuan:
-        sections.insert(0, '心性：' + yuan)
+    # 性格只有三层，别互相打架：心性=怎么想，输出倾向=写多细/多主动，对外=口吻。
+    rule_text = ' '.join(str(persona.get(key) or '') for key in ('prompt', 'identity', 'public_face', 'standards'))
+    lines = YUAN_LINES.get(yuan_key)
+    has_yuan = bool(lines) and not any(hint in rule_text for hint in YUAN_HINTS.get(yuan_key, ()))
+    if has_yuan:
+        # 契约要留在最前面；行为约束排在它后面，别把契约挤到中段。
+        sections.insert(1 if contract else 0, '心性（感受方式，照着做）：\n' + '\n'.join(f'- {line}' for line in lines))
     if persona.get('identity'):
-        sections.insert(1 if yuan else 0, '身份：\n' + persona['identity'])
+        sections.insert(2 if (contract and has_yuan) else 1 if (contract or has_yuan) else 0, '身份：\n' + persona['identity'])
     if persona.get('public_face'):
         sections.append('对外：\n' + persona['public_face'])
-    traits = persona.get('traits') or []
-    if isinstance(traits, list) and len(traits) == 4:
-        sections.append('风格：' + ' / '.join(str(int(item)) for item in traits))
-    equipped, pins, autos, scope = [], [], [], set(persona.get('server_ids') or [])
+    style = traits_line(persona)
+    if style:
+        sections.append(style)
+    equipped, persona_equipped, pins, autos, scope = [], [], [], [], set(persona.get('server_ids') or [])
     scope.update(persona.get('allowed_cli') or [])
     task_fold = (task or '').casefold()
-    for rule in persona.get('skill_bindings') or []:
+    for rule in merge_bindings(persona.get('skill_bindings'), global_bindings):
         if rule.get('enabled') is False:
             continue
         name = rule.get('skill')
@@ -216,6 +314,8 @@ def build_context(persona, catalog, task='', manual_skill=''):
         # 提示词槽位的技能只在生成时被读取，混进装备列表就会让每次对话白扛几千字规则
         if skill.get('slot') == 'prompt':
             continue
+        is_global = rule.get('scope') == 'global'
+        label = '全局技能' if is_global else '岗位技能'
         mode = binding_mode(rule)
         if mode == 'keyword':
             words = [word.strip() for word in rule.get('keywords') or []]
@@ -223,41 +323,63 @@ def build_context(persona, catalog, task='', manual_skill=''):
                 continue
             if name == manual_skill:
                 continue
-            sections.append(f'岗位技能 {name}：\n{skill["body"][:16000]}')
+            sections.append(f'{label} {name}：\n{skill["body"][:16000]}')
             equipped.append(name)
         elif mode == 'pin':
             if name == manual_skill:
                 continue
-            pins.append(skill)
+            pins.append({'skill': skill, 'global': is_global})
             equipped.append(name)
         else:
             autos.append(skill)
             equipped.append(name)
+        # 全局技能的 allowed_tools 不参与收紧工具白名单：一次配置会把所有角色的手捆住
+        if not is_global:
+            persona_equipped.append(name)
         scope.update(skill.get('requires_packs') or [])
-    pin_text = []
-    for skill in pins:
+    pin_text, skipped_pins, pin_chars = [], [], 0
+    for pin in pins:
+        skill = pin['skill']
         block = skill['body']
         extra = ''
         if skill.get('done') or skill.get('tool_order'):
             extra = '\n完成清单：' + '；'.join(skill.get('done') or [])
             extra += '\n工具顺序：' + ' → '.join(skill.get('tool_order') or [])
             extra += '\n缺步或清单未满足时不得宣称完成。'
-        pin_text.append(f'常驻技能 {skill["name"]}：\n{block}{extra}')
+        label = '全局常驻技能' if pin.get('global') else '常驻技能'
+        piece = f'{label} {skill["name"]}：\n{block}{extra}'
+        # 按整块装：装不下就整条跳过，绝不把正文切成半截教模型做半套
+        if pin_text and pin_chars + len(piece) + 2 > PIN_BUDGET:
+            skipped_pins.append(skill['name'])
+            continue
+        pin_text.append(piece)
+        pin_chars += len(piece) + 2
     joined = '\n\n'.join(pin_text)
-    if len(joined) > PIN_BUDGET:
-        joined = joined[:PIN_BUDGET]
     if joined:
         sections.append(joined)
+    if skipped_pins:
+        sections.append('常驻技能超出预算没装进去：' + '、'.join(skipped_pins)
+                        + '（要用就在技能面板把它改成按需，或先取消别的常驻）')
     if autos:
         sections.append('按需技能（先搜索再读取，这里只有名称）：\n' + '\n'.join(
             f'- {skill["name"]}：{skill["description"]}' for skill in autos))
-    if any(skill.get('done') or skill.get('tool_order') for skill in pins):
+    if any(pin['skill'].get('done') or pin['skill'].get('tool_order') for pin in pins):
         sections.append('完成判定：声明了完成清单或工具顺序时，缺步不得宣称完成。')
+    sections.append(
+        '动手方式：本轮工具清单里若有 fs_list / fs_read / fs_write / fs_edit / fs_glob / fs_grep，'
+        '就直接读写工作目录里的文件（改前先读、改后用 preview_page 出预览链接）；'
+        '有 memory_write 就把结论记进长期记忆；改已有事实（称呼、偏好、参数变了）要用 replaces 填旧条目的关键词，'
+        '旧条目会被停用，别只新增一条让两条打架；实在没有关键词就先 memory_forget 旧的再写；'
+        '改自己的名字/简介/岗位规则/标签/装备技能用 persona_update（只改自己，不碰工具权限）；'
+        '换模型先 model_list 查清单再 model_preference；MCP 用 mcp_servers 查、mcp_toggle 开关。'
+        '清单里有的工具不要回「做不到」。')
     return {
         'sections': sections,
         'equipped': equipped,
+        'persona_equipped': persona_equipped,
         'scope': sorted(scope),
-        'pin_chars': len(joined),
+        'pin_chars': pin_chars,
+        'skipped_pins': skipped_pins,
         'ref_images': [item for item in (persona.get('ref_images') or []) if isinstance(item, str)][:3],
         'preferred_chat_model': persona.get('preferred_chat_model') or None,
         'preferred_image_model': persona.get('preferred_image_model') or None,
@@ -475,16 +597,148 @@ def fixed_tool_specs():
             'name': name, 'description': description,
             'parameters': {'type': 'object', 'properties': properties, 'required': required, 'additionalProperties': False},
         }}
-    return [
-        tool('search_skills', '在已安装技能里查找名称和一句话，不返回正文', {'query': {'type': 'string'}}, ['query']),
+    specs = [
+        tool('search_skills', '在已安装技能里查找名称和一句话（含没装到自己身上的，方便挑装备）', {'query': {'type': 'string'}}, ['query']),
         tool('read_skill', '读取已搜到的技能正文或技能目录内的参考', {'skill': {'type': 'string'}, 'reference': {'type': 'string'}}, ['skill']),
         tool('search_tools', '在该角色可用的 MCP / CLI 里查找工具说明，不执行', {'query': {'type': 'string'}}, ['query']),
         tool('recall_archive', '检索该角色已采纳的档案，结果只是资料', {'query': {'type': 'string'}}, ['query']),
+        tool('recall_memory', '按关键词查找当前角色的记忆，结果作为资料使用',
+             {'query': {'type': 'string', 'maxLength': 500}}, ['query']),
         tool('recall_incident', '按报错签名取出上次修法', {'signature': {'type': 'string'}}, ['signature']),
         tool('read_desk', '读取该角色自己书桌上的便笺、文件清单和文本文件开头', {}, []),
         tool('write_desk', '把一条笔记追加到该角色自己的书桌便笺末尾；只追加，不能覆盖用户写的正文', {
             'text': {'type': 'string', 'description': '要记住的一句话，不超过 600 字'}}, ['text']),
-        tool('call_persona', '把产物和验收标准交给另一角色，只收回结果', {
-            'persona_id': {'type': 'string'}, 'artifact': {'type': 'string'}, 'acceptance': {'type': 'string'}},
+        tool('call_persona', '把产物和验收标准交给另一角色，只收回结果。追问时填上次的 session_id，或设 latest_session 为 true', {
+            'persona_id': {'type': 'string'}, 'artifact': {'type': 'string'}, 'acceptance': {'type': 'string'},
+            'session_id': {'type': 'string', 'pattern': '^[a-f0-9]{32}$'}, 'latest_session': {'type': 'boolean'}},
             ['persona_id', 'artifact']),
+        # 工作区文件：相对全局工作目录，越界一律拒绝，对齐 openhanako 的 Read/Write/Edit
+        tool('fs_list', '列出工作目录里某个目录的文件（最多两层、300 条）', {
+            'path': {'type': 'string'}, 'depth': {'type': 'integer', 'minimum': 1, 'maximum': 2}}, []),
+        tool('fs_read', '读取工作目录里的文本文件，带行号分页；改文件前先读', {
+            'path': {'type': 'string'}, 'offset': {'type': 'integer', 'minimum': 0},
+            'limit': {'type': 'integer', 'minimum': 1, 'maximum': 2000}}, ['path']),
+        tool('fs_write', '在工作目录里新建或整体覆盖一个文本文件；覆盖已有文件前先 fs_read', {
+            'path': {'type': 'string'}, 'content': {'type': 'string'}}, ['path', 'content']),
+        tool('fs_edit', '把文件里的 old 精确替换成 new，old 必须唯一出现', {
+            'path': {'type': 'string'}, 'old': {'type': 'string'}, 'new': {'type': 'string'}},
+            ['path', 'old', 'new']),
+        tool('fs_glob', '按通配符找工作目录里的文件，例如 **/*.py', {
+            'pattern': {'type': 'string'}}, ['pattern']),
+        tool('fs_grep', '在工作目录里按正则搜索文本，返回 路径:行号:内容', {
+            'pattern': {'type': 'string'}, 'glob': {'type': 'string', 'description': '文件名过滤，例如 *.py'}},
+            ['pattern']),
+        tool('fs_undo', '撤销自己刚才的文件改动：给 path 回退这个文件最近一次，不给就整段回滚最近一次运行', {
+            'path': {'type': 'string', 'maxLength': 500},
+            'steps': {'type': 'integer', 'minimum': 1, 'maximum': 20}}, []),
+        # 计划任务：只有主控会话能建；跑完会推页面铃铛
+        tool('schedule_create', '创建一个定时任务：按 cron 定时让当前角色自己执行一条任务，结果推到用户的通知铃铛', {
+            'task': {'type': 'string', 'maxLength': 4000, 'description': '到点要做的完整任务，写清楚产出形式'},
+            'cron': {'type': 'string', 'maxLength': 120, 'description': '五段 cron，例如 0 9 * * * 表示每天 9 点'},
+            'enabled': {'type': 'boolean'}}, ['task', 'cron']),
+        tool('schedule_list', '列出定时任务及下次触发时间、最近结果；默认只看当前角色的', {
+            'all': {'type': 'boolean'}}, []),
+        tool('schedule_toggle', '暂停或恢复一个定时任务', {
+            'id': {'type': 'string', 'maxLength': 40},
+            'enabled': {'type': 'boolean'}}, ['id', 'enabled']),
+        tool('schedule_delete', '删除一个定时任务', {
+            'id': {'type': 'string', 'maxLength': 40}}, ['id']),
+        tool('preview_page', '给工作目录里的网页/图片生成站内预览链接，用户在浏览器打开看效果', {
+            'path': {'type': 'string'}}, ['path']),
+        # 记忆与设置：角色只能改自己的记忆；全局规则只给主控会话
+        tool('memory_write', '把一条结论写进当前角色的长期记忆（默认画像记忆）。'
+                             '改已有事实（称呼、偏好、参数变了）时必须把旧条目的关键词填进 replaces，'
+                             '旧条目会被停用；同一条事实高度相似时直接覆盖那条，不会新增。'
+                             '返回里带 similar（可能相关的旧条目 id）时，若这次改的就是它们，'
+                             '把 id 填进 replaces 再写一次或 memory_forget 停用，别让新旧说法并存', {
+            'text': {'type': 'string', 'maxLength': 600},
+            'track': {'type': 'string', 'enum': ['profile', 'work']},
+            'kind': {'type': 'string', 'enum': ['param', 'style', 'project', 'ban', 'workflow']},
+            'value': {'type': 'string', 'maxLength': 240},
+            'scope': {'type': 'string', 'enum': ['image', 'video', 'model3d', 'game', 'global']},
+            'pinned': {'type': 'boolean'},
+            'replaces': {'type': 'string', 'maxLength': 200,
+                         'description': '这次要改掉的旧记忆：关键词或条目 id（如 role-d8dadd34），多个用逗号分隔'}}, ['text']),
+        tool('memory_forget', '按关键词或条目 id 停用当前角色的记忆（不物理删除，页面可恢复）；改事实前也可以先用它停旧的。'
+                              '只用于用户明确指出的那几条；不要自己批量清理记忆——整理重复/过时条目请让用户在记忆面板点「整理」', {
+            'query': {'type': 'string', 'maxLength': 200}}, ['query']),
+        tool('global_rule_write', '写一条所有角色共用的全局规则；只有主控会话能调', {
+            'text': {'type': 'string', 'maxLength': 400}}, ['text']),
+        tool('setting_update', '改工具级设置；目前只有工作目录 workdir（传空字符串清空）', {
+            'workdir': {'type': 'string', 'maxLength': 500}}, ['workdir']),
+        tool('persona_update', '改当前角色自己的设定与身份：名字、简介、岗位规则、标准、验收、分类、标签、习惯、性格维度、'
+                              '对外身份、自述、装哪几个技能（含常驻/按需/关键词与关掉）、参考图、小人形象与视觉设定。'
+                              '工具权限（MCP 服务、CLI、可信工具）不算「自己的信息」，改不了', {
+            'name': {'type': 'string', 'maxLength': 100},
+            'description': {'type': 'string', 'maxLength': 500},
+            'prompt': {'type': 'string', 'maxLength': 16000},
+            'standards': {'type': 'string', 'maxLength': 4000},
+            'acceptance': {'type': 'string', 'maxLength': 4000},
+            'category': {'type': 'string', 'maxLength': 40},
+            'memory_auto': {'type': 'boolean'},
+            'tags': {'type': 'array', 'maxItems': 3, 'items': {'type': 'string', 'maxLength': 12}},
+            'habits': {'type': 'array', 'maxItems': 6, 'items': {'type': 'string', 'maxLength': 40}},
+            'traits': {'type': 'array', 'maxItems': 4, 'items': {'type': 'integer'}},
+            'identity': {'type': 'string', 'maxLength': 80},
+            'public_face': {'type': 'string', 'maxLength': 80},
+            'yuan': {'type': 'string', 'maxLength': 16},
+            'avatar_style': {'type': 'string', 'enum': ['pixel', 'portrait']},
+            'ref_images': {'type': 'array', 'maxItems': 3, 'items': {'type': 'string', 'maxLength': 500}},
+            'look': {'type': 'object', 'description': '小人形象配色，键见角色面板；不认识的键会被丢掉'},
+            'visual': {'type': 'object', 'description': '出图时的视觉身份设定；不认识的键会被丢掉'},
+            'skill_bindings': {'type': 'array', 'maxItems': 24, 'items': {
+                'type': 'object',
+                'properties': {
+                    'skill': {'type': 'string', 'maxLength': 64},
+                    'mode': {'type': 'string', 'enum': ['pin', 'auto', 'keyword']},
+                    'enabled': {'type': 'boolean'},
+                    'reference': {'type': 'string', 'maxLength': 240},
+                    'keywords': {'type': 'array', 'maxItems': 12, 'items': {'type': 'string', 'maxLength': 32}},
+                },
+                'required': ['skill'], 'additionalProperties': False}}}, []),
+        tool('model_list', '列出已启用的对话/出图渠道和可用模型（不含密钥）', {}, []),
+        tool('model_preference', '切换当前角色自己的首选对话或出图模型；provider 填 auto 跟随全局', {
+            'kind': {'type': 'string', 'enum': ['chat', 'image']},
+            'provider': {'type': 'string', 'maxLength': 64},
+            'model': {'type': 'string', 'maxLength': 120}}, ['kind', 'provider']),
+        tool('mcp_servers', '列出已配置的 MCP 服务和启用状态', {}, []),
+        tool('mcp_toggle', '启用或停用某个 MCP 服务（只改开关，不动地址和凭据）', {
+            'server_id': {'type': 'string', 'maxLength': 64},
+            'enabled': {'type': 'boolean'}}, ['server_id', 'enabled']),
+        # 完全访问档位才提供的两项：终端命令、联网抓取
+        tool('shell_run', '在完全访问档位下执行一条本机命令，返回退出码与输出；每次都要用户批准', {
+            'command': {'type': 'string', 'maxLength': 4000},
+            'cwd': {'type': 'string', 'maxLength': 500},
+            'timeout': {'type': 'integer', 'minimum': 1, 'maximum': 180}}, ['command']),
+        tool('web_fetch', '在完全访问档位下抓取 http(s) 网页或接口，返回文本（截断）', {
+            'url': {'type': 'string', 'maxLength': 2000},
+            'max_chars': {'type': 'integer', 'minimum': 500, 'maximum': 20000}}, ['url']),
+        # 通知与产物：AI 主动提醒；产物收进可交付目录并给链接
+        tool('notify', '给用户发一条站内通知（页面铃铛）；同一会话每分钟最多 3 条', {
+            'title': {'type': 'string', 'maxLength': 80},
+            'body': {'type': 'string', 'maxLength': 600},
+            'link': {'type': 'string', 'maxLength': 500}}, ['title']),
+        tool('stage_file', '把工作目录里的文件复制到产物暂存区，返回可打开的链接（单文件 20 MB）', {
+            'path': {'type': 'string', 'maxLength': 500},
+            'name': {'type': 'string', 'maxLength': 120}}, ['path']),
+        # 浏览器：受控窗口；open/snapshot/screenshot 只读，click/type 每次审批
+        tool('browser_open', '在受控浏览器窗口打开一个 http(s) 网址，返回地址、标题和是否需要你接管', {
+            'url': {'type': 'string', 'maxLength': 2048}}, ['url']),
+        tool('browser_snapshot', '读取当前页面的可见正文和可操作元素（带 @序号），用于判断下一步点哪里', {
+            'max_chars': {'type': 'integer', 'minimum': 500, 'maximum': 20000}}, []),
+        tool('browser_click', '点击页面元素；selector 可直接填快照里的 @序号，也可填 CSS 选择器', {
+            'selector': {'type': 'string', 'maxLength': 500}}, ['selector']),
+        tool('browser_type', '在输入框里填文字；enter=true 填完回车', {
+            'selector': {'type': 'string', 'maxLength': 500},
+            'text': {'type': 'string', 'maxLength': 4000},
+            'enter': {'type': 'boolean'}}, ['selector', 'text']),
+        tool('browser_screenshot', '给当前页面截一张图，返回可打开的链接', {}, []),
     ]
+    # 浏览器是「完全访问」才出现的档位能力，跟 openhanako 的分级一致
+    try:
+        from routers.ability_packs import access_level
+        if access_level() != 'full':
+            specs = [item for item in specs if not item['function']['name'].startswith('browser_')]
+    except Exception:
+        specs = [item for item in specs if not item['function']['name'].startswith('browser_')]
+    return specs

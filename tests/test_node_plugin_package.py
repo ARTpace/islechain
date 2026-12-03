@@ -5,6 +5,7 @@ import unittest
 import zipfile
 
 from core.node_plugin_package import export_package, import_package
+from core import node_catalog
 
 
 def sample():
@@ -30,6 +31,41 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(item['typeId'], 'test.package')
         self.assertEqual(tests[0]['expectedText'], 'HI')
         self.assertNotIn('trustedRevision', item)
+
+    def test_card_contribution_is_bound_to_definition_and_plain_text(self):
+        base = node_catalog.definition(sample())
+        self.assertNotIn('contributions', base)
+        card = {'title': '说明', 'body': 'A < B\n安装说明'}
+        with_card = {**sample(), 'contributions': {'card': card}}
+        item, _ = import_package(export_package(with_card, []))
+        self.assertEqual(item['contributions']['card'], card)
+        self.assertNotEqual(node_catalog.digest(base), node_catalog.digest(item))
+        self.assertEqual(node_catalog.permissions(item), [])
+        with self.assertRaises(ValueError):
+            export_package({**sample(), 'contributions': {'card': {**card, 'html': '<p>extra</p>'}}}, [])
+
+    def test_page_contribution_reuses_package_hash_and_text_contract(self):
+        page = {'title': '插件用法', 'body': '先填写要处理的文本。'}
+        item, _ = import_package(export_package({**sample(), 'contributions': {'page': page}}, []))
+        self.assertEqual(item['contributions'], {'page': page})
+        self.assertEqual(node_catalog.permissions(item), [])
+        with self.assertRaises(ValueError):
+            export_package({**sample(), 'contributions': {'page': {**page, 'script': 'console.log(1)'}}}, [])
+
+    def test_declared_text_route_is_hashed_and_rejects_side_effects_and_handlers(self):
+        item = sample()
+        card = {'title': '说明', 'body': '步骤'}
+        card_only = node_catalog.definition({**item, 'contributions': {'card': card}})
+        self.assertEqual(card_only['contributions'], {'card': card})
+        route = {'name': 'format'}
+        with_route = {**item, 'contributions': {'route': route}}
+        round_trip, _ = import_package(export_package(with_route, []))
+        self.assertEqual(round_trip['contributions'], {'route': route})
+        self.assertNotEqual(node_catalog.digest(round_trip), node_catalog.digest(node_catalog.definition(item)))
+        with self.assertRaises(ValueError):
+            export_package({**item, 'contributions': {'route': {**route, 'handler': 'entry.py'}}}, [])
+        with self.assertRaisesRegex(ValueError, '仅支持文本'):
+            export_package({**with_route, 'execution': {'kind': 'host.cli'}}, [])
 
     def test_paths_symlinks_duplicates_and_expansion_are_rejected(self):
         link = zipfile.ZipInfo('worker/main.py')

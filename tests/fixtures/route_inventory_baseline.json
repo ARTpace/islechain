@@ -156,6 +156,16 @@
   ],
   [
     "GET",
+    "/api/agent/runs/events/stream",
+    1
+  ],
+  [
+    "GET",
+    "/api/agent/runs/usage",
+    1
+  ],
+  [
+    "GET",
     "/api/agent/runs/{run_id}",
     1
   ],
@@ -832,6 +842,16 @@
   [
     "GET",
     "/api/mcp/node-http-credential",
+    1
+  ],
+  [
+    "GET",
+    "/api/mcp/node-plugin/{type_id}/{version}/events",
+    1
+  ],
+  [
+    "GET",
+    "/api/mcp/node-plugin/{type_id}/{version}/page",
     1
   ],
   [
@@ -1611,6 +1631,11 @@
   ],
   [
     "POST",
+    "/api/conversations/{conversation_id}/fork",
+    1
+  ],
+  [
+    "POST",
     "/api/conversations/{conversation_id}/images",
     1
   ],
@@ -2142,6 +2167,11 @@
   [
     "POST",
     "/api/mcp/node-http-credential",
+    1
+  ],
+  [
+    "POST",
+    "/api/mcp/node-plugin/{type_id}/{version}/{route_name}",
     1
   ],
   [

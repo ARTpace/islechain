@@ -40,11 +40,14 @@ async def default_probe(ctx, provider: dict) -> Verdict:
         return "unknown", "", []
     url = models_endpoint(base)
     headers = {"Accept": "application/json"}
-    key = ctx.get_provider_api_key(provider.get("id", ""))
+    key = await asyncio.to_thread(ctx.get_provider_api_key, provider.get("id", ""))
     if key:
         headers["Authorization"] = "Bearer " + str(key).strip()
     try:
-        async with httpx.AsyncClient(timeout=contract.SETTINGS["probe_timeout"], trust_env=False) as client:
+        client = await asyncio.to_thread(
+            httpx.AsyncClient, timeout=contract.SETTINGS["probe_timeout"],
+            verify=getattr(ctx, "COMFY_HTTP_SSL_CONTEXT", True), trust_env=False)
+        async with client:
             response = await client.get(url, headers=headers)
     except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError):
         # 探测不是生成请求：短超时、网关重启或临时断网不能撤销用户启用的模型。

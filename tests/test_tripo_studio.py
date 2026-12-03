@@ -36,6 +36,10 @@ class TripoBridgeTests(unittest.TestCase):
                 self.assertEqual(client.head(path).content, b'')
             self.assertEqual(client.get('/tripo-studio/shared/service.js').status_code, 404)
             self.assertEqual(client.get('/tripo-studio/shared/../server/service.js').status_code, 404)
+            script = client.get('/tripo-studio/client-src/local-api.js')
+            self.assertEqual(script.status_code, 200)
+            self.assertIn('export function createLocalApi', script.text)
+            self.assertEqual(client.get('/tripo-studio/client-src/workflow.jsx').status_code, 404)
             headers = {'x-tripo-studio': '1'}
             status = client.get('/dsh-tripo-studio/status', headers=headers)
             self.assertEqual(status.status_code, 200, status.text)
@@ -48,6 +52,13 @@ class TripoBridgeTests(unittest.TestCase):
             self.assertEqual(created.status_code, 201, created.text)
             projects = client.get('/dsh-tripo-studio/projects', headers=headers).json()
             self.assertEqual(projects[0]['name'], 'bridge test')
+            project_path = '/dsh-tripo-studio/projects/' + projects[0]['id']
+            revision = projects[0]['revision']
+            self.assertEqual(client.patch(project_path, headers={'x-tripo-studio': '1'},
+                                          json={'name': 'renamed', 'revision': revision}).status_code, 403)
+            updated = client.patch(project_path, headers=headers, json={'name': 'renamed', 'revision': revision})
+            self.assertEqual(updated.status_code, 200, updated.text)
+            self.assertEqual(client.get('/dsh-tripo-studio/projects', headers=headers).json()[0]['name'], 'renamed')
             self.assertEqual(client.get('/dsh-tripo-studio/status', headers={'x-forwarded-for':'127.0.0.1'}).status_code, 403)
             self.assertEqual(client.get('/tripo-studio/', headers={'origin':'https://evil.example'}).status_code, 403)
             self.assertEqual(client.get('/tripo-studio/', headers={'host':'evil.example'}).status_code, 403)

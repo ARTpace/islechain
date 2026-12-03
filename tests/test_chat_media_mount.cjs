@@ -1,0 +1,43 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+function element(){return {style:{},dataset:{},events:{},children:[],setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},addEventListener(k,v){this.events[k]=v;},appendChild(n){this.children.push(n);}};}
+const scope=vm.createContext({window:{},document:{createElement:element}});
+vm.runInContext(fs.readFileSync('static/modules/chat-media.js','utf8'),scope);
+const media=scope.window.ChatMedia;
+(async()=>{
+    let row,viewed,replaced,readyCount=0,resolve,reject,failed=0;
+    const label={textContent:''};
+    const slot={isConnected:true,dataset:{},replaceWith(card){replaced=card;},querySelector:()=>label};
+    const parent={querySelector:s=>s.includes('data-pending')?slot:row,appendChild:n=>row=n};
+    const progress={imageReady:()=>new Promise((a,b)=>{resolve=a;reject=b;}),update:()=>failed++};
+    const result=media.mountImage(parent,{src:'/original.png',previewSrc:()=>'/preview.png',progress,onView:s=>viewed=s,onReady:()=>readyCount++});
+    await Promise.resolve();assert.equal(slot.dataset.imageLoading,'1');assert.equal(replaced,undefined);
+    result.img.events.click();assert.equal(viewed,'/original.png');
+    resolve();await result.ready;assert.equal(replaced,result.card);assert.equal(readyCount,1);
+    const removed=media.mountImage(parent,{src:'/removed.png',progress,onReady:()=>readyCount++});await Promise.resolve();
+    slot.isConnected=false;reject(new Error('late failure'));await removed.ready;assert.equal(failed,0,'removed conversation cannot receive late progress');
+    slot.isConnected=true;
+    const error=media.mountImage(parent,{src:'/failed.png',progress});await Promise.resolve();reject(new Error('无法读取'));await error.ready;
+    assert.equal(failed,1);assert.match(label.textContent,/历史记录/);
+    const plain={querySelector:()=>row,appendChild:n=>row=n};row=null;
+    const direct=media.mountImage(plain,{src:'/history.png'});await direct.ready;
+    assert.equal(row.className,'chat-imgs');assert.equal(row.children[0],direct.card);
+    const html=require('./helpers/workspace-source.cjs').readWorkspace();
+    const scripts=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)/g)].map(m=>m[1].split('?')[0]);
+    assert.equal(new Set(scripts).size,scripts.length,'sample page must not execute the same script twice');
+    assert.match(html,/ChatMedia\.mountImage\(parent/);
+    assert.doesNotMatch(html,/function bindZoom\(img\)/,'zoom lifecycle lives in media component');
+    let finish,fetches=0,cleared=0;
+    const modelScope=vm.createContext({window:{},document:{getElementById:()=>({innerHTML:''})},
+        fetch:()=>{fetches++;return new Promise(resolve=>finish=resolve);},syncChatModelMenu:()=>cleared++});
+    vm.runInContext(fs.readFileSync('static/modules/request-control.js','utf8'),modelScope);
+    modelScope.RequestControl=modelScope.window.RequestControl;
+    const modelStart=html.indexOf('            const runChatRead =');
+    const modelEnd=html.indexOf("            document.getElementById('chatTargetPick')?.addEventListener",modelStart);
+    assert(modelStart>=0&&modelEnd>modelStart);
+    vm.runInContext(html.slice(modelStart,modelEnd),modelScope);
+    const first=modelScope.loadChatModels(),second=modelScope.loadChatModels();await Promise.resolve();
+    assert.equal(fetches,1,'availability and provider notifications share a pending load');
+    finish({ok:false});await Promise.all([first,second]);assert.equal(cleared,1,'HTTP failure does not parse and persist an empty successful config');
+    const retry=modelScope.loadChatModels();await Promise.resolve();assert.equal(fetches,2);finish({ok:false});await retry;
+    console.log('chat media mount: passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});

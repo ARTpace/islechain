@@ -1,10 +1,15 @@
 """OpenAI-compatible video jobs. Submit once; polling never resubmits a paid job."""
 import asyncio
+import base64
 import time
 from urllib.parse import quote
 
 import httpx
 from fastapi import HTTPException
+
+QUEUE_RETRY_SECONDS = 30
+QUEUE_RETRY_TOTAL = 420
+JSON_ONLY_HINT = "application/json"
 
 
 def video_size(ratio, resolution="720p"):
@@ -13,6 +18,41 @@ def video_size(ratio, resolution="720p"):
     if width >= height:
         return f"{long_edge}x{round(long_edge * height / width / 2) * 2}"
     return f"{round(long_edge * width / height / 2) * 2}x{long_edge}"
+
+
+def _json_keyframe_body(payload, reference_file):
+    """部分「OpenAI 协议」视频通道其实只吃 JSON + keyframe 契约（如 Agnet apihub）。
+
+    它们的字段是 model / prompt / mode / first_frame / seconds / size，
+    seconds 只能 4–12，size 只能 720P，参考图必须是一张字符串（这里给 data URL）。
+    """
+    body = {"model": payload.model, "prompt": payload.prompt, "mode": "keyframe"}
+    if reference_file:
+        _, data, mime = reference_file
+        body["first_frame"] = "data:" + (mime or "image/jpeg") + ";base64," + base64.b64encode(data).decode()
+    body["seconds"] = max(4, min(12, int(payload.duration or 5)))
+    resolution = str(payload.resolution or "720p").upper()
+    body["size"] = resolution if resolution.endswith("P") else "720P"
+    return body
+
+
+async def _post_job(client, url, headers, *, files=None, json_body=None):
+    """队列满（503 video_queue_full）时退避重试，避免一次排队失败就整条流程报错。"""
+    deadline = time.monotonic() + QUEUE_RETRY_TOTAL
+    while True:
+        request = {"headers": headers}
+        if json_body is not None:
+            request["json"] = json_body
+        else:
+            request["files"] = files
+        response = await client.post(url, **request)
+        queue_full = response.status_code in {429, 503} and "queue" in response.text.lower()
+        if queue_full and time.monotonic() < deadline:
+            await asyncio.sleep(QUEUE_RETRY_SECONDS)
+            continue
+        if queue_full:
+            raise HTTPException(503, "视频通道排队已满，稍后重试（上游队列持续拒绝排队）")
+        return response
 
 
 async def generate_openai_video(provider, payload, reference_file=None, on_progress=None):
@@ -27,7 +67,15 @@ async def generate_openai_video(provider, payload, reference_file=None, on_progr
     if reference_file:
         files["input_reference"] = reference_file
     async with httpx.AsyncClient(timeout=120, follow_redirects=True) as client:
-        response = await client.post(base + "/videos", headers=headers, files=files)
+        if str(provider.get("video_request_mode") or "") == "json_keyframe":
+            response = await _post_job(client, base + "/videos", headers,
+                                       json_body=_json_keyframe_body(payload, reference_file))
+        else:
+            response = await _post_job(client, base + "/videos", headers, files=files)
+            if response.status_code == 400 and JSON_ONLY_HINT in response.text.lower():
+                # 该通道不认 multipart，改用它要求的 JSON keyframe 契约再提交一次（400 未建任务，不会重复计费）
+                response = await _post_job(client, base + "/videos", headers,
+                                           json_body=_json_keyframe_body(payload, reference_file))
         response.raise_for_status()
         state = response.json()
         deadline = time.monotonic() + 1800

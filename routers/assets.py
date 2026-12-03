@@ -615,6 +615,23 @@ async def caption_asset_library_items(payload: _main.AssetLibraryClassifyRequest
     return {'library':lib, 'items':results, 'count':sum(x['ok'] for x in results)}
 
 
+def _asset_item_from_url(url, name):
+    from core.unified_asset_storage import output_artifact_id
+
+    item = {
+        "id": f"asset_{uuid.uuid4().hex[:12]}",
+        "name": _main.sanitize_asset_name(name, "asset"),
+        "url": url,
+        "kind": _main.asset_library_media_kind(url),
+        "created_at": _main.now_ms(),
+    }
+    if url.startswith('/output/'):
+        artifact_id = output_artifact_id(url, _main.account_dirname(), _main.OUTPUT_DIR)
+        if artifact_id:
+            item['artifact_id'] = artifact_id
+    return item
+
+
 @router.post("/api/asset-library/items")
 async def add_asset_library_item(payload: _main.AssetLibraryAddRequest):
     lib = _main.load_asset_library()
@@ -624,13 +641,7 @@ async def add_asset_library_item(payload: _main.AssetLibraryAddRequest):
     url = str(payload.url or "").strip()
     if not url:
         raise HTTPException(status_code=400, detail="素材 URL 不能为空")
-    item = {
-        "id": f"asset_{uuid.uuid4().hex[:12]}",
-        "name": _main.sanitize_asset_name(payload.name, "asset"),
-        "url": url,
-        "kind": _main.asset_library_media_kind(url),
-        "created_at": _main.now_ms(),
-    }
+    item = _asset_item_from_url(url, payload.name)
     cat.setdefault("items", []).append(item)
     lib["active_library_id"] = lib.get("active_library_id") or (_main.find_asset_library(lib, "") or {}).get("id")
     _main.save_asset_library(lib)
@@ -646,13 +657,7 @@ async def batch_add_asset_library_items(payload: _main.AssetLibraryBatchAddReque
         url = str(entry.url or "").strip()
         if not url:
             continue
-        item = {
-            "id": f"asset_{uuid.uuid4().hex[:12]}",
-            "name": _main.sanitize_asset_name(entry.name, "asset"),
-            "url": url,
-            "kind": _main.asset_library_media_kind(url),
-            "created_at": _main.now_ms(),
-        }
+        item = _asset_item_from_url(url, entry.name)
         cat.setdefault("items", []).append(item)
         added.append(item)
     _main.save_asset_library(lib)

@@ -32,7 +32,9 @@ from PIL import Image, UnidentifiedImageError
 
 import main as _main
 from core import procedural_model3d as procedural
+from core.agent_usage import UsageContext
 from core.game_projects import atomic_write
+from core.unified_asset_storage import describe_output_artifacts
 from core.user_paths import migrate_legacy_paths, user_data_dir
 from tools.api_compat import api_root, sanitize_api_key
 from urllib.parse import urlsplit
@@ -176,6 +178,8 @@ def _topology_input(body: TopologyBody, request: Request | None = None) -> tuple
         cached = _load_task(body.source_task_id)
         if cached.get("provider") == "img2threejs":
             _procedural_owner(request, cached)
+        else:
+            _require_task_owner(cached, _request_owner(request))
         url = str(cached.get("file_url") or "")
         if not url.startswith("/output/"):
             raise HTTPException(409, "请先载入一个已完成的模型")
@@ -270,12 +274,57 @@ def _load_task(task_id: str) -> dict:
         return {}
 
 
+def _request_owner(request):
+    return _main.get_username_by_token(_main.request_auth_token(request))
+
+
+def _require_task_owner(task, owner):
+    if task.get("owner") and task["owner"] != owner:
+        raise HTTPException(404, "任务不存在")
+
+
+def _store_submission(task_id, task, owner):
+    previous = _load_task(task_id)
+    _require_task_owner(previous, owner)
+    if previous:
+        return previous
+    if owner:
+        task["owner"] = owner
+    _store_task(task_id, task)
+    return task
+
+
+async def _record_cloud_usage(task_id, task, upstream, *, final=False):
+    owner, model = task.get('owner'), task.get('usage_model')
+    if not owner or not model or task.get('dry_run'):
+        return
+    reported = upstream.get('usage')
+    if final and (upstream.get('id') != task_id or upstream.get('status') not in {
+        'succeeded', 'failed', 'cancelled', 'canceled',
+    } or not isinstance(reported, dict)):
+        return
+    ledger = UsageContext(_main.USER_DATA_DIR, _main.account_dirname(owner), 'rodin3d', task_id,
+                          provider=task.get('provider', 'hyper3d'))
+    record = ledger.fill_missing_async if final else ledger.record_async
+    await record(model, reported, tool='model3d_generate', request_id='model3d:' + task_id)
+
+
+def _model_artifacts(task):
+    if not task.get("owner") or not task.get("file_url"):
+        return []
+    owner = _main.get_user_dirname(task["owner"])
+    return describe_output_artifacts([task["file_url"]], "model", owner, _main.OUTPUT_DIR)
+
+
 def _materialize(task_id: str, value: dict, task: dict) -> dict:
     """把远端 GLB 存进 output，换成 art-canvas 能直接访问的地址。"""
     cached = _load_task(task_id)
     if cached.get("file_url"):
         task["file_url"] = cached["file_url"]
         task["file_bytes"] = cached.get("file_bytes")
+        artifacts = _model_artifacts(cached)
+        if artifacts:
+            task["artifacts"] = artifacts
         return task
     url = f"{value['base_url']}/v1/3d/tasks/{task_id}/file"
     try:
@@ -293,15 +342,20 @@ def _materialize(task_id: str, value: dict, task: dict) -> dict:
         return task
 
     feature = "hunyuan3d" if cached.get("provider") == "hunyuan" else "rodin3d"
+    directory_owner = _main.get_user_dirname(cached.get("owner")) or ""
     directory, prefix = _main.media_paths.resolve_media_dir(
-        owner="", feature=feature, kind="model", ext=".glb", root=_main.OUTPUT_DIR
+        owner=directory_owner, feature=feature, kind="model", ext=".glb", root=_main.OUTPUT_DIR
     )
     name = f"{feature}_{task_id[:8]}_{int(time.time())}.glb"
-    Path(directory, name).write_bytes(raw)
+    atomic_write(Path(directory, name), raw)
     file_url = f"{prefix}/{name}"
     task["file_url"] = file_url
     task["file_bytes"] = len(raw)
-    _store_task(task_id, {**cached, "file_url": file_url, "file_bytes": len(raw)})
+    cached.update(file_url=file_url, file_bytes=len(raw))
+    artifacts = _model_artifacts(cached)
+    if artifacts:
+        task["artifacts"] = cached["artifacts"] = artifacts
+    _store_task(task_id, cached)
     return task
 
 
@@ -454,6 +508,10 @@ async def _run_procedural(task, directory, reference, description, workflow, con
         atomic_write(Path(output_dir) / name, data)
         task.update(status="succeeded", file_url=f"{url}/{name}", file_bytes=len(data),
                     faces=info["triangles"], **info)
+        from core.unified_asset_storage import describe_output_artifacts
+        task["artifacts"] = describe_output_artifacts(
+            [task["file_url"]], "model", _main.media_paths.sanitize_segment(task["owner"], ""), _main.OUTPUT_DIR,
+        )
     except asyncio.CancelledError:
         task.update(status="cancelled")
         raise
@@ -602,13 +660,16 @@ async def generate(body: GenerateBody, request: Request):
 
     task = response.json()
     task_id = str(task.get("id") or "")
-    if not task_id:
+    if not re.fullmatch(r"[A-Za-z0-9]{8,64}", task_id):
         raise HTTPException(502, "webai2api 未返回任务号")
-    _store_task(task_id, {"id": task_id, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"), "effort": body.effort,
-                          "provider": body.provider, "operation": "image-to-low-poly" if hunyuan else "generate",
-                          "dry_run": body.dry_run if hunyuan or tripo else False,
-                          "face_count": body.face_count if hunyuan else None,
-                          "topology": body.topology if hunyuan else None})
+    username = _request_owner(request)
+    submitted = _store_submission(task_id, {"id": task_id, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"), "effort": body.effort,
+                                "provider": body.provider, "operation": "image-to-low-poly" if hunyuan else "generate",
+                                "dry_run": body.dry_run if hunyuan or tripo else False,
+                                "face_count": body.face_count if hunyuan else None,
+                                "topology": body.topology if hunyuan else None,
+                                "usage_model": None if body.resume_url else payload['model']}, username)
+    await _record_cloud_usage(task_id, submitted, task)
     if not (hunyuan or tripo) or not body.dry_run:
         _bump_stats(body.effort)
     return {
@@ -650,12 +711,14 @@ async def topology(body: TopologyBody, request: Request):
     task_id = str(task.get("id") or "")
     if not re.fullmatch(r"[A-Za-z0-9]{8,64}", task_id):
         raise HTTPException(502, "webai2api 未返回有效任务号，请先检查网站记录")
-    _store_task(task_id, {
+    submitted = _store_submission(task_id, {
         "id": task_id, "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "provider": "hunyuan", "operation": "low-poly", "topology": body.topology,
         "face_count": body.face_count,
         "dry_run": body.dry_run, "source_filename": filename, "source_task_id": body.source_task_id,
-    })
+        "usage_model": payload['model'],
+    }, _request_owner(request))
+    await _record_cloud_usage(task_id, submitted, task)
     return {"id": task_id, "status": task.get("status"), "provider": "hunyuan", "dry_run": body.dry_run}
 
 
@@ -671,7 +734,7 @@ async def redo_state(task_url: str = ""):
 
 
 @router.post("/api/rodin3d/redo")
-async def redo(body: RedoBody):
+async def redo(body: RedoBody, request: Request):
     """对已有任务重做几何：不换图片、沿用原档位，消耗 1 次免费重做。"""
     matched = RODIN_URL_RE.match(body.task_url.strip())
     if not matched:
@@ -713,15 +776,16 @@ async def redo(body: RedoBody):
 
     task = response.json()
     task_id = str(task.get("id") or "")
-    if not task_id:
+    if not re.fullmatch(r"[A-Za-z0-9]{8,64}", task_id):
         raise HTTPException(502, "webai2api 未返回任务号")
-    used = _bump_redo(uuid_value)
-    _store_task(task_id, {
+    submitted = _store_submission(task_id, {
         "id": task_id,
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "effort": "redo",
-        "source_url": body.task_url.strip(),
-    })
+        "source_url": body.task_url.strip(), "usage_model": payload['model'],
+    }, _request_owner(request))
+    await _record_cloud_usage(task_id, submitted, task)
+    used = _bump_redo(uuid_value)
     return {"id": task_id, "status": task.get("status"), "used": used, "left": max(0, REDO_LIMIT - used), "limit": REDO_LIMIT}
 
 
@@ -758,6 +822,7 @@ async def task_status(task_id: str, request: Request):
         if local["status"] == "running":
             local["progress"] = procedural.progress(TASK_DIR / task_id)
         return {key: value for key, value in local.items() if key != "owner"}
+    _require_task_owner(local, _request_owner(request))
     value = _load_config()
     async with _client(value) as client:
         try:
@@ -769,6 +834,7 @@ async def task_status(task_id: str, request: Request):
         task = response.json()
 
     status = str(task.get("status") or "")
+    await _record_cloud_usage(task_id, local, task, final=True)
     output = task.get("output") or {}
     # 面数/顶点在 output 里，前端只读顶层，这里提上来省一层判断。
     task["faces"] = task.get("faces") or output.get("faces")
@@ -797,6 +863,8 @@ async def task_file(task_id: str, request: Request, fmt: str = "glb"):
         if fmt == "source":
             return FileResponse(TASK_DIR / task_id / "source.zip", filename="img2threejs-source.zip",
                                 media_type="application/zip")
+    else:
+        _require_task_owner(cached, _request_owner(request))
     if fmt not in FORMATS:
         raise HTTPException(400, f"不支持的格式 {fmt}，可选 {'/'.join(FORMATS)}")
     file_url = cached.get("file_url")
@@ -809,6 +877,7 @@ async def task_file(task_id: str, request: Request, fmt: str = "glb"):
             task = response.json()
         if str(task.get("status")) != "succeeded":
             raise HTTPException(409, "任务尚未产出可下载文件")
+        await _record_cloud_usage(task_id, cached, task, final=True)
         task = _materialize(task_id, value, task)
         file_url = task.get("file_url")
         if not file_url:
@@ -830,18 +899,21 @@ async def history(request: Request, limit: int = 20):
     if not TASK_DIR.is_dir():
         return {"items": []}
     files = sorted(TASK_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    owner = _request_owner(request)
     items = []
     for path in files:
         try:
             data = json.loads(path.read_text("utf-8"))
         except ValueError:
             continue
-        if not data.get("file_url") or (data.get("owner") and
-                data["owner"] != _main.get_username_by_token(_main.request_auth_token(request))):
+        if not data.get("file_url") or (data.get("owner") and data["owner"] != owner):
             continue
         items.append({"id": data.get("id") or path.stem, "file_url": data["file_url"],
                       "bytes": data.get("file_bytes"), "created_at": data.get("created_at"),
                       "provider": data.get("provider", "hyper3d"), "operation": data.get("operation", "generate")})
+        artifacts = _model_artifacts(data)
+        if artifacts:
+            items[-1]["artifacts"] = artifacts
         if len(items) >= max(1, min(limit, 60)):
             break
     return {"items": items}

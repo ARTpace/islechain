@@ -547,6 +547,7 @@ ABILITY_LAYOUT = {
     "template_packs": "agent-template-packs",
     "parties": "parties.json",
     "auto_memory": "auto-memory.json",
+    "archive_summaries": "archive-summaries",
     "provider_credentials": "credentials/api-provider-keys.json",
     "smart_prompt_config": "smart-prompt/config.json",
     "smart_prompt_presets": "smart-prompt/presets",

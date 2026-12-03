@@ -30,9 +30,41 @@ def invalid_local_images(library, resolve_path, media_kind):
 from pathlib import Path
 import shutil
 import threading
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 
 _LOCK = threading.RLock()
+
+
+def output_artifact_id(url, owner, output_root):
+    """Identify an existing, account-owned output before its asset-library copy."""
+    if not owner or '/' in owner or '\\' in owner or owner in {'.', '..'}:
+        return None
+    try:
+        parts = urlsplit(url)
+        prefix = f'/output/{owner}/'
+        path = unquote(parts.path)
+        if parts.scheme or parts.netloc or not path.startswith(prefix):
+            return None
+        relative = path[len(prefix):]
+        if '\\' in relative or any(segment in {'', '.', '..'} for segment in relative.split('/')):
+            return None
+        root = Path(output_root).resolve()
+        account_root = (root / owner).resolve()
+        source = (account_root / relative).resolve()
+        if account_root != root / owner or not source.is_relative_to(account_root) or not source.is_file():
+            return None
+    except (OSError, ValueError, RuntimeError):
+        return None
+    key = source.relative_to(root).as_posix()
+    return 'output_' + hashlib.sha256(key.encode('utf-8')).hexdigest()[:32]
+
+
+def describe_output_artifacts(urls, kind, owner, output_root):
+    return [
+        {'kind': kind, 'url': url, 'artifact_id': artifact_id}
+        for url in urls
+        if (artifact_id := output_artifact_id(url, owner, output_root))
+    ]
 
 
 def migrate_upload_directory(legacy, destination):

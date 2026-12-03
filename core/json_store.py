@@ -2,7 +2,23 @@
 import json
 import os
 import tempfile
+import time
 from contextlib import suppress
+
+
+def replace_with_retry(tmp_path, path, attempts=6, wait=0.03):
+    """Windows 上 os.replace 偶尔会因为目标文件正被读/被杀软扫描而报 WinError 5。
+
+    这种冲突是瞬时的，重试几次就好；真失败（例如目录不可写）仍然向上抛。
+    """
+    for index in range(attempts):
+        try:
+            os.replace(tmp_path, path)
+            return
+        except PermissionError:
+            if index == attempts - 1:
+                raise
+            time.sleep(wait * (index + 1))
 
 
 def _atomic_write(path, writer, suffix, encoding):
@@ -14,7 +30,7 @@ def _atomic_write(path, writer, suffix, encoding):
             writer(f)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp_path, path)
+        replace_with_retry(tmp_path, path)
     except BaseException:
         with suppress(OSError):
             os.unlink(tmp_path)
@@ -41,4 +57,5 @@ def atomic_write_json(path, data, encoding="utf-8", **json_kwargs):
         ".json",
         encoding,
     )
+
 

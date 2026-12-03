@@ -29,7 +29,7 @@ NEVER_DELETE = (
     "logs/lifecycle", "logs/image-model-deployment", "logs/cli/cli_state.json",
     "logs/cli/cli_status_cache.json", "mcp-logs", "unity-cli-logs", "uloop-cli-logs",
     "node-plugins", "rodin3d", "api.env", "users.json", "api_providers.json",
-    "global_config.json", "agent-runs",
+    "global_config.json", "agent-runs", "agent-usage", "agent-delegations",
 )
 
 

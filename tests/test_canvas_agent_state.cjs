@@ -7,6 +7,31 @@ const context={window:{},localStorage:{getItem:key=>entries.get(key) || null,set
 vm.runInNewContext(fs.readFileSync('static/js/canvas-agent-state.js','utf8'),context);
 const state=context.window.CanvasAgentState;
 const plain=value=>JSON.parse(JSON.stringify(value));
+assert.equal(state.fileCommand('读取文档'),null);
+assert.deepEqual(plain(state.browserCommand('/browse https://docs.example https://docs.example/start\n概括内容')),{
+  prompt:'概括内容',browserUrls:['https://docs.example','https://docs.example/start'],
+});
+assert.throws(()=>state.browserCommand('/browse http://docs.example\n概括内容'),/网页任务/);
+const agentSource=fs.readFileSync('static/js/canvas-agent.js','utf8');
+const previewSource=agentSource.slice(agentSource.indexOf('    function browserPreviews('),agentSource.indexOf('    function thoughtBlock('));
+const previewContext=vm.createContext({esc:value=>String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),icon:()=>''});
+vm.runInContext(previewSource,previewContext);
+const previewMessage={id:'preview',role:'assistant'};
+previewContext.captureBrowserSnapshot(previewMessage,{url:'https://docs.example/',text:'<iframe>摘要</iframe>',truncated:true});
+previewContext.captureBrowserSnapshot(previewMessage,{url:'https://docs.example/about',text:'About'});
+previewContext.captureBrowserSnapshot(previewMessage,{url:'https://docs.example/about',text:'Updated About'});
+const previewHtml=previewContext.browserPreviews(previewMessage,new Set(['browser:preview:1']));
+assert.equal((previewHtml.match(/<details /g)||[]).length,2);
+assert.match(previewHtml,/data-ca-open="browser:preview:1" open/);
+assert.match(previewHtml,/&lt;iframe&gt;摘要&lt;\/iframe&gt;/);
+assert.match(previewHtml,/Updated About/);
+assert.doesNotMatch(previewHtml,/<iframe>|<a href=/);
+state.save('preview',{messages:[previewMessage]});
+assert.equal(state.load('preview').messages[0].browserSnapshots,undefined);
+assert.deepEqual(plain(state.fileCommand('/files "D:\\项目资料"\r\n["需求.docx"]\r\n列出重点')),{
+    prompt:'列出重点',fileSelection:{directory:'D:\\项目资料',names:['需求.docx']},
+});
+assert.throws(()=>state.fileCommand('/files "D:\\项目资料"\n["../other.txt"]\n读取'),/文件名列表/);
 const session={draft:'继续调整森林角色',model:'["provider","model"]',serverIds:['art'],messages:[
     {id:'user1',role:'user',text:'修改选中的描述',references:[{id:'node42',label:'角色提示词'}]},
     {id:'assistant1',role:'assistant',text:'已准备修改。',summary:'把角色描述改为像素风',status:'applied',proposal:{secret:'must-not-persist'},trace:[{name:'canvas_read',status:'completed'}]},

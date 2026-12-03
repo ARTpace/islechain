@@ -20,7 +20,8 @@ from core import model_availability_contract as contract
 from core import model_availability_cloud as cloud
 from core import model_availability_local as local
 
-_cache: Dict[str, Any] = {"data": None, "ts": 0.0, "running": None}
+_cache: Dict[str, Any] = {"data": None, "ts": 0.0}
+_running = {}
 
 
 def configure(**kwargs):
@@ -82,9 +83,9 @@ def _empty_snapshot(error: str = "") -> Dict[str, Any]:
 
 async def _compute(ctx) -> Dict[str, Any]:
     try:
-        providers = [ctx.public_provider(p) for p in ctx.load_api_providers()]
-        entries = await cloud.probe_providers(ctx, providers)
-        workflows = await local.probe_workflows(ctx)
+        providers = await asyncio.to_thread(lambda: [ctx.public_provider(p) for p in ctx.load_api_providers()])
+        entries, workflows = await asyncio.gather(
+            cloud.probe_providers(ctx, providers), local.probe_workflows(ctx))
         entries.update(workflows)
         unavailable = sum(1 for item in entries.values() if not item.get("available"))
         data = {
@@ -107,11 +108,20 @@ async def get_snapshot(ctx, force: bool = False) -> Dict[str, Any]:
     now = time.time()
     if not force and _cache["data"] and now - _cache["ts"] < contract.SETTINGS["cache_ttl"]:
         return _cache["data"]
-    task = _cache.get("running")
+    loop = asyncio.get_running_loop()
+    task = _running.get(loop)
     if task is None or task.done():
-        task = asyncio.create_task(_compute(ctx))
-        _cache["running"] = task
+        task = loop.create_task(_compute(ctx))
+        _running[loop] = task
+        def clear_running(finished):
+            if _running.get(loop) is finished:
+                _running.pop(loop, None)
+        task.add_done_callback(clear_running)
     # 有旧快照时先返回旧的，新检测在后台跑完即可，不拖住前端首屏。
     if not force and _cache["data"]:
         return _cache["data"]
+    if not force:
+        snapshot = _empty_snapshot()
+        snapshot.update(pending=True, ttl=1, overrides=load_overrides(ctx))
+        return snapshot
     return await asyncio.shield(task)

@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const html = fs.readFileSync('static/app/generation-workspace.html', 'utf8');
+const html = require('./helpers/workspace-source.cjs').readWorkspace();
 const start = html.indexOf('        function chooseReplacementModel(');
 const end = html.indexOf('        async function resolveWorkflowModels', start);
 const ctx = {};

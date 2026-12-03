@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const html = fs.readFileSync('static/app/generation-workspace.html', 'utf8');
+const html = require('./helpers/workspace-source.cjs').readWorkspace();
 
 let open = false, more = null, markup = '', pending;
 const requests = [];
@@ -29,7 +29,7 @@ vm.runInNewContext(fs.readFileSync('static/modules/chat-conversations.js', 'utf8
 const history = context.window.ChatConversations.create({
     document: context.document, fetch: context.fetch, getOwner: context.chatUserId,
     getHeaders: context.chatHeaders, getConversationId: () => '',
-    preview: String, escapeChat: String
+    preview: String, escapeChat: String, includeRoles: true
 });
 context.openHistory = history.open;
 context.invalidateHistory = history.invalidate;
@@ -39,7 +39,7 @@ function response(start, has_more) {
 (async () => {
     pending = response(0, true);
     await context.openHistory();
-    assert.match(requests[0], /limit=20&offset=0$/);
+    assert.match(requests[0], /include_roles=true&limit=20&offset=0$/);
     assert.ok(more);
     pending = response(20, false);
     await context.openHistory(true);

@@ -31,7 +31,7 @@ console.log('Upload clear: visibility, busy guard, state callback, input reset a
 // Bind the actual page initialization block: synchronous busy checks must not hit TDZ.
 const html=fs.readFileSync('static/app/kuotu.html','utf8');
 const start=html.indexOf('        const uploadZone =');
-const end=html.indexOf('        async function handleFileUpload',start);
+const end=html.indexOf('        const uploadImage =',start);
 const declarations=html.slice(html.indexOf('        let uploadedImageName ='),start).match(/let (?:uploadedImageName|isGenerating) = [^;]+;/g).join('\n');
 const dom={};
 for(const id of ['uploadZone','fileInput','preview','sizeInput','seedInput','scaleEnabledToggle','mainGenBtn'])dom[id]=element();

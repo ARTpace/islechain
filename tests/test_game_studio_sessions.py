@@ -15,7 +15,7 @@ from test_game_native_runtime import prepare
 
 def test_agent_commands_keep_native_permissions_and_models(monkeypatch):
     monkeypatch.setattr(studio,'executable',lambda *args:['agent-exe'])
-    assert studio.command('codex','gpt-model','owned') == ['agent-exe','exec','--json','--sandbox','workspace-write','--skip-git-repo-check','--model','gpt-model','resume','owned','-']
+    assert studio.command('codex','gpt-model','owned') == ['agent-exe','exec','resume','--json','--skip-git-repo-check','--model','gpt-model','-c','sandbox_mode="workspace-write"','-c','approval_policy="never"','owned','-']
     assert studio.command('claude','sonnet','owned')[-2:] == ['--resume','owned']
     assert studio.command('opencode','provider/model','owned')[-2:] == ['--session','owned']
     assert all('--dangerously-skip-permissions' not in studio.command(agent) for agent in studio.AGENTS)

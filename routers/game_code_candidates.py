@@ -286,7 +286,7 @@ async def engineering_model(candidate, system, data, *, policy_context=None):
         raise EngineeringResponseError('本文件上下文超过 128 KiB，请拆小模块后重新规划')
     if mcp_ids:
         from core.agent_contracts import PolicyContext
-        from core.canvas_agent import run_model
+        from core.agent_runtime import run_model
         from core.mcp_tools import MCPError
         from core import mcp_tools
         if not isinstance(policy_context, PolicyContext):

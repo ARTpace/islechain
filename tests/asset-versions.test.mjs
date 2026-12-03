@@ -13,7 +13,10 @@ try {
   writeFileSync(snapshot, '<link rel="stylesheet" href="/static/css/studio-ui.css?v=old">');
   const snapshotBefore = readFileSync(snapshot, 'utf8');
   const options = {root, paths:['modules/test.js']};
+  const manifest=join(root,'static/asset-versions.json');
+  writeFileSync(manifest,JSON.stringify({schemaVersion:1,assets:{'/static/keep.js':'unrelated-version'}}));
   assert.equal(syncAssets(options).length, 2);
+  assert.equal(JSON.parse(readFileSync(manifest,'utf8')).assets['/static/keep.js'],'unrelated-version','partial sync preserves unrelated registrations');
   assert.equal(readFileSync(snapshot, 'utf8'), snapshotBefore, 'historical previews stay outside the release manifest');
   assert.match(readFileSync(html, 'utf8'), /mode=one&v=[a-f0-9]{16}/);
   assert.match(readFileSync(html, 'utf8'), /external.test\/test.js\?v=old/);

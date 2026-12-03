@@ -458,9 +458,7 @@ class DccService:
     async def call(self, name, arguments):
         canvas = owned_canvas(self.canvas_id, self.username)
         if name == 'dcc_list_jobs':
-            jobs = dcc_bridge.list_jobs(canvas_id=self.canvas_id, owner=self.username)
-            for job in jobs:
-                dcc_bridge.refresh(job)
+            jobs = dcc_bridge.list_jobs(canvas_id=self.canvas_id, owner=self.username, inspect_products=True)
             return {'jobs': [dcc_bridge.public(job, include_paths=True) for job in jobs]}
         if name == 'dcc_send_assets':
             job, missing = deliver(canvas, self.username, arguments.get('target') or 'blender',

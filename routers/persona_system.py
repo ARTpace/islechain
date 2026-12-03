@@ -1,5 +1,6 @@
 """角色配技能、小队、成长和角色卡。搜索网站失败时不影响本地结果。"""
 
+import asyncio
 import json
 import io
 from hashlib import sha256
@@ -26,6 +27,7 @@ from routers.ability_packs import (
 )
 
 router = APIRouter(prefix='/api/packs', tags=['packs'])
+_background_party_runs = set()
 
 
 class SuggestSkills(BaseModel):
@@ -69,12 +71,18 @@ class PartySuggest(BaseModel):
     packs: list[str] = Field(default_factory=list, max_length=16)
 
 
-class PartyRun(BaseModel):
+class PartyQuickRun(BaseModel):
     need: str = Field(min_length=1, max_length=2000)
     continue_previous: bool = False
     previous_id: str = Field(default='', pattern=r'^(?:[a-f0-9]{32})?$')
     member_id: str = Field(default='', max_length=100)
     discussion: bool = False
+
+
+class PartyRun(PartyQuickRun):
+    project_id: str = Field(default='', pattern=r'^[A-Za-z0-9_-]{0,80}$')
+    session_id: str = Field(default='', pattern=r'^[A-Za-z0-9_-]{0,80}$')
+    agent: str = Field(default='codex', pattern=r'^(codex|claude|opencode)$')
 
 
 class Feedback(BaseModel):
@@ -238,7 +246,8 @@ def _card_refs(item):
 
 @router.get('/personas/{name}/export.png')
 async def export_png(name: str, request: Request, include_memory: bool = False):
-    from routers.ability_packs import memory_path, read_memories, read_persona
+    from core.persona_facts import read_persona_facts
+    from routers.ability_packs import memory_path, read_persona
     from PIL import Image
 
     from core.persona_visual import has_visual, normalize_visual
@@ -253,7 +262,7 @@ async def export_png(name: str, request: Request, include_memory: bool = False):
     if card_refs:
         payload['visual_refs'] = card_refs
     if include_memory:
-        payload['memory'] = list(read_memories(memory_path(item['id'])).values())
+        payload['memory'] = list(read_persona_facts(memory_path(item['id'])).values())
     portrait = blank_png()
     thumbnail = item.get('thumbnail') or ''
     if thumbnail.startswith('/api/packs/persona-thumbnails/'):
@@ -377,8 +386,10 @@ async def import_card(request: Request, create: bool = False):
 
     from PIL import Image
     from pydantic import ValidationError
+    from core.persona_facts import edit_persona_facts, facts_path
     from routers.ability_packs import PersonaEdit, PersonaMemory, memory_path, persona_skill_files
 
+    from core.persona_memory_index import memory_metadata
     from core.persona_visual import has_visual, normalize_visual
 
     fields = CARD_FIELDS
@@ -388,7 +399,8 @@ async def import_card(request: Request, create: bool = False):
         incoming['visual'] = visual
     try:
         profile = PersonaEdit.model_validate(incoming)
-        memories = [PersonaMemory.model_validate(item) for item in data.get('memory', [])]
+        memories = [{**PersonaMemory.model_validate(item).model_dump(), **(memory_metadata(item) or {})}
+                    for item in data.get('memory', [])]
         for binding in profile.skill_bindings or []:
             persona_skill_files(binding)
         portrait = None
@@ -428,13 +440,11 @@ async def import_card(request: Request, create: bool = False):
             item['thumbnail'] = '/api/packs/persona-thumbnails/' + filename
         if memories:
             path = memory_path(identifier)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            created_paths.append(path)
-            entries = {}
-            for memory in memories:
-                entry_id = str(uuid.uuid4())
-                entries[entry_id] = {**memory.model_dump(), 'id': entry_id}
-            _main.atomic_write_json(path, entries, ensure_ascii=False, indent=2)
+            created_paths.append(facts_path(path))
+            with edit_persona_facts(path) as entries:
+                for memory in memories:
+                    entry_id = str(uuid.uuid4())
+                    entries[entry_id] = {**memory, 'id': entry_id}
         records = _persona_overrides()
         records[identifier] = item
         _main.atomic_write_json(_persona_file(), records, ensure_ascii=False, indent=2)
@@ -529,6 +539,11 @@ async def latest_party_run(party_id: str, request: Request, run_id: str = ''):
 
 @router.post('/parties/{party_id}/run')
 async def run_party(party_id: str, payload: PartyRun, request: Request):
+    return await execute_party_run(party_id, payload, request)
+
+
+async def execute_party_run(party_id: str, payload: PartyQuickRun, request: Request, *, stream=False):
+    from core import party_engine
     from routers.ability_packs import read_persona, trial_context
     from routers.canvas_tasks import canvas_llm
 
@@ -553,6 +568,24 @@ async def run_party(party_id: str, payload: PartyRun, request: Request):
     path.parent.mkdir(parents=True, exist_ok=True)
     folder = path.with_suffix('')
     folder.mkdir(exist_ok=True)
+    workspace = source_session = None
+    if isinstance(payload, PartyRun) and (payload.project_id or payload.session_id):
+        from importlib import import_module
+        native_routes = import_module('routers.game_native_runtime')
+        from core import game_native_runtime as native
+        native_routes.local(request)
+        workspace = native_routes.workspace_for(payload.project_id, '', True)
+        native.require_enabled(workspace)
+        source_session = native.read_session(workspace, payload.session_id)
+        if source_session.get('archived'):
+            raise HTTPException(409, '请先恢复此 Git 副本')
+        if not captain or payload.discussion or payload.member_id:
+            raise HTTPException(422, '并行开发需要设有队长的小队')
+        if not source_session.get('repositoryPath'):
+            native.check_session(workspace, source_session)
+        if len(members) < 2:
+            raise HTTPException(422, '小队需要至少一名开发成员和一名队长')
+
     previous = None
     if payload.continue_previous:
         previous_path = folder / (payload.previous_id + '.json') if payload.previous_id else path
@@ -584,7 +617,89 @@ async def run_party(party_id: str, payload: PartyRun, request: Request):
         archive = folder / (run_id + '.json')
         _main.atomic_write_json(archive, record, ensure_ascii=False)
         _main.atomic_write_json(path, record, ensure_ascii=False)
-        for member in members:
+        if workspace:
+            async def develop(member, assignment, started):
+                session = run = None
+                try:
+                    role = roles[member]
+                    prompt = assignment + '\n\n角色与技能：\n' + '\n\n'.join(trial_context(role, assignment))
+                    with workspace.repository.locked():
+                        session = native.create_session(
+                            workspace, repository_path=source_session.get('repositoryPath'),
+                            git_base=source_session.get('gitBase'),
+                        )
+                        run = native.native_runtime.start(
+                            workspace, session, 'agent', uuid.uuid4().hex, prompt, agent=payload.agent,
+                        )
+                    worker = native.native_runtime.workers[native.worker_key(workspace, run)]
+                    started.set_result({'id': member, 'name': role['name'], 'status': 'running',
+                                        'sessionId': session['sessionId'], 'branch': (session.get('gitBranch') or session['sessionId'])})
+                    try:
+                        await asyncio.shield(worker)
+                    except asyncio.CancelledError:
+                        if not worker.cancelled():
+                            raise
+                    return {'id': member, 'name': role['name'],
+                            'status': 'done' if run['status'] == 'succeeded' else 'error',
+                            'text': run.get('answer') or run.get('message') or run['status'],
+                            'sessionId': session['sessionId'], 'runId': run['runId'],
+                            'branch': (session.get('gitBranch') or session['sessionId'])}
+                except HTTPException as exc:
+                    if not started.done():
+                        started.set_result({'id': member, 'status': 'running'})
+                    return {'id': member, 'name': member, 'status': 'error', 'text': str(exc.detail),
+                            **({'sessionId': session['sessionId'], 'branch': (session.get('gitBranch') or session['sessionId'])} if session else {})}
+                finally:
+                    if not started.done():
+                        started.set_result({'id': member, 'status': 'running'})
+
+            developers = [member for member in members if member != captain]
+            try:
+                roles = {member: await read_persona(member, request) for member in members}
+                lead = roles[captain]
+                preferred = lead.get('preferred_chat_model') or {}
+                assignments_reply = await canvas_llm(_main.CanvasLLMRequest(
+                    message=task + previous_text + '\n\n按成员职责拆分可独立执行的代码任务。'
+                    '只返回 JSON 对象，键是给定成员 ID，值是具体任务。'
+                    '请避免让成员修改同一部分。成员：' + json.dumps({
+                        member: {'name': roles[member]['name'], 'duty': roles[member].get('duty', '')}
+                        for member in developers
+                    }, ensure_ascii=False),
+                    system_prompt='\n\n'.join(trial_context(lead, task)),
+                    provider=preferred.get('provider') or 'comfly', model=preferred.get('model') or '',
+                ))
+                raw = assignments_reply['text'].strip()
+                if raw.startswith('```') and raw.endswith('```'):
+                    raw = raw.split('\n', 1)[-1][:-3].strip()
+                assignments = json.loads(raw)
+                if not isinstance(assignments, dict) or set(assignments) != set(developers) or any(
+                    not isinstance(value, str) or not value.strip() or len(value) > 8000
+                    for value in assignments.values()
+                ):
+                    raise ValueError('invalid assignments')
+            except (HTTPException, ValueError, KeyError):
+                results.append({'id': captain, 'name': captain, 'status': 'error',
+                                'text': '队长未能生成有效分工，本轮未启动开发会话'})
+                members_to_run = []
+            else:
+                started = [asyncio.get_running_loop().create_future() for member in developers]
+                workers = asyncio.gather(*(develop(member, assignments[member], signal)
+                                           for member, signal in zip(developers, started)))
+                for signal in started:
+                    yield await signal
+                results.extend(await workers)
+                for result in results:
+                    yield result
+                members_to_run = [captain]
+            record['complete'] = not members_to_run
+            _main.atomic_write_json(archive, record, ensure_ascii=False)
+            if json.loads(path.read_text(encoding='utf-8')).get('id') == run_id:
+                _main.atomic_write_json(path, record, ensure_ascii=False)
+            if not members_to_run:
+                yield results[-1]
+        else:
+            members_to_run = members
+        for member in members_to_run:
             yield {"id": member, "status": "running"}
             try:
                 role = await read_persona(member, request)
@@ -596,12 +711,10 @@ async def run_party(party_id: str, payload: PartyRun, request: Request):
                     if replies:
                         prompt += '\n本轮其他角色的发言：\n' + '\n'.join(replies)
                 elif member == captain and results:
-                    drafts = [f"{item['name']}：{item['text'][:1800]}" for item in results]
+                    drafts = [f"{item['name']} [{item['status']}] {item.get('branch', '')}：{item['text'][:1800]}" for item in results]
                     prompt += '\n\n汇总可用的成员结果，指出未完成事项：\n' + '\n'.join(drafts)
-                reply = await canvas_llm(_main.CanvasLLMRequest(
-                    message=prompt, system_prompt='\n\n'.join(trial_context(role, task)),
-                    provider=preferred.get('provider') or 'comfly', model=preferred.get('model') or '',
-                ))
+                reply = await party_engine.member_text_reply(
+                    _main, prompt, '\n\n'.join(trial_context(role, task)), preferred)
                 results.append({'id': member, 'name': role['name'], 'status': 'done', 'text': reply['text']})
             except HTTPException:
                 results.append({'id': member, 'name': member, 'status': 'error', 'text': '角色或模型调用失败'})
@@ -612,7 +725,29 @@ async def run_party(party_id: str, payload: PartyRun, request: Request):
                 _main.atomic_write_json(path, record, ensure_ascii=False)
             yield results[-1]
 
-    if 'text/event-stream' in request.headers.get('accept', ''):
+    if stream or 'text/event-stream' in request.headers.get('accept', ''):
+        if workspace:
+            queue = asyncio.Queue()
+
+            async def run_in_background():
+                try:
+                    async for event in events():
+                        queue.put_nowait(event)
+                except Exception:
+                    queue.put_nowait({'id': captain, 'status': 'error', 'text': '小队执行中断，请查看运行记录'})
+                finally:
+                    queue.put_nowait(None)
+
+            task_handle = asyncio.create_task(run_in_background())
+            _background_party_runs.add(task_handle)
+            task_handle.add_done_callback(_background_party_runs.discard)
+
+            async def stream_background():
+                while (event := await queue.get()) is not None:
+                    yield _main.sse_event(event)
+
+            return StreamingResponse(stream_background(), media_type='text/event-stream')
+
         async def stream():
             async for event in events():
                 yield _main.sse_event(event)

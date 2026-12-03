@@ -272,6 +272,15 @@ def _backfill_uv(job):
 def refresh(job):
     """读一次 out/，把新产物记进 job。状态机：staged → produced → imported。"""
     products = scan_out(job)
+    changed = _observe_products(job, products)
+    if _backfill_uv(job):
+        changed = True
+    if changed:
+        save(job)
+    return products
+
+
+def _observe_products(job, products):
     known = {item['name'] for item in job.get('products', [])}
     changed = False
     for item in products:
@@ -281,15 +290,13 @@ def refresh(job):
     if products and job.get('status') == 'staged':
         job['status'] = 'produced'
         changed = True
-    if _backfill_uv(job):
-        changed = True
-    if changed:
-        save(job)
-    return products
+    return changed
 
 
-def list_jobs(canvas_id=None, owner=None, limit=50):
-    root = jobs_root()
+def list_jobs(canvas_id=None, owner=None, limit=50, *, inspect_products=False):
+    root = Path(user_data_dir()) / 'dcc-jobs'
+    if not root.is_dir():
+        return []
     records = []
     for entry in root.iterdir():
         if not entry.is_dir() or not JOB_ID.match(entry.name):
@@ -304,7 +311,11 @@ def list_jobs(canvas_id=None, owner=None, limit=50):
             continue
         records.append(job)
     records.sort(key=lambda item: item.get('createdAt') or 0, reverse=True)
-    return records[:limit]
+    records = records[:limit]
+    if inspect_products:
+        for record in records:
+            _observe_products(record, scan_out(record))
+    return records
 
 
 def public(job, include_paths=False):

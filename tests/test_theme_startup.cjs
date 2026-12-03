@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function startup(saved, denied = false) {
+function startup(saved, denied = false, manualScale = false) {
     const ids = new Map(), listeners = new Map(), frames = [], observers = [];
     function element() {
         const classes = new Set();
@@ -12,8 +12,10 @@ function startup(saved, denied = false) {
             appendChild(el){if(el.id) ids.set(el.id,el);}};
     }
     const root = element();
+    if (manualScale) root.dataset.studioScale = 'manual';
     const document = {documentElement:root,head:element(),body:null,readyState:'loading',
         createElement:element,getElementById:id=>ids.get(id),querySelector:()=>null,querySelectorAll:()=>[],
+        createTreeWalker:()=>({currentNode:null,nextNode:()=>null}),
         addEventListener(name,fn){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(fn);}};
     const computed = el=>({overflow:'visible',getPropertyValue:k=>el.style[k]||''});
     const window = {document,STUDIO_DEFAULT_THEME:'dark',innerWidth:1440,innerHeight:1000,screen:{width:1440,height:1000},
@@ -21,9 +23,13 @@ function startup(saved, denied = false) {
     window.self=window;window.top=window;
     const localStorage={getItem(k){if(denied)throw Error('denied');return saved[k]??null;},setItem(k,v){saved[k]=v;}};
     vm.runInNewContext(fs.readFileSync('static/js/theme.js','utf8'),{window,document,localStorage,getComputedStyle:computed,
-        CustomEvent:class{},MutationObserver:class{constructor(fn){observers.push(fn);}observe(){}disconnect(){}},setTimeout:()=>1,clearTimeout(){},
+        NodeFilter:{SHOW_ELEMENT:1},CustomEvent:class{},MutationObserver:class{constructor(fn){observers.push(fn);}observe(){}disconnect(){}},setTimeout:()=>1,clearTimeout(){},
         requestAnimationFrame:fn=>{frames.push(fn);return 1;}});
     assert(!root.classList.contains('studio-appearance-pending'));
+    if (manualScale && !saved.studio_ui_scale_mode) {
+        assert.equal(root.style['--studio-ui-scale'], '1.000');
+        assert.equal(root.classList.contains('studio-ui-scaled'), false);
+    }
     const dark = (saved.studio_theme||'dark')==='dark';
     assert.equal(root.classList.contains('studio-theme-dark'),dark);
     assert.equal(root.style.colorScheme,dark?'dark':'only light');
@@ -58,8 +64,8 @@ function startup(saved, denied = false) {
     assert.equal(root.style['--ui-bg'],firstBackground);
     assert.equal(document.body.classList.contains('studio-theme-dark'),dark);
     assert.equal(ids.get('studio-palette-style').textContent,before);
-    assert.equal(ids.get('studio-controls').href,'/static/css/studio-controls.css?v=20261111016');
-    assert.equal(ids.get('studio-ui-base').href,'/static/css/studio-ui.css?v=20261111016');
+    assert.match(ids.get('studio-controls').href,/^\/static\/css\/studio-controls\.css\?v=\w+$/);
+    assert.match(ids.get('studio-ui-base').href,/^\/static\/css\/studio-ui\.css\?v=\w+$/);
     if(!dark && !saved.studio_accent){
         assert.equal(root.style['--accent'],'#795b3c');
         assert.equal(root.style['--ui-accent'],'#795b3c');
@@ -77,6 +83,8 @@ function startup(saved, denied = false) {
     assert(!root.classList.contains('studio-appearance-pending'));
 }
 startup({studio_theme:'dark',studio_palette:'custom',studio_palette_color:'#70465e',studio_accent:'violet',studio_ui_scale_mode:'90'});
+startup({}, false, true);
+startup({studio_ui_scale_mode:'90'}, false, true);
 startup({studio_theme:'light',studio_palette:'sand'});
 startup({studio_theme:'light'});
 startup({studio_theme:'light',studio_accent:'#658273'});

@@ -32,7 +32,7 @@ assert.match(hosts[1][2].style.cssText,/right:8px;bottom:8px/);
 assert.match(hosts[0][0].style.cssText,/left:12px;bottom:12px/);
 assert.match(hosts[0][1].style.cssText,/right:12px;top:12px/);
 assert.equal(hosts[1][1].dataset.favUrl,'/image1.png');
-const page=read('static/app/generation-workspace.html');
+const page=require('./helpers/workspace-source.cjs').readWorkspace();
 // 参考图展示使用缩略图，发送和编辑仍保留原始地址。
 const referenceImages = [];
 const referenceContext = {
@@ -59,8 +59,10 @@ for(const match of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     if(!/\bsrc=|application\/(?:ld\+)?json/i.test(match[1])) new vm.Script(match[2]);
 }
 assert.equal((page.match(/generation_time_ms: Date.now\(\) - generationStartedAt/g)||[]).length,2);
-assert.match(page,/slot.replaceWith\(card\)/);
-assert.match(page,/row.appendChild\(card\)/);
+const media=read('static/modules/chat-media.js');
+assert.match(page,/ChatMedia\.mountImage\(parent/);
+assert.match(media,/slot.replaceWith\(card\)/);
+assert.match(media,/row.appendChild\(card\)/);
 const bundle=read('static/modules/gallery/bundle.js');
 assert.ok(bundle.includes(card.slice(start,end).trim()));
 new vm.Script(bundle);

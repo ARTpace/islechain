@@ -75,7 +75,7 @@ async def start():
 
 
 @router.api_route('/tripo-studio/{path:path}', methods=['GET', 'HEAD'])
-@router.api_route('/dsh-tripo-studio/{path:path}', methods=['GET', 'HEAD', 'POST', 'PUT', 'DELETE'])
+@router.api_route('/dsh-tripo-studio/{path:path}', methods=['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'])
 async def bridge(request: Request, path: str):
     assert_local(request)
     if int(request.headers.get('content-length', '0')) > 30 * 1024 ** 2:

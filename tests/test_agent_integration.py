@@ -14,7 +14,7 @@ sys.path.insert(0, os.getcwd())
 
 import httpx
 
-from core import canvas_agent, mcp_tools
+from core import agent_runtime as canvas_agent, mcp_tools
 from core.agent_contracts import PolicyContext, ToolCallStatus
 from core.agent_runs import RunRecorder
 from core.agent_store import AgentStore
@@ -23,6 +23,7 @@ mcp_routes = import_module("routers.mcp_tools")
 
 
 SERVER_ID = "fixture"
+META_TOOL_NAMES = frozenset({"list_capabilities", "get_capability", "call_capability", "job_status"})
 TOOL_NAME = "write"
 TOOL_ALIAS = mcp_tools.tool_alias(SERVER_ID, TOOL_NAME)
 
@@ -248,9 +249,29 @@ class AgentModelPolicyTests(IsolatedAgentTestCase):
             tool["function"]["name"]
             for request in requests
             for tool in request.get("tools", [])
+            # 能力元工具不绑定 MCP server，server scope 不该把它们一起隐藏
+            if tool["function"]["name"] not in META_TOOL_NAMES
         ]
         self.assertEqual(exposed, [], "策略 server scope 之外的 MCP 工具仍暴露给模型")
         call_tool.assert_not_awaited()
+
+    async def test_capability_meta_tools_reach_the_model(self):
+        tools, calls, _ = make_tool_fixture(risk="readonly")
+        context = PolicyContext(owner="owner", entry="test", server_ids=frozenset({SERVER_ID}))
+        _, requests, _ = await self._run(
+            [final_message()], context, tools=tools, calls=calls
+        )
+        exposed = {
+            tool["function"]["name"]
+            for request in requests
+            for tool in request.get("tools", [])
+        }
+        self.assertTrue(
+            META_TOOL_NAMES <= exposed,
+            f"能力元工具未暴露给模型：{META_TOOL_NAMES - exposed}",
+        )
+        # 具体能力不常驻，只通过 list/get 按需展开
+        self.assertNotIn("image_cutout", exposed)
 
     async def test_empty_restricted_allowlist_hides_mcp_tools(self):
         tools, calls, _ = make_tool_fixture(risk="readonly")
@@ -356,6 +377,49 @@ class AgentModelPolicyTests(IsolatedAgentTestCase):
 
 
 class BuiltinRunRecordingTests(IsolatedAgentTestCase):
+    async def test_dcc_dispatch_resumes_only_after_approval(self):
+        schema = {"type": "object", "properties": {
+            "jobId": {"type": "string"}, "names": {"type": "array", "items": {"type": "string"}},
+        }, "required": ["jobId"], "additionalProperties": False}
+        dispatch = AsyncMock(return_value={"items": []})
+        dcc = SimpleNamespace(call=dispatch, tools=lambda: [{
+            "type": "function", "function": {"name": "dcc_import_products", "parameters": schema},
+        }])
+        call = {"role": "assistant", "content": None, "tool_calls": [{
+            "id": "collect-1", "type": "function", "function": {
+                "name": "dcc_import_products", "arguments": '{"jobId":"job-1","names":["sample.png"]}',
+            },
+        }]}
+        snapshot = {"id": "canvas-1", "nodes": [], "connections": []}
+        context = PolicyContext(owner="owner", entry="canvas")
+
+        @asynccontextmanager
+        async def empty_tool_pool(server_ids, on_error=None):
+            yield [], {}
+
+        store = AgentStore(Path(self.home) / "agent-runs")
+        recorder = RunRecorder(store, store.create_run("owner", "canvas", run_id="dcc-run"))
+        with (
+            patch.object(canvas_agent, "tool_pool", empty_tool_pool),
+            model_transport([call, final_message()]),
+        ):
+            kwargs = dict(snapshot=snapshot, policy_context=context, dcc=dcc, tool_recorder=recorder,
+                          suspend_for_approval=True)
+            pending = await canvas_agent.run_model("https://model.test/v1", {}, "test", [], [], **kwargs)
+            approval = pending["approval_pause"]
+            self.assertEqual(approval["details"]["tool"], "dcc_import_products")
+            dispatch.assert_not_awaited()
+            self.assertEqual(store.list_tool_calls("dcc-run", "owner"), [])
+            checkpoint = {**approval["checkpoint"],
+                          "decision": {"allow": True, "fingerprint": approval["fingerprint"]}}
+            result = await canvas_agent.run_model("https://model.test/v1", {}, "test", [], [],
+                                                  checkpoint=checkpoint, **kwargs)
+            self.assertEqual(result["trace"][0]["status"], "completed")
+            dispatch.assert_awaited_once_with("dcc_import_products", {"jobId": "job-1", "names": ["sample.png"]})
+        calls = store.list_tool_calls("dcc-run", "owner")
+        self.assertEqual([(row.operation_id, row.status) for row in calls],
+                         [("collect-1", ToolCallStatus.CONFIRMED)])
+
     async def test_unity_model_call_persists_real_dispatch_boundary(self):
         store = AgentStore(Path(self.home) / "agent-runs")
         run = store.create_run("owner", "chat", run_id="unity-run")
@@ -381,29 +445,51 @@ class BuiltinRunRecordingTests(IsolatedAgentTestCase):
             }],
         }
 
+        context = PolicyContext(owner="owner", entry="canvas")
+
         @asynccontextmanager
         async def empty_tool_pool(server_ids, on_error=None):
             yield [], {}
 
-        with (
-            patch.object(canvas_agent, "tool_pool", empty_tool_pool),
-            patch("core.uloop_ground.generate", return_value={"ok": True}) as generate,
-            model_transport([tool_call, final_message()]),
+        for case, supplied, granted in (
+            ("invalid", {**arguments, "regions": []}, True),
+            ("denied", arguments, False),
+            ("approved", arguments, True),
         ):
-            result = await canvas_agent.run_model(
-                "https://model.test/v1",
-                {},
-                "test-model",
-                [{"role": "user", "content": "生成隔离测试地表"}],
-                [],
-                snapshot={"id": "canvas-1", "nodes": [], "connections": []},
-                tool_recorder=recorder,
-                max_rounds=2,
-            )
+            with self.subTest(case=case):
+                tool_call["tool_calls"][0]["function"]["arguments"] = json.dumps(supplied)
+                approve = AsyncMock(return_value={"granted": granted})
+                with (
+                    patch.object(canvas_agent, "tool_pool", empty_tool_pool),
+                    patch("core.uloop_ground.generate", return_value={"ok": True}) as generate,
+                    model_transport([tool_call, final_message()]),
+                ):
+                    result = await canvas_agent.run_model(
+                        "https://model.test/v1",
+                        {},
+                        "test-model",
+                        [{"role": "user", "content": "生成隔离测试地表"}],
+                        [],
+                        snapshot={"id": "canvas-1", "nodes": [], "connections": []},
+                        tool_recorder=recorder,
+                        policy_context=context,
+                        approve=approve,
+                        max_rounds=2,
+                    )
 
-        generate.assert_called_once_with(arguments)
-        self.assertEqual(result["text"], "完成。")
-        self.assertEqual(result["trace"][0]["status"], "completed")
+                self.assertEqual(result["text"], "完成。")
+                if case == "approved":
+                    generate.assert_called_once_with(arguments)
+                    self.assertEqual(result["trace"][0]["status"], "completed")
+                else:
+                    generate.assert_not_called()
+                    self.assertEqual(result["trace"][0]["status"], "denied")
+                    self.assertEqual(store.list_tool_calls(run.run_id, "owner"), [])
+                if case == "invalid":
+                    approve.assert_not_awaited()
+                else:
+                    approve.assert_awaited_once()
+                    self.assertEqual(approve.await_args.args[0]["arguments"], arguments)
         calls = store.list_tool_calls(run.run_id, "owner")
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0].tool_name, "unity_generate_ground")

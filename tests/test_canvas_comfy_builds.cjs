@@ -10,10 +10,70 @@ const context={window:{},document:{},URLSearchParams,JSON,Map,
     },
     ensureComfyWorkflow:async name=>(workflowLoaded=name,{config:{fields:[{id:'steps',default:12}]}})
 };
-vm.createContext(context);vm.runInContext(fs.readFileSync('static/js/canvas-comfy-builds.js','utf8'),context);
+vm.createContext(context);vm.runInContext(fs.readFileSync('static/js/canvas-comfy-builds.js','utf8')
+    .replace('window.CanvasComfyBuilds={mount,','window.CanvasComfyBuilds={contributedCards,mount,'),context);
 context.window.CanvasNodeCatalog={load:async()=>({hashes:{'comfy.test@1.0.0':'tested-hash'}})};
 (async()=>{
     const api=context.window.CanvasComfyBuilds,fields={comfyBuildId:'build-1',comfyRevision:'revision-1'};
+    const dialogs=[],mounted=[],alerts=[];
+    context.alert=message=>alerts.push(message);
+    context.document.getElementById=id=>id==='workflowTransferModal' ? {classList:{contains:()=>true}} : null;
+    context.document.body={append(dialog){dialogs.push(dialog);}};
+    context.document.createElement=tag=>({tag,style:{},children:[],
+        append(...nodes){this.children.push(...nodes);},
+        addEventListener(name,fn){this[name+'Event']=fn;},
+        showModal(){this.open=true;},close(){this.open=false;this.closeEvent?.();},remove(){this.removed=true;},
+    });
+    const card={title:'A < B',body:'第一行\n第二行'};
+    const cards=api.contributedCards({definitions:[
+        {typeId:'plugin',version:'1.0.0',contributions:{card}},
+        {typeId:'plugin',version:'2.0.0',contributions:{card}},
+    ],hashes:{'plugin@2.0.0':'enabled'}});
+    assert.equal(cards.length,1);
+    assert.equal(cards[0].children[0].children[0].textContent,'A < B');
+    assert.equal(cards[0].children[0].children[1].textContent,'plugin@2.0.0');
+    assert.equal(cards[0].children[1].textContent,card.body);
+    const [pageCard]=api.contributedCards({definitions:[
+        {typeId:'page',version:'1.0.0',contributions:{page:{title:'插件用法',body:'说明'}}},
+    ],hashes:{'page@1.0.0':'page-hash'}});
+    const pageLink=pageCard.children.at(-1).children[0];
+    assert.equal(pageLink.tag,'a');
+    assert.equal(pageLink.href,'/api/mcp/node-plugin/page/1.0.0/page?definition_hash=page-hash');
+    assert.equal(pageLink.target,'_blank');
+    assert.equal(pageLink.rel,'noopener noreferrer');
+
+    const plugin={typeId:'form',version:'1.0.0',title:'表单',fields:[{id:'mode',default:'first'}],
+        contributions:{card},ui:{kind:'isolated.form',html:'<section></section>',css:'',height:160}};
+    const installed={definitions:[plugin],hashes:{'form@1.0.0':'installed-hash'}};
+    const [formCard]=api.contributedCards(installed);
+    const formButton=formCard.children.at(-1).children[0];
+    assert.equal(formButton.textContent,'查看表单');
+    context.window.CanvasNodeCatalog.load=async()=>installed;
+    context.window.CanvasPluginUI={mount(...args){mounted.push(args);return {tag:'iframe'};}};
+    await formButton.onclick();
+    assert.equal(dialogs.length,1);
+    assert.equal(dialogs[0].open,true);
+    assert.deepEqual(dialogs[0].children.map(node=>node.tag),['article','iframe','button']);
+    assert.equal(dialogs[0].children[0].children[1].textContent,card.body);
+    assert.equal(mounted[0][0],plugin);
+    assert.equal(mounted[0][1].mode,'first');
+    assert.equal(mounted[0].length,3,'preview does not register an execution callback');
+    await dialogs[0].children.at(-1).onclick();
+    assert.equal(dialogs[0].removed,true);
+    context.window.CanvasNodeCatalog.load=async()=>({...installed,hashes:{}});
+    await formButton.onclick();
+    assert.equal(alerts.length,1);
+    assert.match(alerts[0],/不可用/);
+    assert.equal(dialogs.length,1,'a version disabled since listing cannot be opened');
+    const [workerCard]=api.contributedCards({...installed,definitions:[{...plugin,ui:{kind:'isolated.worker'}}]});
+    assert.equal(workerCard.children.length,2,'worker plugin cards do not offer the form preview');
+    context.window.CanvasNodeCatalog.load=async()=>({...installed,definitions:[{...plugin,ui:{kind:'isolated.worker'}}]});
+    await api.openPluginPreview('form@1.0.0','installed-hash',()=>true);
+    assert.deepEqual(dialogs[1].children.map(node=>node.tag),['article','button']);
+    assert.equal(mounted.length,1);
+    await api.openPluginPreview('form@1.0.0','installed-hash',()=>false);
+    assert.equal(dialogs.length,2,'closing the source panel prevents a late preview dialog');
+    context.window.CanvasNodeCatalog.load=async()=>({hashes:{'comfy.test@1.0.0':'tested-hash'}});
     const artifact=await api.prepare(fields,'canvas-1');
     assert.equal(requests[0].body.canvasId,'canvas-1','publication is scoped to the original canvas');
     assert.equal(requests[0].body.revision,'revision-1');assert.equal(workflowLoaded,'custom/ai-test.json');

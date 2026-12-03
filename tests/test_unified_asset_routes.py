@@ -13,6 +13,9 @@ from typing import List
 
 from fastapi import Form, File, UploadFile, HTTPException
 
+from core import party_engine
+from core.unified_asset_storage import canonicalize_items, output_artifact_id
+
 
 def load_functions(path, names, namespace):
     tree=ast.parse(path.read_text('utf-8'))
@@ -71,6 +74,54 @@ class UnifiedAssetRouteTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException):await self.upload()
         self.assertFalse(self.category['items'])
         self.assertEqual(self.save_count,0)
+
+    async def test_party_output_keeps_artifact_identity_when_archived(self):
+        self.main.OUTPUT_DIR = str(self.root / 'output')
+        self.main.IMAGE_MODEL = 'image-model'
+        self.main.selected_model = lambda requested, fallback: requested or fallback
+        self.main.generate_ai_image = AsyncMock(return_value=({'type': 'b64', 'value': 'UE5H'}, {}))
+        self.main.AssetLibraryAddRequest = object
+        self.main.AssetLibraryBatchAddRequest = object
+        self.main.asset_library_media_kind = lambda url: 'image'
+        self.main.find_asset_library = lambda library, _: library['libraries'][0]
+        url = '/output/alice/image/party/2026-12-02/party_a.png'
+        path = self.root / url.removeprefix('/')
+
+        async def save_image(data, **kwargs):
+            self.assertEqual(kwargs['username'], 'alice')
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'PNG')
+            return url
+
+        def archive(library):
+            canonicalize_items(library, self.root, lambda source: path if source == url else None, 'alice')
+
+        self.main.save_ai_image_to_output = save_image
+        self.main.save_asset_library = archive
+        events = []
+
+        async def emit(event):
+            events.append(event)
+
+        step = {'id': 'image', 'owner': 'artist', 'brief': '草图', 'title': '生成', 'artifacts': []}
+        run = {'id': 'run-image', 'task': '生成草图', 'steps': [step], 'artifacts': []}
+        await party_engine._image_step(self.main, run, step, {}, {'account': 'alice'}, emit)
+        artifact_id = run['artifacts'][0]['artifact_id']
+        self.assertEqual(step['artifacts'][0]['artifact_id'], artifact_id)
+        self.assertEqual(events[-1]['artifact_id'], artifact_id)
+        self.assertIsNone(output_artifact_id(url, 'bob', self.main.OUTPUT_DIR))
+
+        names = {'_asset_item_from_url', 'add_asset_library_item', 'batch_add_asset_library_items'}
+        routes = load_functions(Path(__file__).parents[1] / 'routers/assets.py', names,
+                                dict(_main=self.main, uuid=uuid, HTTPException=HTTPException))
+        entry = SimpleNamespace(url=url, name='草图', library_id='default', category_id='images')
+        single = await routes['add_asset_library_item'](entry)
+        batch = await routes['batch_add_asset_library_items'](
+            SimpleNamespace(library_id='default', category_id='images', items=[entry]))
+        for item in [single['item'], *batch['items']]:
+            self.assertEqual(item['artifact_id'], artifact_id)
+            self.assertTrue(item['url'].startswith('/assets/library/alice/'))
+            self.assertEqual(Path(self.main.output_file_from_url(item['url'])).read_bytes(), b'PNG')
 
 
 if __name__=='__main__':unittest.main()

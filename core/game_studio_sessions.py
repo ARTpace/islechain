@@ -22,7 +22,23 @@ def executable(name, configured=''):
         return [str(path)]
     if name == 'codex':
         from core.game_native_runtime import node_tool
-        return node_tool('codex')
+        try:
+            return node_tool('codex')
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            # Ported from agent-autoloop plugins/codex/agent.ts (MIT, 9f3e4a8).
+            local = os.environ.get('LOCALAPPDATA')
+            if local:
+                candidates = []
+                for path in (Path(local) / 'OpenAI' / 'Codex' / 'bin').glob('*/codex.exe'):
+                    try:
+                        candidates.append((path.stat().st_mtime_ns, path))
+                    except OSError:
+                        continue
+                if candidates:
+                    return [str(max(candidates)[1])]
+            raise
     found = shutil.which(name)
     if found and Path(found).suffix.lower() not in ('.cmd', '.ps1', '.bat'):
         return [found]
@@ -49,11 +65,16 @@ def executable(name, configured=''):
 def command(agent, model='', thread=None, configured=''):
     args = executable(agent, configured)
     if agent == 'codex':
-        args += ['exec', '--json', '--sandbox', 'workspace-write', '--skip-git-repo-check']
+        # AutoLoop passes sandbox_mode as config because exec resume has no --sandbox.
+        args += ['exec']
+        if thread:
+            args.append('resume')
+        args += ['--json', '--skip-git-repo-check']
         if model:
             args += ['--model', model]
+        args += ['-c', 'sandbox_mode="workspace-write"', '-c', 'approval_policy="never"']
         if thread:
-            args += ['resume', thread]
+            args.append(thread)
         return args + ['-']
     if agent == 'claude':
         args += ['-p', '--output-format', 'stream-json', '--verbose']
@@ -72,6 +93,8 @@ def command(agent, model='', thread=None, configured=''):
 
 def event_result(agent, event):
     """仅正式终结事件代表成功，进程退出不等于模型完成。"""
+    if not isinstance(event, dict):
+        return None, None, ''
     kind = event.get('type')
     thread, status, answer = None, None, ''
     if agent == 'codex':

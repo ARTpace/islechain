@@ -49,8 +49,10 @@ async def fetch_type_specs(ctx, types: set):
         return {}, set(types)
     sem = asyncio.Semaphore(max(1, int(contract.SETTINGS["type_parallel"])))
     try:
-        async with httpx.AsyncClient(
-                timeout=contract.SETTINGS["object_info_timeout"], trust_env=False) as client:
+        client = await asyncio.to_thread(
+            httpx.AsyncClient, timeout=contract.SETTINGS["object_info_timeout"],
+            verify=getattr(ctx, "COMFY_HTTP_SSL_CONTEXT", True), trust_env=False)
+        async with client:
             results = await asyncio.gather(
                 *[_fetch_type(ctx, kind, client, sem) for kind in sorted(types)])
     except Exception:
@@ -114,7 +116,7 @@ def workflow_verdict(graph: dict, known: Dict[str, Any]) -> Tuple[list, list]:
 async def probe_workflows(ctx) -> Dict[str, Any]:
     if not contract.SETTINGS["local_probe"]:
         return {}
-    graphs = _graphs(ctx)
+    graphs = await asyncio.to_thread(_graphs, ctx)
     if not graphs:
         return {}
     all_types = set().union(*(types for _, _, types in graphs))

@@ -9,6 +9,7 @@ routers 里的 `import main` 会重新执行一遍 main.py（表现为日志重�
 其余测试都走 `import main`（模块名本就是 main），覆盖不到这条路径，故单独锁定。
 """
 
+import ast
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +24,10 @@ _SCRIPT = (
     "print('ROUTES', len(g['app'].routes))\n"
     "paths = {getattr(route, 'path', '') for route in g['app'].routes}\n"
     "assert {'/api/mcp/node-catalog', '/api/mcp/node-run', '/api/mcp/comfy-builds', '/api/generate'} <= paths\n"
+    "assert {'/api/agent/runs/events/stream', '/api/agent/runs/usage', "
+    "'/api/mcp/node-plugin/{type_id}/{version}/{route_name}', '/api/mcp/node-plugin/{type_id}/{version}/events', "
+    "'/api/packs/personas/{name}/memory/search', '/api/packs/personas/{name}/memory/debug', "
+    "'/api/conversations/{conversation_id}/fork'} <= paths\n"
 )
 
 
@@ -43,6 +48,9 @@ def test_script_entry_startup():
 def test_main_alias_registered_before_router_import():
     """main 模块别名必须早于 routers 导入（顺序错了就复发半初始化崩溃）。"""
     src = (ROOT / "main.py").read_text(encoding="utf-8")
-    alias = src.index('_sys.modules.setdefault("main"')
-    wiring = src.index("from routers import")
+    tree = ast.parse(src)
+    alias = next(node.lineno for node in tree.body if isinstance(node, ast.Expr)
+                 and '_sys.modules.setdefault("main"' in ast.get_source_segment(src, node))
+    wiring = min(node.lineno for node in tree.body if isinstance(node, ast.ImportFrom)
+                 and (node.module or '').split('.')[0] == 'routers')
     assert alias < wiring, "sys.modules['main'] 别名必须在 from routers import 之前"

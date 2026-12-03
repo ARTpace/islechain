@@ -17,7 +17,7 @@ function setup({sessions=[],enabled=true,installFailure=false,stale=false,declin
     const overview=()=>({enabled,tools:{npm:true,codex:true,claude:true,opencode:true},sessions,runs});
     const context={URLSearchParams,location:{search:'?projectId=p1'},Event,FormData,crypto:{randomUUID:()=>String(calls.length)},
         sessionStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)},
-        confirm:message=>{prompts.push(message);return !decline;},window:{addEventListener(){}},
+        confirm:message=>{prompts.push(message);return !decline;},window:{addEventListener(){},StudioConfirm:{ask:async message=>{prompts.push(message);return !decline;}}},
         setTimeout:(fn,ms)=>{if(ms===800){queueMicrotask(fn);return 0;}tasks.push(fn);return tasks.length;},clearTimeout(){},
         document:{getElementById:element,createElement:()=>({style:{}}),querySelectorAll:selector=>selector==='[data-round]'?[]:buttons,dispatchEvent:()=>true},
         fetch:async(url,options={})=>{
@@ -29,11 +29,15 @@ function setup({sessions=[],enabled=true,installFailure=false,stale=false,declin
             else if(url.endsWith('/sessions')&&options.method==='POST'){
                 const s={sessionId:'new-session',workspaceRevision:3,workspaceEpoch:0,projectRevision:4};sessions.unshift(s);result=s;
             }else if(url.endsWith('/runs')&&options.method==='POST'){
-                result={runId:'run-'+runs.length,sessionId:body.sessionId,operation:body.operation,status:body.operation==='agent'?'running':body.operation==='install'&&installFailure?'failed':'succeeded',serverReady:body.operation==='dev',port:19000,log:'',exitCode:0};
+                result={runId:'run-'+runs.length,sessionId:body.sessionId,operation:body.operation,parallelSession:body.operation==='agent',status:body.operation==='agent'?'running':body.operation==='install'&&installFailure?'failed':'succeeded',serverReady:body.operation==='dev',port:19000,log:'',exitCode:0};
                 if(body.operation==='dev')result.status='running';runs.unshift(result);
             }else if(url.includes('/runs/'))result=runs.find(r=>url.endsWith(r.runId));
             else if(url.endsWith('/changes'))result={changes:[{path:'src/game.ts',diff:'+move()'}]};
-            else if(url.endsWith('/stop')){runs.forEach(r=>r.status='cancelled');result={stopped:true};}
+            else if(url.split('?')[0].endsWith('/stop')){
+                const sessionId=new URLSearchParams(url.split('?')[1]).get('sessionId');
+                runs.filter(r=>!sessionId||r.sessionId===sessionId).forEach(r=>r.status='cancelled');
+                result={stopped:true};
+            }
             else throw new Error('Unexpected API '+url);
             return {ok:true,json:async()=>JSON.parse(JSON.stringify(result))};
         }};

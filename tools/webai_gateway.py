@@ -68,6 +68,36 @@ def image_results(raw, base_url):
     return images
 
 
+def video_results(raw, base_url):
+    """从网页模型回复里抽视频：支持 data:video/* 内联与 http(s) 视频直链。
+
+    与 image_results 平行：网页端视频生成（如元宝 Video Generation）通常把 mp4
+    以 data URL 返回，也可能只给带 .mp4 的直链。
+    """
+    content = ((raw.get('choices') or [{}])[0].get('message') or {}).get('content', '')
+    urls = []
+    if isinstance(content, str):
+        urls = re.findall(r'!\[[^\]]*\]\(([^\s)]+)\)', content)
+        urls += [line.strip() for line in content.splitlines()
+                 if line.strip().startswith(('data:video/', 'https://', 'http://'))]
+        urls += re.findall(r'data:video/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+', content)
+    elif isinstance(content, list):
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            if part.get('type') in ('video_url', 'image_url'):
+                value = part.get('video_url') or part.get('image_url') or {}
+                urls.append(value.get('url', '') if isinstance(value, dict) else value)
+    videos = []
+    for url in dict.fromkeys(u for u in urls if u):
+        if url.startswith('data:video/') and ';base64,' in url:
+            mime = url.split(';', 1)[0].split(':', 1)[1]
+            videos.append({'type': 'b64', 'mime': mime, 'value': url.split(',', 1)[1]})
+        elif re.search(r'\.(mp4|webm|mov)(\?|$)', url, re.I) or '/video' in url:
+            videos.append({'type': 'url', 'value': urljoin(base_url + '/', url)})
+    return videos
+
+
 async def read_progress_stream(response, on_progress):
     """读取网关显式进度扩展，心跳和文本增量不当作百分比。"""
     content = []

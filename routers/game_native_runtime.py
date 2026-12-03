@@ -71,6 +71,20 @@ class Fork(Contract):
 
 class NewSession(Contract):
     parentSessionId: Identifier | None = None
+    repositoryPath: str | None = Field(default=None, max_length=1000)
+    gitRef: str = Field(default='HEAD', min_length=1, max_length=255)
+
+
+class ArchiveSession(Contract):
+    archived: bool
+
+
+class ReviewFeedback(Contract):
+    requestId: Identifier
+    path: str = Field(min_length=1, max_length=4096)
+    revision: str = Field(pattern=r'^[0-9a-f]{64}$')
+    row: int = Field(ge=0)
+    feedback: str = Field(min_length=1, max_length=4000)
 
 
 @router.get('')
@@ -101,7 +115,7 @@ async def configure(project_id: Identifier, request: Enable, http_request: Reque
     repository = code.projects.store()
     with repository.locked():
         workspace = workspace_for(project_id,token,True)
-    if not request.enabled and any(key.startswith(str(workspace.root)+'#') for key in native.native_runtime.workers):
+    if not request.enabled and any(root == str(workspace.root) for root, _, _ in native.native_runtime.workers):
         await native.native_runtime.stop(workspace)
     with repository.locked():
         lock = project_lock_ready(workspace)
@@ -133,7 +147,64 @@ async def create_session(project_id: Identifier, http_request: Request, request:
     local(http_request)
     repository = code.projects.store()
     with repository.locked():
-        return native.create_session(workspace_for(project_id,token,True),request.parentSessionId if request else None)
+        return native.create_session(workspace_for(project_id, token, True),
+                                     request.parentSessionId if request else None,
+                                     request.repositoryPath if request else None,
+                                     git_ref=request.gitRef if request else 'HEAD')
+
+
+@router.put('/sessions/{session_id}/archive')
+async def archive_session(project_id: Identifier, session_id: Identifier, request: ArchiveSession,
+                          http_request: Request, token: str = ''):
+    local(http_request)
+    with code.projects.store().locked():
+        workspace = workspace_for(project_id, token, True)
+        native.require_enabled(workspace)
+        session = native.read_session(workspace, session_id)
+        if not session.get('repositoryPath'):
+            raise HTTPException(422, '仅 Git 副本支持归档')
+        if any(run['sessionId'] == session_id and run['status'] in native.ACTIVE_RUNS
+               for run in native.native_runtime.list(workspace)):
+            raise HTTPException(409, '请先停止该副本的运行')
+        session['archived'] = request.archived
+        atomic_write(native.session_path(workspace, session_id), json_bytes(session))
+        return session
+
+
+@router.post('/sessions/{session_id}/review-feedback')
+async def review_feedback(project_id: Identifier, session_id: Identifier, request: ReviewFeedback,
+                          http_request: Request, token: str = ''):
+    local(http_request)
+    with code.projects.store().locked():
+        workspace = workspace_for(project_id, token, True)
+        session = native.read_session(workspace, session_id)
+        if not session.get('repositoryPath') or not session.get('agentSessionId') or not session.get('agentReady', True):
+            raise HTTPException(409, '此 Git 副本需要有可续接的 Agent 对话')
+        previous = next((run for run in native.native_runtime.list(workspace)
+                         if run['requestId'] == request.requestId), None)
+        if previous:
+            if previous.get('reviewFeedback') != request.model_dump() or previous['sessionId'] != session_id:
+                raise HTTPException(409, '请求 ID 已用于其他操作')
+            return previous
+        root = workspace.path(f'native-sessions/{session_id}/project')
+        file = next((item for item in native.review_files(root, session['gitBase'])
+                     if item['path'] == request.path), None)
+        if not file or file['revision'] != request.revision:
+            raise HTTPException(409, '文件差异已变化，请重新审阅')
+        lines = file['diff'].split('\n')
+        if request.row >= len(lines):
+            raise HTTPException(422, '请选择差异中的改动行')
+        hunk = next((i for i in range(request.row, -1, -1) if lines[i].startswith('@@ ')), None)
+        if hunk is None or not lines[request.row].startswith(('+', '-')):
+            raise HTTPException(422, '请选择差异中的改动行')
+        prompt = (f'审阅反馈。文件：{request.path}\n差异区段：{lines[hunk]}\n'
+                  f'选中行（区段偏移 {request.row - hunk}）：{lines[request.row][:4000]}\n'
+                  f'反馈：{request.feedback}')
+        run = native.native_runtime.start(workspace, session, 'agent', request.requestId, prompt,
+                                          resume=True, agent=session.get('agent', 'codex'))
+        run['reviewFeedback'] = request.model_dump()
+        native.native_runtime.save(workspace, run)
+        return run
 
 
 @router.post('/runs')
@@ -208,18 +279,21 @@ async def branch(project_id: Identifier, session_id: Identifier, request: Fork, 
             raise HTTPException(409,'请先停止运行任务再撤销或分支')
         lock = project_lock_ready(workspace)
         try:
-            return native.studio.branch(workspace,native.read_session(workspace,session_id),request.roundId,request.restore)
+            session = native.read_session(workspace, session_id)
+            if session.get('repositoryPath'):
+                raise HTTPException(422, 'Git 工程请通过新建 Git 副本分支')
+            return native.studio.branch(workspace, session, request.roundId, request.restore)
         finally:
             unlock(lock)
 
 
 @router.post('/stop')
-async def stop_run(project_id: Identifier, http_request: Request, token: str = ''):
+async def stop_run(project_id: Identifier, http_request: Request, token: str = '', sessionId: Identifier | None = None):
     local(http_request)
     repository = code.projects.store()
     with repository.locked():
         workspace = workspace_for(project_id,token,True)
-    await native.native_runtime.stop(workspace)
+    await native.native_runtime.stop(workspace, sessionId)
     return dict(stopped=True)
 
 
@@ -245,6 +319,14 @@ async def changes(project_id: Identifier, session_id: Identifier, request: Adopt
         lock = project_lock_ready(workspace)
         try:
             session = native.read_session(workspace,session_id)
+            if any(run['sessionId'] == session_id and run['status'] in native.ACTIVE_RUNS
+                   and run['operation'] not in ('dev', 'preview') for run in native.native_runtime.list(workspace)):
+                raise HTTPException(409, '请等待此工程副本的写入完成')
+            if session.get('repositoryPath'):
+                if request.apply:
+                    raise HTTPException(422, 'Git 改动保存在工作分支中，请通过 Git 合并')
+                root = workspace.path(f'native-sessions/{session_id}/project')
+                return dict(changes=native.review_files(root, session['gitBase']), message='无 Git 改动')
             files = native.check_session(workspace,session)
             updated = native.sources(workspace.path(f'native-sessions/{session_id}/project'))
             differences = []

@@ -5,10 +5,11 @@
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 from fastapi import HTTPException
-import asyncio, httpx, time, os, uuid
+import asyncio, base64, httpx, time, os, uuid
 from fastapi import APIRouter
 
 import main as _main
+from core.agent_usage import UsageContext
 
 router = APIRouter()
 
@@ -31,6 +32,9 @@ async def build_online_video_result(payload: _main.OnlineVideoRequest, username:
     refs = [ref.dict() for ref in payload.reference_images if ref.url]
     try:
         result = await generate_video(payload.prompt, payload.size, model, refs, protocol=payload.protocol, provider_id=provider_id, provider=prov, duration=payload.duration)
+        if username:
+            usage = UsageContext(_main.USER_DATA_DIR, _main.account_dirname(username), 'online', provider=provider_id)
+            await usage.record_async(model, result.get('usage'), tool='video_generate')
         local_url = await _main.save_remote_video_to_output(
             result.get("value", ""), prefix="video_",
             owner=_main.get_user_dirname(username) or "",
@@ -200,7 +204,35 @@ async def build_canvas_video_result(payload, username, on_progress=None):
         urls = result.get("videos") or []
     else:
         provider = _main._resolve_image_provider(provider["id"])
-        if protocol == "openai":
+        if protocol == "webai2api":
+            # 网页端视频（如元宝 Video Generation）：首帧参考图 + 提示词，网关回 data:video 内联
+            if len(payload.images) > 1 or payload.videos or payload.audios:
+                raise HTTPException(400, "网页视频通道只支持一张参考图，暂不支持参考视频或音频")
+            reference = _main.reference_file_part(payload.images[0]) if payload.images else None
+            if payload.images and not reference:
+                raise HTTPException(400, "无法读取参考图，请使用工具中的图片或重新上传")
+            size = payload.size or payload.resolution or ""
+            if on_progress:
+                on_progress(0.05)
+            async with httpx.AsyncClient(timeout=httpx.Timeout(900.0, connect=20.0)) as client:
+                video, raw = await _main._gen_webai2api(
+                    client, provider, payload.model, payload.prompt, size or "",
+                    [{"url": payload.images[0].get("url", ""), "name": payload.images[0].get("name", "")}] if payload.images else [],
+                    None, None, as_video=True)
+            owner = _main.get_user_dirname(username) or ""
+            if video.get("type") == "b64":
+                content = base64.b64decode(video["value"])
+                name = "chat_video_" + uuid.uuid4().hex + ".mp4"
+                directory, prefix = _main.media_paths.resolve_media_dir(owner=owner, feature="chat-video", kind="video", ext=name, root=_main.OUTPUT_DIR)
+                with open(os.path.join(directory, name), "wb") as handle:
+                    handle.write(content)
+                urls = [prefix + "/" + name]
+            else:
+                urls = [await _main.save_remote_video_to_output(video.get("value", ""), owner=owner, feature="chat-video")]
+            if on_progress:
+                on_progress(0.95)
+            result = {"usage": raw.get("usage")}
+        elif protocol == "openai":
             if len(payload.images) > 1 or payload.videos or payload.audios:
                 raise HTTPException(400, "OpenAI 视频接口支持一张参考图，暂不支持参考视频或音频")
             if payload.aspect_ratio in {"keep_ratio", "adaptive"}:
@@ -222,6 +254,10 @@ async def build_canvas_video_result(payload, username, on_progress=None):
                 raise HTTPException(400, "此视频通道尚未接入图生视频，请选择 OpenAI 视频通道或即梦")
             result = await generate_video(payload.prompt, payload.size or payload.resolution or "1920x1080", payload.model, [], protocol=protocol, provider_id=provider["id"], provider=provider, duration=payload.duration)
             urls = [await _main.save_remote_video_to_output(result.get("value", ""), owner=_main.get_user_dirname(username) or "", feature="chat-video")]
+    if username:
+        usage = UsageContext(_main.USER_DATA_DIR, _main.account_dirname(username), 'canvas-video',
+                             payload.conversation_id, provider=provider['id'])
+        await usage.record_async(payload.model, result.get('usage'), tool='video_generate')
     urls = [url for url in urls if url]
     if not urls:
         raise HTTPException(502, "视频模型没有返回视频")
@@ -237,12 +273,12 @@ async def chat_video_models():
         if provider.get("enabled") is False or not provider.get("video_models"):
             continue
         protocol = _main.provider_protocol(provider)
-        if protocol not in {"openai", "jimeng", "runninghub", "volcengine"}:
+        if protocol not in {"openai", "jimeng", "runninghub", "volcengine", "webai2api"}:
             continue
         public = _main.public_provider(provider)
         if protocol not in {"jimeng", "volcengine"} and not public.get("has_key"):
             continue
-        providers.append({"id": provider["id"], "name": provider.get("name") or provider["id"], "models": provider["video_models"], "protocol": protocol, "image_to_video": protocol in {"openai", "jimeng"}})
+        providers.append({"id": provider["id"], "name": provider.get("name") or provider["id"], "models": provider["video_models"], "protocol": protocol, "image_to_video": protocol in {"openai", "jimeng", "webai2api"}})
     return {"providers": providers}
 
 

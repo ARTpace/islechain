@@ -156,7 +156,8 @@ class CutoutTests(unittest.IsolatedAsyncioTestCase):
             def client(**kwargs):
                 return client_type(transport=httpx.MockTransport(respond), **kwargs)
             payload = cutout.CutoutRequest(url='/output/original.png', prompt='图标')
-            with patch.dict(sys.modules, {'main': main}), patch.object(cutout.httpx, 'AsyncClient', client):
+            with patch.dict(sys.modules, {'main': main}), patch.object(cutout.httpx, 'AsyncClient', client), \
+                    patch.object(cutout.cutout_engine, 'status', lambda: {'backends': [{'id': 'comfyui', 'ready': True}]}):
                 a, b = await asyncio.gather(cutout.start_cutout(payload, None), cutout.start_cutout(payload, None))
                 self.assertEqual(a['id'], b['id'])
                 self.assertEqual(len(submitted), 1)
@@ -315,3 +316,5 @@ class CutoutTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+

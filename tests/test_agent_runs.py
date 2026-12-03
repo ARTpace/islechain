@@ -3,11 +3,13 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from core import canvas_agent
+from core import agent_runtime as canvas_agent
 from core.agent_contracts import (
     PolicyContext,
     RiskLevel,
@@ -405,6 +407,35 @@ class RunManagerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.store.get_run(run_id, "owner-1").status.value, "interrupted")
                 self.assertEqual(self.store.get_tool_call(run_id, call.call_id, "owner-1").status, status)
         self.assertEqual(calls, [])
+
+    async def test_worker_process_exit_after_dispatch_is_visible_and_never_replayed(self):
+        worker = """
+import os, sys
+from core.agent_runs import RunRecorder
+from core.agent_store import AgentStore
+store = AgentStore(sys.argv[1])
+run = store.create_run('owner-1', 'canvas-agent', run_id='fixture-crash')
+store.transition_run(run.run_id, 'running', owner=run.owner)
+recorder = RunRecorder(store, run.run_id, run.owner)
+call_id = recorder.prepare(tool_name='write', tool_revision='1',
+    arguments_hash='a' * 64, operation_id='fixture-op', step_id='round-0')
+recorder.dispatched(call_id)
+os._exit(42)
+"""
+        result = await asyncio.to_thread(subprocess.run, [sys.executable, '-c', worker, str(self.root)],
+                                         cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 42, result.stderr.decode(errors='replace'))
+        recovered, = self.store.recover_interrupted('owner-1')
+        self.assertEqual(recovered.status.value, 'interrupted')
+        self.assertTrue(recovered.report['resume_required'])
+        call, = self.store.list_tool_calls(recovered.run_id, recovered.owner)
+        self.assertEqual(call.status, ToolCallStatus.UNKNOWN)
+        events = self.store.read_events(recovered.run_id, owner=recovered.owner)
+        self.assertEqual(events[-1]['type'], 'run_interrupted')
+        self.assertEqual(events[-1]['payload']['unconfirmed_calls'], 1)
+        self.assertEqual(self.store.recover_interrupted('owner-1'), [])
+        with self.assertRaises(StoreError):
+            self.manager.resume(recovered.owner, recovered.run_id, AsyncMock())
 
     async def test_event_sanitization_is_recursive_bounded_and_json_safe(self):
         cyclic = {}

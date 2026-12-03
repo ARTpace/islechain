@@ -8,15 +8,20 @@ import tempfile
 from pathlib import Path
 from threading import RLock
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from core import json_store
 from core.node_plugin_ui import normalize_form
 from core.node_ports import NodePorts
 from core.node_http import HTTPExecution
 from core.user_paths import user_data_dir
 
-Identifier = Annotated[str, Field(pattern=r'^[a-z][a-z0-9_.-]{0,79}$')]
+NODE_ID_PATTERN = r'[a-z][a-z0-9_.-]{0,79}'
+NODE_VERSION_PATTERN = r'\d{1,4}\.\d{1,4}\.\d{1,4}'
+Identifier = Annotated[str, Field(pattern=rf'^{NODE_ID_PATTERN}$')]
+NodeVersion = Annotated[str, Field(pattern=rf'^{NODE_VERSION_PATTERN}$')]
 _LOCK = RLock()
 COMPONENTS = ('text', 'textarea', 'number', 'slider', 'dropdown', 'boolean')
 BUILTIN_NODES = [
@@ -156,12 +161,68 @@ class CliExecution(BaseModel):
     kind: Literal['host.cli'] = 'host.cli'
 
 
+class NodeContributionCard(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=80)
+    body: str = Field(min_length=1, max_length=1200)
+
+
+class NodeContributionRoute(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: Identifier
+
+
+class NodeWidgetAction(BaseModel):
+    """组件卡上的一个回写动作：把插件想说的话填进输入框、直接发送、复制，或抛一个事件。"""
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    key: Identifier
+    label: str = Field(min_length=1, max_length=24)
+    kind: Literal['prompt', 'send', 'copy', 'event'] = 'prompt'
+    text: str = Field(default='', max_length=600)
+
+
+class NodeWidget(BaseModel):
+    """插件声明要挂到宿主页面某个具名插槽里的一块界面。"""
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    slot: Literal['chat.composer', 'canvas.panel']
+    title: str = Field(min_length=1, max_length=60)
+    body: str = Field(default='', max_length=600)
+    actions: list[NodeWidgetAction] = Field(default_factory=list, max_length=4)
+
+    @model_validator(mode='after')
+    def valid_actions(self):
+        keys = [action.key for action in self.actions]
+        if len(keys) != len(set(keys)):
+            raise ValueError('同一个组件的动作名不能重复')
+        for action in self.actions:
+            if action.kind != 'event' and not action.text:
+                raise ValueError(f'动作 {action.key} 需要 text')
+        return self
+
+
+class NodeContributions(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    card: NodeContributionCard | None = None
+    route: NodeContributionRoute | None = None
+    page: NodeContributionCard | None = None
+    widgets: list[NodeWidget] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode='after')
+    def nonempty(self):
+        if self.card is None and self.route is None and self.page is None and not self.widgets:
+            raise ValueError('插件贡献至少需要卡片、路由、页面或组件')
+        slots = [widget.slot for widget in self.widgets]
+        if len(slots) != len(set(slots)):
+            raise ValueError('同一个插槽只能声明一次组件')
+        return self
+
+
 class NodeDefinition(BaseModel):
     model_config = ConfigDict(extra='forbid')
     schemaVersion: Literal[1] = 1
     componentVersion: Literal['1.0.0'] = '1.0.0'
     typeId: Identifier
-    version: str = Field(pattern=r'^\d{1,4}\.\d{1,4}\.\d{1,4}$')
+    version: NodeVersion
     title: str = Field(min_length=1, max_length=80)
     description: str = Field(default='', max_length=400)
     keywords: list[Annotated[str, Field(max_length=80)]] = Field(default_factory=list, max_length=12)
@@ -169,9 +230,13 @@ class NodeDefinition(BaseModel):
     execution: Annotated[TextExecution | PipelineExecution | PythonExecution | HTTPExecution | ComfyExecution | CliExecution, Field(discriminator='kind')]
     ui: NodeUI | None = None
     ports: NodePorts | None = None
+    contributions: NodeContributions | None = None
 
     @model_validator(mode='after')
     def valid(self):
+        if (self.contributions is not None and self.contributions.route is not None
+                and not isinstance(self.execution, (TextExecution, PipelineExecution))):
+            raise ValueError('声明式路由仅支持文本和文本流水线执行器')
         fields = {field.id: field for field in self.fields}
         if not fields and not isinstance(self.execution, ComfyExecution):
             raise ValueError('节点至少需要一个参数')
@@ -204,6 +269,19 @@ def definition(value):
         del result['ui']  # Preserve existing definition hashes and saved nodes.
     if result['ports'] is None:
         del result['ports']
+    if result['contributions'] is None:
+        del result['contributions']  # Keep hashes of existing installed versions.
+    else:
+        for name in ('card', 'route', 'page'):
+            if result['contributions'][name] is None:
+                del result['contributions'][name]
+        # 没声明动作时不留空数组：老插件的定义哈希必须保持不变，否则会重新弹权限确认
+        for item in result['contributions'].get('widgets') or []:
+            if not item.get('actions'):
+                item.pop('actions', None)
+            for action in item.get('actions') or []:
+                if not action.get('text'):
+                    action.pop('text', None)
     if isinstance(node.execution, HTTPExecution) and node.execution.polling is None:
         result['execution'].pop('polling', None)
     if isinstance(node.execution, PythonExecution) and not node.execution.media:
@@ -229,6 +307,63 @@ def permissions(value):
             if execution['kind'] == 'worker.python' else [])
 
 
+def host_of(url):
+    try:
+        return (urlsplit(url).hostname or '').lower()
+    except ValueError:
+        return ''
+
+
+def permission_details(value):
+    """把权限落到具体目标：哪个域名、哪个凭据、哪些依赖。"""
+    execution = value['execution']
+    details = []
+    kind = execution['kind']
+    if kind == 'host.http':
+        host = host_of(execution.get('url', ''))
+        if host:
+            details.append({'kind': 'http-post', 'label': '向 ' + host + ' 发 HTTPS 请求'})
+        if execution.get('credentialRef'):
+            details.append({'kind': 'credential-reference',
+                            'label': '引用本机凭据 ' + execution['credentialRef']})
+        polling_host = host_of((execution.get('polling') or {}).get('url', ''))
+        if polling_host:
+            details.append({'kind': 'http-post', 'label': '轮询 ' + polling_host + ' 的任务状态'})
+    elif kind == 'host.cli':
+        target = {'unity.cli': 'Unity batchmode', 'uloop.cli': '已打开的 Unity 编辑器'}.get(value['typeId'],
+                                                                                          '本机受控命令')
+        details.append({'kind': 'local-process', 'label': '调用 ' + target})
+    elif kind == 'worker.python':
+        details.append({'kind': 'trusted-code', 'label': '在隔离 Python 进程里跑这个插件的代码'})
+        dependencies = execution.get('dependencies') or []
+        if dependencies:
+            names = ', '.join(item.get('name', '?') if isinstance(item, dict) else str(item)
+                              for item in dependencies)
+            details.append({'kind': 'python-dependencies', 'label': '加载依赖：' + names})
+    return details
+
+
+PERMISSION_TEXT = {
+    'http-post': '会向外发 HTTP 请求',
+    'credential-reference': '会引用本机凭据',
+    'local-process': '会调用本机命令',
+    'trusted-code': '会在本机跑插件代码',
+    'python-dependencies': '会安装/加载 Python 依赖',
+}
+
+
+class ConfirmationRequired(ValueError):
+    """首次启用一个会碰网络/命令/代码/依赖的插件时的确认闸门。"""
+
+    def __init__(self, key, permissions, details=None):
+        self.key = key
+        self.permissions = list(permissions)
+        self.details = list(details or [])
+        labels = [item['label'] for item in self.details] or [PERMISSION_TEXT.get(item, item)
+                                                              for item in self.permissions]
+        super().__init__(f'{key} 首次启用需要确认：' + '；'.join(labels))
+
+
 def catalog_path():
     return Path(user_data_dir()) / 'node-plugins' / 'catalog.json'
 
@@ -248,21 +383,48 @@ def read_catalog():
 
 def public_catalog():
     catalog = read_catalog()
-    return {**catalog, 'hashes': {f"{item['typeId']}@{item['version']}": digest(item)
-                                for item in catalog['definitions']
-                                if f"{item['typeId']}@{item['version']}" not in catalog.get('disabled', [])}}
+    return {**catalog,
+            # 权限单独成表，不塞进 definition：definition 的形状参与 digest 校验和执行器校验。
+            'permissions': {f"{item['typeId']}@{item['version']}": permissions(item)
+                            for item in catalog['definitions']},
+            'permissionDetails': {f"{item['typeId']}@{item['version']}": permission_details(item)
+                                  for item in catalog['definitions']},
+            'confirmed': sorted(catalog.get('confirmed', [])),
+            'hashes': {f"{item['typeId']}@{item['version']}": digest(item)
+                       for item in catalog['definitions']
+                       if f"{item['typeId']}@{item['version']}" not in catalog.get('disabled', [])}}
 
 
-def set_enabled(type_id, version, enabled, revision):
+def enabled_definition(type_id, version, revision):
+    catalog = read_catalog()
+    item = next((item for item in catalog['definitions']
+                 if (item['typeId'], item['version']) == (type_id, version)), None)
+    if not item or digest(item) != revision:
+        raise ValueError('节点版本缺失或定义已变化，请恢复对应版本')
+    if f'{type_id}@{version}' in catalog.get('disabled', []):
+        raise ValueError('该节点版本已停用；数据与连线仍然保留')
+    return item
+
+
+def set_enabled(type_id, version, enabled, revision, *, confirm=False):
     if type(enabled) is not bool:
         raise ValueError('启用状态必须为布尔值')
     with _LOCK:
         catalog = read_catalog()
         if catalog['revision'] != revision:
             raise ValueError('目录版本已变化，请刷新后重试')
-        if not any(item['typeId'] == type_id and item['version'] == version for item in catalog['definitions']):
+        item = next((entry for entry in catalog['definitions']
+                     if (entry['typeId'], entry['version']) == (type_id, version)), None)
+        if item is None:
             raise ValueError('节点版本不存在')
         key = f'{type_id}@{version}'
+        if enabled:
+            risks = permissions(item)
+            confirmed = set(catalog.get('confirmed', []))
+            if risks and key not in confirmed:
+                if not confirm:
+                    raise ConfirmationRequired(key, risks, permission_details(item))
+                catalog['confirmed'] = sorted(confirmed | {key})
         disabled = set(catalog.get('disabled', []))
         if enabled:
             disabled.discard(key)
@@ -289,7 +451,8 @@ def _write(value):
     try:
         with os.fdopen(handle, 'w', encoding='utf-8') as stream:
             json.dump(value, stream, ensure_ascii=False, indent=2)
-        os.replace(temporary, path)
+        # Windows 上目标文件被读时会偶发 WinError 5，走统一的重试替换。
+        json_store.replace_with_retry(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -462,6 +625,19 @@ def sdk():
                            'expectedPorts': {'images': [{'width': 32, 'height': 24}]}}]},
             'builtinNodes': BUILTIN_NODES,
             'executors': ['host.text', 'host.pipeline', 'worker.python', 'host.http', 'host.cli'], 'definitionSchema': NodeDefinition.model_json_schema(),
+            'textRouteContract': {
+                'declaration': {'contributions': {'route': {'name': 'format'}}},
+                'method': 'POST',
+                'path': '/api/mcp/node-plugin/{type_id}/{version}/{route_name}',
+                'request': {'definitionHash': '已启用版本的 SHA-256', 'params': '按节点字段填写', 'inputs': '文本数组'},
+                'executors': ['host.text', 'host.pipeline'],
+                'access': '本机登录，发送 X-Art-MCP: 1 请求头',
+            },
+            'textPageContract': {
+                'declaration': {'contributions': {'page': {'title': '使用说明', 'body': '插件说明文字'}}},
+                'path': '/api/mcp/node-plugin/{type_id}/{version}/page?definition_hash={sha256}',
+                'access': '本机登录，使用已启用版本的 SHA-256',
+            },
             'uiModes': ['builtin.components', 'isolated.form', 'isolated.worker'],
             'uiContract': 'ui.html使用data-field绑定声明字段，data-action通知隔离UI Worker。isolated.form中data-action="run"可直接运行当前节点；isolated.worker接收init/change/action/state，返回render/change；真实点击action后5秒内可返回一次{type:"execute",params:{字段ID:值}}请求运行当前节点。只能使用已声明且通过类型/范围校验的参数；自动init/state不得触发执行，运行中拒绝重复任务。state包含status(idle/running/succeeded/failed)、error、text、images(只读资源URL)，应在2秒内响应，例如返回render。宿主显示可信图片预览，UI脚本不得自行加载图片或网络。CSS动画与白名单表单可用，SVG/Canvas/任意DOM/原生调用仍不可用。Comfy节点自定义ui放入comfy_create_build候选，不要另造Pillow假人像；真实生图走已测试Comfy工作流。',
             'uiExecuteExample': {'kind': 'isolated.worker', 'height': 300,
@@ -497,3 +673,5 @@ def sdk():
                 'credentials': 'credentialRef只是用途名称，真实Bearer密钥由用户在节点面板绑定，按账号与完整定义哈希隔离；Windows使用当前系统用户DPAPI加密，其他平台尚不支持绑定；AI和导出包不接收密钥',
                 'tests': '每条候选测试必须带httpResponse（模拟响应对象）及expectedText；候选测试不发送网络请求，不代表真实API已验证。安装后用户绑定凭据并显式运行。'},
             'limits': '扩展节点支持命名文本/数字/布尔/JSON/静态图片/蒙版/音频/视频端口；MP3/AAC转16位PCM WAV；视频限H.264/AAC MP4、8MiB/30秒/900帧/1920x1080。独立依赖仅支持显式固定的PyPI wheel清单。新原生能力需宿主适配。'}
+
+

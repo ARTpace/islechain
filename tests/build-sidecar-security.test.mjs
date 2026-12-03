@@ -90,3 +90,9 @@ test('sidecar 复制规则保留内置 assets，仅排除根目录运行期 asse
   assert.equal(skip('shared_folders.json', path.join(root, 'data'), false), true);
   assert.equal(skip('runninghub_workflows.json', path.join(root, 'data'), false), true);
 });
+
+test('sidecar 保留 Agent 运行时提示文档', () => {
+  const skip = vm.runInContext('skip', context);
+  assert.equal(skip('safety.md', path.join(root, 'core', 'agent_prompts'), false), false);
+  assert.equal(skip('developer-notes.md', path.join(root, 'core'), false), true);
+});

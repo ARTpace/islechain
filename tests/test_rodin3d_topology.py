@@ -1,5 +1,6 @@
 """Offline bridge checks: never launch browsers or consume website credits."""
 import base64
+import asyncio
 import importlib
 import json
 from io import BytesIO
@@ -40,6 +41,24 @@ def image_body(size=(128, 128), **values):
     image = BytesIO()
     Image.new("RGB", size, "red").save(image, format="PNG")
     return {"provider": "hunyuan", "image": "data:image/png;base64," + base64.b64encode(image.getvalue()).decode(), **values}
+
+
+def test_procedural_output_persists_owned_artifact_identity(bridge, tmp_path, monkeypatch):
+    from core.unified_asset_storage import output_artifact_id
+
+    async def generate(*_):
+        return GLB, {"triangles": 4}
+
+    monkeypatch.setattr(routes.procedural, "generate", generate)
+    task = {"id": JOB, "owner": "alice"}
+    asyncio.run(routes._run_procedural(task, tmp_path, None, "", None, None))
+
+    assert task["status"] == "succeeded"
+    artifact_id = output_artifact_id(task["file_url"], "alice", bridge[1])
+    assert artifact_id
+    assert routes._load_task(JOB)["artifacts"] == [
+        {"kind": "model", "url": task["file_url"], "artifact_id": artifact_id},
+    ]
 
 
 @pytest.mark.parametrize("dry_run", [True, False])
@@ -275,6 +294,86 @@ def test_topology_file_history_and_legacy_rodin_share_existing_routes(bridge):
     history = {item["id"]: item for item in client.get("/api/rodin3d/history").json()["items"]}
     assert history[JOB]["provider"] == "hunyuan"
     assert history[SOURCE]["provider"] == "hyper3d"
+    assert "artifacts" not in history[SOURCE]
+
+
+def test_cloud_model_uses_same_owned_artifact_in_status_and_history(bridge, monkeypatch):
+    from core.unified_asset_storage import output_artifact_id
+
+    client, output = bridge
+    monkeypatch.setattr(routes._main, "get_username_by_token", lambda token: token or None)
+    headers = {"Authorization": "Bearer alice"}
+    other = {"Authorization": "Bearer bob"}
+
+    def handle(request):
+        status = "queued" if request.method == "POST" else "succeeded"
+        return httpx.Response(200, json={"id": JOB, "status": status})
+
+    with patch.object(routes, "_client", side_effect=lambda _: upstream(handle)), \
+            patch.object(routes.httpx, "Client") as download:
+        download.return_value.__enter__.return_value.get.return_value = httpx.Response(200, content=GLB)
+        submit = client.post("/api/rodin3d/generate", headers=headers, json=image_body(dry_run=True))
+        assert submit.status_code == 200
+        result = client.get("/api/rodin3d/task/" + JOB, headers=headers).json()
+        repeated = client.get("/api/rodin3d/task/" + JOB, headers=headers).json()
+        assert download.return_value.__enter__.return_value.get.call_count == 1
+
+    url = result["file_url"]
+    assert url.startswith("/output/alice/")
+    artifact_id = output_artifact_id(url, "alice", output)
+    assert artifact_id
+    artifacts = [{"kind": "model", "url": url, "artifact_id": artifact_id}]
+    assert result["artifacts"] == repeated["artifacts"] == artifacts
+    assert client.get("/api/rodin3d/history", headers=headers).json()["items"][0]["artifacts"] == artifacts
+    assert client.get("/api/rodin3d/task/" + JOB + "/file", headers=headers).content == GLB
+    assert client.get("/api/rodin3d/task/" + JOB, headers=other).status_code == 404
+    assert client.get("/api/rodin3d/task/" + JOB + "/file", headers=other).status_code == 404
+    assert client.get("/api/rodin3d/history", headers=other).json() == {"items": []}
+
+
+@pytest.mark.parametrize('operation', ['generate', 'topology', 'redo', 'dry-run'])
+def test_cloud_model_reconciles_only_matching_owned_terminal_usage(bridge, tmp_path, monkeypatch, operation):
+    from core.agent_usage import usage_summary
+
+    client, _ = bridge
+    monkeypatch.setattr(routes._main, 'USER_DATA_DIR', str(tmp_path))
+    monkeypatch.setattr(routes._main, 'get_username_by_token', lambda token: token or None)
+    monkeypatch.setattr(routes, '_load_redos', lambda: {})
+    monkeypatch.setattr(routes, '_bump_redo', lambda _: 1)
+    headers = {'Authorization': 'Bearer alice'}
+    task = {'id': JOB, 'status': 'running', 'usage': {'total_tokens': 10}}
+
+    def handle(request):
+        submitted = {'id': JOB, 'status': 'queued', 'usage': {'input_tokens': 3}}
+        return httpx.Response(200, json=submitted if request.method == 'POST' else task)
+
+    endpoint, payload = {
+        'generate': ('generate', image_body(dry_run=False)),
+        'dry-run': ('generate', image_body(dry_run=True)),
+        'topology': ('topology', {'filename': 'sample.glb', 'base64': base64.b64encode(GLB).decode(), 'dry_run': False}),
+        'redo': ('redo', {'task_url': 'https://hyper3d.ai/workspace/rodin/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'}),
+    }[operation]
+    with patch.object(routes, '_client', side_effect=lambda _: upstream(handle)):
+        assert client.post(f'/api/rodin3d/{endpoint}', headers=headers, json=payload).status_code == 200
+        assert client.get(f'/api/rodin3d/task/{JOB}', headers=headers).status_code == 200
+        before = usage_summary(tmp_path, 'alice')['totals']
+        expected_requests = int(operation != 'dry-run')
+        assert before['requests'] == expected_requests
+        assert before['total_tokens'] == 0
+        task.update(status='failed', id=SOURCE, usage={'total_tokens': 100, 'cost': '4.5', 'currency': 'USD'})
+        assert client.get(f'/api/rodin3d/task/{JOB}', headers=headers).status_code == 200
+        assert usage_summary(tmp_path, 'alice')['totals'] == before
+        task.update(id=JOB, usage={'total_tokens': 10, 'cost': '0.5', 'currency': 'USD'})
+        assert client.get(f'/api/rodin3d/task/{JOB}', headers={'Authorization': 'Bearer bob'}).status_code == 404
+        assert client.get(f'/api/rodin3d/task/{JOB}', headers=headers).status_code == 200
+        task['usage']['cost'] = '9.25'
+        assert client.get(f'/api/rodin3d/task/{JOB}', headers=headers).status_code == 200
+
+    totals = usage_summary(tmp_path, 'alice')['totals']
+    assert totals['requests'] == expected_requests
+    assert totals['total_tokens'] == 10 * expected_requests
+    assert totals['cost_by_currency'] == ({'USD': '0.500000000'} if expected_requests else {})
+    assert usage_summary(tmp_path, 'bob')['totals']['requests'] == 0
 
 
 def test_connection_loss_does_not_retry(bridge):

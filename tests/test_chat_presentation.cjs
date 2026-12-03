@@ -66,3 +66,89 @@ ctx.window.ChatTranscript.paintReply(replyBubble,{reply:'',prompt:''},{render:()
 assert.equal(replyNode.style.display,'none');
 assert.equal(replyBubble.children.length,2,'updates reuse reply DOM');
 console.log('Chat presentation: natural image ratio, original URL and thinking updates passed');
+
+async function verifyPartyReconnect() {
+    const storage = new Map();
+    const requests = [];
+    const timers = [];
+    const notices = [];
+    const scheduledAt = Date.now() + 3600000;
+    const queued = {id:'run-1',status:'queued',not_before:scheduledAt,steps:[]};
+    function createPage(stream = [queued, queued]) {
+        const window = {
+            UIKit: {toast: (text, type) => notices.push({text, type})},
+            sessionStorage: {
+                getItem:key=>storage.get(key), setItem:(key,value)=>storage.set(key,value),
+                removeItem:key=>storage.delete(key)
+            },
+            ChatSession: {async *readEvents() {
+                yield {type:'meta',runId:stream[0].id,run:stream[0]};
+                for (const run of stream.slice(1)) yield {type:'message',id:'assistant',run};
+            }}
+        };
+        const node = tag => Object.assign(element(tag), {
+            isConnected:true, insertAdjacentHTML(){}, closest(){return this;}, querySelectorAll(){return [];},
+            querySelector(selector) {
+                return this.children.find(child => !child.removed && child.className?.split(' ').includes(selector.slice(1))) || null;
+            }
+        });
+        const responses = [];
+        vm.runInNewContext(fs.readFileSync('static/modules/chat-party-run.js','utf8'), {
+            window, AbortController, crypto:require('node:crypto').webcrypto, TextEncoder,
+            document:{createElement:node,getElementById:()=>null},
+            setTimeout:(fn,delay)=>timers.push({fn,delay}), clearTimeout(){},
+            fetch: async (url, init) => {
+                requests.push({url, body:init.body && JSON.parse(init.body)});
+                const respond = responses.shift();
+                return respond();
+            }
+        });
+        window.ChatPartyRun.setParty('team','team');
+        const card = node('div');
+        const request = {owner:'alice',text:'/派工 task',conversationId:()=>'',addUser:()=>node('div'),addAssistant:()=>card};
+        return {send:()=>window.ChatPartyRun.send(request),card,responses};
+    }
+    const page = createPage();
+    page.responses.push(() => { throw new Error('connection lost'); });
+    await page.send();
+    const firstId = requests[0].body.request_id;
+    assert.equal(page.card.children[0].querySelector('.party-submit-error').children[0].textContent,'找回任务');
+
+    const restoredPage = createPage();
+    restoredPage.responses.push(() => ({ok:true}));
+    await restoredPage.send();
+    assert.equal(requests[1].body.request_id,firstId,'reload reuses the unacknowledged request ID');
+    assert.equal(storage.size,0,'acknowledgement clears the pending ID');
+    assert.equal(timers[0].delay,60000,'far-future tasks refresh at a lower rate');
+
+    restoredPage.responses.push(() => { throw new Error('connection lost'); });
+    await timers.shift().fn();
+    assert.equal(timers[0].delay,60000,'a transient polling error schedules another refresh');
+    restoredPage.responses.push(() => ({ok:true,status:200,json:async()=>({...queued,status:'cancelled'})}));
+    await timers.shift().fn();
+    const status = restoredPage.card.children[0].querySelector('.party-run-state');
+    assert.equal(status.children[0].textContent,'已取消');
+    assert.equal(timers.length,0,'terminal state stops polling');
+    assert.deepEqual(notices, []);
+
+    const running = {...queued, status:'running'};
+    const done = {...running, status:'done'};
+    const live = createPage([running, done, done]);
+    live.responses.push(() => ({ok:true}));
+    await live.send();
+    assert.deepEqual(notices, [{text:'小队任务已完成', type:'ok'}]);
+
+    const restoredDone = createPage([done, done]);
+    restoredDone.responses.push(() => ({ok:true}));
+    await restoredDone.send();
+    assert.equal(notices.length, 1, 'an already completed run stays silent when recovered');
+
+    const background = createPage([running, running]);
+    background.responses.push(() => ({ok:true}));
+    await background.send();
+    background.responses.push(() => ({ok:true, status:200, json:async()=>done}));
+    await timers.shift().fn();
+    assert.equal(notices.length, 2, 'completion noticed by polling uses the same toast');
+}
+verifyPartyReconnect().then(() => console.log('Party dispatch: request recovery and polling backoff passed'))
+    .catch(error => { console.error(error); process.exitCode = 1; });

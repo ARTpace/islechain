@@ -25,6 +25,7 @@
     "2dstyle": { "type": "image", "label": "2D 风格", "group": "风格与视角", "folder": "2d-style" },
     "cgstyle": { "type": "image", "label": "CG 风格", "group": "风格与视角", "folder": "cg-style" },
     "poster": { "type": "image", "label": "海报", "group": "设计", "folder": "poster" },
+    "sprite-forge": { "type": "image", "label": "动作精灵", "group": "2D 素材" },
     "other": { "type": "image", "label": "未分类", "group": "未分类" },
     "视频": { "type": "video", "label": "视频生成", "group": "视频", "folder": "video" },
     "video": { "type": "video", "label": "视频（旧接口）", "group": "视频", "folder": "video-legacy" },

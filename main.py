@@ -202,13 +202,29 @@ async def lifespan(app: FastAPI):
         print(f"局域网共享启动失败: {exc}")
     from core.agent_schedule import worker as run_agent_scheduler
     from routers.ability_packs import execute_scheduled_role
-    scheduler = asyncio.create_task(run_agent_scheduler(USER_DATA_DIR, execute_scheduled_role, APP_BOOT_ID))
+    from routers import party_chat
+    party_chat.recover_runs()
+    scheduler = asyncio.create_task(run_agent_scheduler(
+        USER_DATA_DIR, execute_scheduled_role, APP_BOOT_ID, event_bus=AGENT_RUN_STORE.event_bus,
+        pump_party=party_chat.pump_queue, bind_party_wake=party_chat.set_schedule_wake,
+    ))
+    # 多通道会话：有启用通道时轮询外部渠道，没有就慢速空转
+    from core import channels as _channels
+    channel_poll = asyncio.create_task(_channels.run_poll_loop())
+    # WebGate 常驻守护：掉线自动拉起，让它独立于本工具的生命周期
+    from routers import webai2api as _webai2api
+    gateway_guard = asyncio.create_task(_webai2api.guard_loop())
     try:
         yield
     finally:
         scheduler.cancel()
+        channel_poll.cancel()
+        gateway_guard.cancel()
         with suppress(asyncio.CancelledError):
             await scheduler
+            await channel_poll
+            await gateway_guard
+        await party_chat.shutdown_runs()
         await AGENT_RUN_MANAGER.shutdown()
     from routers.tripo_studio import stop as stop_tripo_studio
     await stop_tripo_studio()
@@ -1215,6 +1231,7 @@ from core.user_paths import (
     migrate_legacy_persona_data as _migrate_legacy_persona_data,
 )
 from core import media_paths
+from core.agent_contracts import ToolMode
 from core.agent_store import AgentStore
 from core.agent_runs import RunManager
 USER_DATA_DIR = _user_data_dir()
@@ -1536,6 +1553,15 @@ def find_user_by_token(token):
     for username, data in users.items():
         if data.get("token") == token:
             return username, data
+    # 设备令牌（手机配对换来的 dev_…）：解析成它所属的账号，鉴权、目录、接口全部沿用原逻辑
+    if token.startswith("dev_"):
+        try:
+            from core import devices
+            username, _device = devices.resolve(token)
+        except Exception:
+            username = ""
+        if username and username in users:
+            return username, users[username]
     return None, None
 
 # --- 用户文件隔离辅助函数 ---
@@ -1999,6 +2025,19 @@ class NoCacheStaticFiles(StarletteStaticFiles):
 
 app.mount("/static", NoCacheStaticFiles(directory=STATIC_DIR), name="static")
 
+# 角色立绘图库的元数据（index.json / library-data.js / contact-sheet.png）。
+# 立绘本体只存一份：<用户数据根>/ability-library/thumbnails/，图库通过下面的 media
+# 只读挂载直接取同一批文件，不再往项目里放副本。
+CHARACTER_LIBRARY_MEDIA_DIR = os.path.join(ability_library_dir(), "thumbnails")
+os.makedirs(CHARACTER_LIBRARY_MEDIA_DIR, exist_ok=True)
+app.mount("/character-library/media", NoCacheStaticFiles(directory=CHARACTER_LIBRARY_MEDIA_DIR),
+          name="character_library_media")
+
+CHARACTER_LIBRARY_DIR = os.path.join(ability_library_dir(), "gallery")
+os.makedirs(CHARACTER_LIBRARY_DIR, exist_ok=True)
+app.mount("/character-library", NoCacheStaticFiles(directory=CHARACTER_LIBRARY_DIR, html=True),
+          name="character_library")
+
 # prompt 模块静态文件
 PROMPT_STATIC_DIR = os.path.join(BASE_DIR, "prompt", "static")
 app.mount("/prompt/static", NoCacheStaticFiles(directory=PROMPT_STATIC_DIR), name="prompt_static")
@@ -2217,7 +2256,10 @@ class ChatRequest(BaseModel):
     persona_id: str = Field(default="", max_length=200)
     # 对话生图复用画布 AI 的工具循环；关闭后退回纯流式代理。
     use_tools: bool = True
+    tool_mode: ToolMode = ToolMode.EXECUTE
     mcp_server_ids: List[str] = []
+    # 对话页「桌面控制」开关：打开后这一轮才挂截屏/鼠标/键盘工具，默认关。
+    desktop: bool = False
 
 class MsGenerateRequest(BaseModel):
     prompt: str
@@ -2784,6 +2826,14 @@ def finish_chat_generation(conversation_id, message_id, images=None, error="", u
     for url in videos or []:
         if url and url not in video_urls:
             video_urls.append(url)
+    if urls or video_urls:
+        from core.unified_asset_storage import describe_output_artifacts
+        artifacts = [
+            *describe_output_artifacts(urls, 'image', user_id, OUTPUT_DIR),
+            *describe_output_artifacts(video_urls, 'video', user_id, OUTPUT_DIR),
+        ]
+        if artifacts:
+            message["artifacts"] = artifacts
     message.pop("pending_generation", None)
     if error and not urls and not video_urls:
         message["generation_error"] = str(error)[:300]
@@ -2816,7 +2866,7 @@ _conversation_list_cache = {}
 
 def list_conversations(user_id, persona_id="", *, archived=False):
     def visible(records):
-        return [item for item in records if item.get("persona_id", "") == persona_id
+        return [item for item in records if (persona_id is None or item.get("persona_id", "") == persona_id)
                 and bool(item.get("archived_at")) == archived]
     directory = user_dir(user_id)
     signature = []
@@ -2863,6 +2913,12 @@ def list_conversations(user_id, persona_id="", *, archived=False):
             summary["persona_id"] = data["persona_id"]
         if data.get("archived_at"):
             summary["archived_at"] = data["archived_at"]
+        # 分支会话在列表里标出来源与层级，前端据此显示 ↳
+        if data.get("parent_id"):
+            summary["parent_id"] = data["parent_id"]
+            summary["branch_depth"] = data.get("branch_depth") or 1
+            if data.get("branch_at") is not None:
+                summary["branch_at"] = data["branch_at"]
         summaries[filename] = (stamp, summary)
         records.append(summary)
     records.sort(key=lambda item: item["updated_at"], reverse=True)
@@ -3696,7 +3752,7 @@ async def _gen_gemini(client, base_url, api_key, model, prompt, size, quality, r
     return extract_image_from_chat(raw), raw
 
 
-async def _gen_webai2api(client, prov, model, prompt, size, refs, generation_params=None, on_progress=None):
+async def _gen_webai2api(client, prov, model, prompt, size, refs, generation_params=None, on_progress=None, as_video=False):
     from tools.webai_gateway import image_results
     content = [{"type": "text", "text": prompt}]
     for ref in refs:
@@ -3760,6 +3816,13 @@ async def _gen_webai2api(client, prov, model, prompt, size, refs, generation_par
             timeout=httpx.Timeout(900.0, connect=20.0))
         response.raise_for_status()
         raw = response.json()
+    if as_video:
+        from tools.webai_gateway import video_results
+        videos = video_results(raw, prov["base_url"])
+        if not videos:
+            raise HTTPException(status_code=502, detail="网页视频模型没有返回视频，请检查登录状态、平台额度或更换视频模型")
+        raw["_webai_videos"] = videos
+        return videos[0], raw
     images = image_results(raw, prov["base_url"])
     if not images:
         raise HTTPException(status_code=502, detail="网页模型没有返回图片，请检查登录状态、平台额度或更换生图模型")
@@ -9507,6 +9570,11 @@ async def build_online_image_result(payload: OnlineImageRequest, username: str =
         on_progress({'source': 'local', 'stage': 'awaiting_provider', 'progress': None})
     try:
         image_data, raw = await generate_ai_image(payload.prompt, payload.size, payload.quality, model, refs, protocol=payload.protocol, provider_id=provider_id, provider=prov, image_request_mode=mode, generation_params=payload.generation_params, on_progress=on_progress)
+        if username:
+            from core.agent_usage import UsageContext
+            usage = UsageContext(USER_DATA_DIR, account_dirname(username), 'online', payload.conversation_id,
+                                 provider=provider_id)
+            await usage.record_async(model, raw.get('usage') if isinstance(raw, dict) else None, tool='image_generate')
         if on_progress:
             on_progress({'source': 'local', 'stage': 'saving', 'progress': None})
         # 落盘交给 media_paths：output/{owner}/{type}/{feature}/{date}/
@@ -9543,9 +9611,14 @@ async def build_online_image_result(payload: OnlineImageRequest, username: str =
         if type(status_code) is not int or not 400 <= status_code <= 599:
             status_code = 500
         raise HTTPException(status_code=status_code, detail="生图失败，请检查平台配置或稍后重试。") from exc
+    from core.unified_asset_storage import describe_output_artifacts
+    artifacts = describe_output_artifacts(
+        local_images, "image", account_dirname(username), OUTPUT_DIR,
+    ) if username else []
     return {
         "prompt": payload.prompt,
         "images": local_images,
+        "artifacts": artifacts,
         "timestamp": time.time() * 1000,
         "type": online_feature,
         "model": model,
@@ -9582,6 +9655,7 @@ from routers import canvas_comfy, proxy_download, workflows_legacy, animadex, ch
 from routers import media_ops, ideogram4, restart, interrogate
 from routers.desktop_overlay import router as desktop_overlay_router
 from routers import online_gen, output_zip, user_assets
+from routers import party_chat
 from routers import training
 # 游戏工作台与 MCP 画布助手：game_projects 必须排在其余 game 模块之前，
 # 因为 game_* 模块在导入期会 importlib.import_module('routers.game_projects')，
@@ -9591,13 +9665,17 @@ from routers import game_workspace, game_testing, game_code_candidates
 from routers import game_development_tasks, game_native_runtime, game_model3d, model3d_viewer, game_audio, rodin3d
 from routers import game_node_assets, mcp_tools, agent_runs, generation_dashboard
 from routers import dcc_bridge
-from routers import ability_packs
 from routers import materials
 from routers import model_availability
+from routers import channels as channels_router
+from routers import devices as devices_router
+from routers import webai2api
 
 app.include_router(auth)
 app.include_router(canvases)
 app.include_router(comfyui)
+app.include_router(webai2api.router)
+app.include_router(webai2api.proxy_router)
 app.include_router(jimeng)
 app.include_router(runninghub)
 app.include_router(tts)
@@ -9613,6 +9691,9 @@ app.include_router(poster)
 app.include_router(translate)
 app.include_router(prompt_dict)
 app.include_router(chat)
+app.include_router(party_chat.router)
+app.include_router(channels_router.router)
+app.include_router(devices_router.router)
 app.include_router(history)
 app.include_router(gallery)
 app.include_router(smart_prompt)
@@ -9663,7 +9744,8 @@ app.include_router(mcp_router)
 app.include_router(agent_runs)
 app.include_router(generation_dashboard)
 app.include_router(dcc_bridge)
-app.include_router(ability_packs)
+from routers.ability_packs import router as ability_packs_router
+app.include_router(ability_packs_router)
 from routers import persona_system
 app.include_router(persona_system.router)
 from routers import persona_visual
@@ -9686,6 +9768,14 @@ from routers import tripo_studio, user_data, data_lifecycle
 app.include_router(tripo_studio)
 app.include_router(user_data)
 app.include_router(data_lifecycle)
+
+# Read-only capability catalog for 设置 → 能力目录.
+from routers import capabilities as capability_router
+app.include_router(capability_router.router)
+
+# 精灵集：动作视频 → 抽帧抠像对齐 → 图集与引擎导出（/api/sprite-forge）
+from routers import sprite_forge as sprite_forge_router
+app.include_router(sprite_forge_router.router)
 
 if __name__ == "__main__":
     import uvicorn

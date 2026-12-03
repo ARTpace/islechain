@@ -81,7 +81,7 @@ class VideoTaskTests(unittest.IsolatedAsyncioTestCase):
     def test_finish_keeps_image_and_video_urls_separate(self):
         conversation={'messages':[{'id':'m','image_urls':['/output/image.png'],'pending_generation':{}}]}
         saved=[]
-        scope=load_functions('main.py',{'finish_chat_generation'},dict(account_dirname=lambda:'alice',load_conversation=lambda *a:conversation,save_conversation=lambda *a:saved.append(a),now_ms=lambda:1))
+        scope=load_functions('main.py',{'finish_chat_generation'},dict(account_dirname=lambda:'alice',load_conversation=lambda *a:conversation,save_conversation=lambda *a:saved.append(a),now_ms=lambda:1,OUTPUT_DIR='.'))
         scope['finish_chat_generation']('c','m',videos=['/output/video.mp4'],user_id='alice')
         message=conversation['messages'][0]
         self.assertEqual(message['image_urls'],['/output/image.png'])

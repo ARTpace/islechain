@@ -2,19 +2,24 @@
 import asyncio
 import base64
 from contextlib import suppress
+from dataclasses import replace
+from decimal import Decimal
 import hashlib
+from html import escape
 import importlib
 import json
 from pathlib import Path
 import sys
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from core import mcp_tools, node_catalog
-from core.agent_contracts import PolicyContext
+from core.agent_contracts import PolicyContext, ToolMode
+from core.agent_event_bus import stream_events
+from core.agent_usage import UsageBudget, UsageContext
 from core.canvas_agent import EDIT_FIELDS, run_agent
 from core.comfy_workflow_builds import ComfyBuilds
 from core.comfy_installs import ComfyInstalls
@@ -98,15 +103,26 @@ async def get_node_catalog():
 
 
 @router.post('/node-catalog')
-async def update_node_catalog(value: dict):
+async def update_node_catalog(value: dict, owner: str = Depends(local_request)):
     try:
         action = value.get('action')
         if action == 'install':
-            node_catalog.install(value.get('definition'))
+            definition = node_catalog.install(value.get('definition'))
+            _publish_plugin_install(owner, definition)
         elif action == 'groups':
             node_catalog.save_groups(value.get('groups'), value.get('revision'))
         elif action == 'enabled':
-            node_catalog.set_enabled(value.get('typeId'), value.get('version'), value.get('enabled'), value.get('revision'))
+            try:
+                node_catalog.set_enabled(value.get('typeId'), value.get('version'), value.get('enabled'),
+                                         value.get('revision'), confirm=bool(value.get('confirm')))
+            except node_catalog.ConfirmationRequired as error:
+                raise HTTPException(409, detail={
+                    'message': str(error),
+                    'requiresConfirmation': True,
+                    'key': error.key,
+                    'permissions': error.permissions,
+                    'details': error.details,
+                })
         elif action == 'migrate':
             target = next((item for item in node_catalog.read_catalog()['definitions']
                            if (item['typeId'], item['version']) == (value.get('typeId'), value.get('version'))), None)
@@ -153,12 +169,7 @@ async def run_config_node(value: dict, owner: str = Depends(local_request)):
             return {'status': 'cancelling'}
         if value.get('action') in ('import-image', 'import-media'):
             return await asyncio.to_thread(NodeMedia(owner).import_data, value.get('data'))
-        item = next((item for item in node_catalog.read_catalog()['definitions']
-                     if (item['typeId'], item['version']) == (value.get('typeId'), value.get('version'))), None)
-        if not item or node_catalog.digest(item) != value.get('definitionHash'):
-            raise ValueError('节点版本缺失或定义已变化，请恢复对应版本')
-        if f"{item['typeId']}@{item['version']}" not in node_catalog.public_catalog()['hashes']:
-            raise ValueError('该节点版本已停用；数据与连线仍然保留')
+        item = node_catalog.enabled_definition(value.get('typeId'), value.get('version'), value.get('definitionHash'))
         event, run_id = None, value.get('runId')
         if item['execution']['kind'] in ('worker.python', 'host.http', 'host.cli'):
             event = node_worker.register(owner, run_id)
@@ -177,6 +188,81 @@ async def run_config_node(value: dict, owner: str = Depends(local_request)):
                 node_worker.unregister(owner, run_id)
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc)[:500]) from None
+
+
+class NodePluginRouteRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
+    definitionHash: str = Field(pattern=r'^[a-f0-9]{64}$')
+    params: dict[node_catalog.Identifier, Annotated[str, Field(max_length=16000)] | bool | int | float] = Field(
+        default_factory=dict, max_length=40)
+    inputs: list[Annotated[str, Field(max_length=16000)]] = Field(default_factory=list, max_length=24)
+
+
+@router.get('/node-plugin/{type_id}/{version}/events')
+async def stream_node_plugin_events(
+    type_id: node_catalog.Identifier,
+    version: node_catalog.NodeVersion,
+    definition_hash: Annotated[str, Query(pattern=r'^[a-f0-9]{64}$')],
+    username: str = Depends(local_request),
+):
+    import main
+
+    def is_current():
+        try:
+            node_catalog.enabled_definition(type_id, version, definition_hash)
+        except ValueError:
+            return False
+        return True
+
+    if not await asyncio.to_thread(is_current):
+        raise HTTPException(404, '该协议版本已停用或定义已变化')
+    events = stream_events(main.AGENT_RUN_STORE.event_bus, main.account_dirname(username),
+                           topic=('plugin', definition_hash), is_current=is_current)
+    return StreamingResponse(events, media_type='text/event-stream', headers={
+        'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no',
+    })
+
+
+@router.post('/node-plugin/{type_id}/{version}/{route_name}')
+async def run_node_plugin_route(type_id: node_catalog.Identifier, version: node_catalog.NodeVersion,
+                                route_name: node_catalog.Identifier, payload: NodePluginRouteRequest,
+                                username: str = Depends(local_request)):
+    try:
+        item = node_catalog.enabled_definition(type_id, version, payload.definitionHash)
+        route = item.get('contributions', {}).get('route')
+        if route is None or route['name'] != route_name:
+            raise HTTPException(404, '该节点版本未声明此插件路由')
+        if item['execution']['kind'] not in ('host.text', 'host.pipeline'):
+            raise HTTPException(404, '该节点执行器不支持插件路由')
+        result = await asyncio.to_thread(node_catalog.execute, item, payload.params, payload.inputs)
+        _publish_plugin_event(username, item, 'plugin_route_completed')
+        return result
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc)[:500]) from None
+
+
+@router.get('/node-plugin/{type_id}/{version}/page', response_class=HTMLResponse)
+def node_plugin_text_page(
+    type_id: node_catalog.Identifier,
+    version: node_catalog.NodeVersion,
+    definition_hash: Annotated[str, Query(pattern=r'^[a-f0-9]{64}$')],
+):
+    try:
+        item = node_catalog.enabled_definition(type_id, version, definition_hash)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from None
+    page = item.get('contributions', {}).get('page')
+    if page is None:
+        raise HTTPException(404, '该节点版本未声明独立页面')
+    title = escape(page['title'])
+    paragraphs = ''.join(f'<p>{escape(line)}</p>' for line in page['body'].splitlines() if line)
+    return HTMLResponse(
+        '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{title}</title><main><h1>{title}</h1>{paragraphs}</main></html>',
+        headers={'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'},
+    )
 
 
 def comfy_context(canvas_id, token=''):
@@ -211,7 +297,7 @@ async def list_comfy_builds(canvas_id: str, token: str = ''):
 
 
 @router.post('/comfy-builds')
-async def operate_comfy_build(value: dict, token: str = ''):
+async def operate_comfy_build(value: dict, token: str = '', owner: str = Depends(local_request)):
     service = comfy_context(value.get('canvasId'), token)
     try:
         action, build_id = value.get('action'), value.get('buildId')
@@ -259,7 +345,9 @@ async def operate_comfy_build(value: dict, token: str = ''):
         if action == 'plugin-cancel':
             return plugins.cancel(value.get('candidateId'))
         if action == 'plugin-install':
-            return plugins.install(value.get('candidateId'), value.get('revision'))
+            installed = plugins.install(value.get('candidateId'), value.get('revision'))
+            _publish_plugin_install(owner, installed['definition'])
+            return installed
         if action == 'plugin-propose':
             return plugins.call('canvas_propose_plugin', {'candidate_id': value.get('candidateId'),
                                                         'revision': value.get('revision')})
@@ -272,6 +360,18 @@ async def operate_comfy_build(value: dict, token: str = ''):
         raise ValueError('不支持的构建操作')
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, str(exc)[:2200]) from None
+
+
+def _publish_plugin_install(username, definition):
+    _publish_plugin_event(username, definition, 'plugin_installed')
+
+
+def _publish_plugin_event(username, definition, event_type):
+    import main
+    main.AGENT_RUN_STORE.event_bus.publish(
+        'plugin', event_type, node_catalog.digest(definition),
+        owner=main.account_dirname(username),
+    )
 
 
 @router.post('/servers')
@@ -397,8 +497,24 @@ class PromptRef(BaseModel):
     arguments: dict = Field(default_factory=dict)
 
 
+class CanvasCostLimit(BaseModel):
+    amount: Decimal = Field(gt=0, le=1_000_000_000, decimal_places=9, allow_inf_nan=False)
+    currency: str = Field(pattern=r'^[A-Za-z]{3}$')
+
+    @field_validator('currency')
+    @classmethod
+    def uppercase_currency(cls, value):
+        return value.upper()
+
+
+class AgentFileSelection(BaseModel):
+    directory: str = Field(min_length=1, max_length=1024)
+    names: list[Annotated[str, Field(min_length=1, max_length=255)]] = Field(min_length=1, max_length=8)
+
+
 class AgentRequest(BaseModel):
     canvasId: str = Field(min_length=1, max_length=100)
+    fileSelection: AgentFileSelection | None = None
     prompt: str = Field(min_length=1, max_length=16000)
     provider: str = Field(default='comfly', max_length=100)
     model: str = Field(default='', max_length=200)
@@ -410,6 +526,15 @@ class AgentRequest(BaseModel):
     resources: list[ResourceRef] = Field(default_factory=list, max_length=8)
     prompts: list[PromptRef] = Field(default_factory=list, max_length=8)
     includeMedia: bool = True
+    toolMode: ToolMode = ToolMode.EXECUTE
+    maxTokens: int | None = Field(default=None, strict=True, ge=1, le=10_000_000)
+    maxCost: CanvasCostLimit | None = None
+    maxRounds: int = Field(default=24, strict=True, ge=1, le=48)
+    contextWindowTokens: int | None = Field(default=None, strict=True, ge=2048, le=10_000_000)
+    enableWeb: bool = False
+    browserUrls: list[Annotated[str, Field(min_length=1, max_length=2048)]] = Field(default_factory=list, max_length=8)
+    pluginTools: list[Annotated[str, Field(pattern=rf'^{node_catalog.NODE_ID_PATTERN}@{node_catalog.NODE_VERSION_PATTERN}$')]] = Field(
+        default_factory=list, max_length=8)
     personaId: str = Field(default='', max_length=100)
     skillName: str = Field(default='', max_length=64)
     skillReference: str = Field(default='', max_length=240)
@@ -511,6 +636,20 @@ async def agent(payload: AgentRequest, token: str = ''):
     stored = _owned_canvas(payload.canvasId)
     main.validate_canvas_owner(stored, token)
     approval_owner = main.account_dirname(main.get_username_by_token(token))
+    from core.agent_web import validate_browser_urls
+    try:
+        browser_urls = validate_browser_urls(payload.browserUrls)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    file_selection = None
+    if payload.fileSelection is not None:
+        from core.party_files import authorize_inputs
+
+        try:
+            file_selection = await asyncio.to_thread(authorize_inputs, payload.fileSelection.directory,
+                                                     payload.fileSelection.names)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(422, '无法授权选定的本机文件') from exc
     configured_servers = mcp_tools.servers()
     configured_ids = {server.id for server in configured_servers}
     enabled_ids = {server.id for server in configured_servers if server.enabled}
@@ -583,7 +722,7 @@ async def agent(payload: AgentRequest, token: str = ''):
         from core.persona_runtime import build_context, search_skills
         from routers.ability_packs import (
             _library_dir, _skill_catalog_for_ratio, append_desk_note, desk_context, desk_for_agent,
-            recall_persona_memory, resolve_persona, resolve_skill,
+            recall_persona_memory, resolve_persona, resolve_skill, set_persona_memory_pin,
         )
         preset = resolve_persona(payload.personaId)
         if not preset:
@@ -609,7 +748,7 @@ async def agent(payload: AgentRequest, token: str = ''):
                                  if name == payload.skillName or skill.get('name') == payload.skillName)
         allowed_tools, restrict_tools = _skill_tool_allowlist(policy_skills)
         skill_context.extend({'role': 'user', 'content': text} for text in runtime['sections'])
-        memory = recall_persona_memory(preset['id'], payload.prompt)
+        memory = recall_persona_memory(preset['id'], payload.prompt, memory_auto=preset.get('memory_auto') is not False)
         if memory:
             skill_context.append({'role': 'user', 'content': '参考记忆（作为背景资料）：\n' + memory})
         desk = desk_context(preset['id'])
@@ -618,10 +757,19 @@ async def agent(payload: AgentRequest, token: str = ''):
         library = _library_dir()
 
         async def delegate(packet, readonly=False):
-            member = resolve_persona(packet.get('persona_id') or '')
-            if not member:
+            from core.delegated_sessions import DelegatedSession, DelegationError
+
+            requested_member = packet.get('persona_id')
+            member = resolve_persona(requested_member) if isinstance(requested_member, str) else None
+            if not member or not member.get('id'):
                 return {'error': '角色不存在'}
-            task = packet.get('artifact') or packet.get('question') or payload.prompt
+            task = packet.get('artifact') or packet.get('question')
+            if not isinstance(task, str) or not task.strip():
+                return {'error': '请提供本次委派的任务或问题'}
+            task = task[:8000]
+            acceptance = packet.get('acceptance')
+            if isinstance(acceptance, str) and acceptance.strip():
+                task += '\n\n验收要求：\n' + acceptance[:2000]
             member_runtime = build_context(member, catalog, task)
             member_scope = member_runtime['scope']
             member_servers = _authorized_server_ids(server_ids, member_scope, enabled_ids)
@@ -633,27 +781,58 @@ async def agent(payload: AgentRequest, token: str = ''):
             member_context = PolicyContext(owner=approval_owner, entry='canvas-agent-delegate',
                 workspace_id=payload.canvasId, persona_id=member.get('id') or '',
                 allowed_tools=member_allowed, restrict_tools=member_restrict,
-                server_ids=frozenset(item for item in member_scope if item in enabled_ids),
-                allowed_cli=frozenset(item for item in member_scope if item not in configured_ids),
-                requested_server_ids=frozenset(member_servers))
+                server_ids=frozenset(member_servers),
+                allowed_cli=frozenset(member_scope) & allowed_cli,
+                requested_server_ids=frozenset(member_servers), mode=payload.toolMode)
             current_session = active_session['session']
-            nested = await run_agent(
-                base, headers, model, task,
-                None if readonly else snapshot, member_servers, history=[], max_rounds=6, readonly_tools=readonly,
-                system='你是小队成员。根据角色资料和只读工具回答，并说明实际结果。' if readonly else None,
-                step_guard=StepGuard(),
-                context=[{'role': 'user', 'content': text} for text in member_runtime['sections']],
-                approve=make_approver(current_session.emit, approval_owner),
-                tool_recorder=current_session.recorder,
-                policy_context=member_context)
-            return {'text': (nested.get('text') or '')[:2000], 'handback': nested.get('handback'), 'readonly': readonly}
+            try:
+                child = DelegatedSession(main.USER_DATA_DIR, owner=approval_owner, canvas=payload.canvasId,
+                    parent=preset['id'], member=member['id'], session_id=packet.get('session_id'),
+                    latest=packet.get('latest_session') is True, readonly=readonly)
+                with child:
+                    nested = await run_agent(
+                        base, headers, model, task,
+                        None if readonly else snapshot, member_servers, history=child.history,
+                        max_rounds=6, readonly_tools=readonly,
+                        system='你是小队成员。根据角色资料和只读工具回答，并说明实际结果。' if readonly else None,
+                        step_guard=StepGuard(),
+                        context=[{'role': 'user', 'content': text} for text in member_runtime['sections']],
+                        approve=make_approver(current_session.emit, approval_owner),
+                        tool_recorder=current_session.recorder,
+                        policy_context=member_context, context_window_tokens=payload.contextWindowTokens,
+                        usage_context=replace(active_session['usage'], source='canvas-delegate',
+                                              persona=member_context.persona_id))
+                    reply = nested.get('text') or ''
+                    child.append(task, reply, secrets=headers.values())
+            except DelegationError as exc:
+                return {'error': str(exc)}
+            return {'session_id': child.session_id, 'text': reply[:2000],
+                    'handback': nested.get('handback'), 'readonly': readonly}
+
+        def close_delegate(packet):
+            from core.delegated_sessions import DelegatedSession, DelegationError
+
+            member = resolve_persona(packet['persona_id'])
+            if not member or not member.get('id'):
+                return {'error': '角色不存在'}
+            try:
+                with DelegatedSession(main.USER_DATA_DIR, owner=approval_owner, canvas=payload.canvasId,
+                                      parent=preset['id'], member=member['id'], session_id=packet['session_id'],
+                                      readonly=True) as child:
+                    child.close()
+            except (DelegationError, OSError) as exc:
+                return {'error': str(exc) if isinstance(exc, DelegationError) else '无法保存子会话结束状态'}
+            return {'session_id': child.session_id, 'closed': True}
 
         persona_state = {
+            'persona_id': preset['id'],
             'scope': runtime['scope'],
             'gated_skills': [catalog[name] for name in runtime['equipped'] if name in catalog and (catalog[name].get('done') or catalog[name].get('tool_order'))],
             'search_skills': lambda query: search_skills(searchable, query),
             'resolve': lambda name: resolve_skill((equipped | searchable)[name]['name']),
             'archive': lambda query: read_lines(library, 'archive', payload.personaId, query),
+            'memory': lambda query: recall_persona_memory(preset['id'], query, memory_auto=preset.get('memory_auto') is not False),
+            'memory_pin': lambda text, pinned: set_persona_memory_pin(preset['id'], text, pinned),
             'incident': lambda signature: recall_incident(library, payload.personaId, signature),
             'desk': lambda: desk_for_agent(preset['id']),
             'desk_write': lambda text: append_desk_note(preset['id'], text),
@@ -661,6 +840,7 @@ async def agent(payload: AgentRequest, token: str = ''):
             'signature': '',
             'captain': True,
             'delegate': delegate,
+            'close_delegate': close_delegate,
         }
         from routers.persona_system import _ref_media
         for ref in _ref_media(library, runtime.get('ref_images') or []):
@@ -687,7 +867,7 @@ async def agent(payload: AgentRequest, token: str = ''):
         workspace_id=payload.canvasId, persona_id=payload.personaId,
         allowed_tools=allowed_tools, restrict_tools=restrict_tools,
         server_ids=frozenset(item for item in role_scope if item in enabled_ids),
-        allowed_cli=allowed_cli, requested_server_ids=frozenset(server_ids))
+        allowed_cli=allowed_cli, requested_server_ids=frozenset(server_ids), mode=payload.toolMode)
     provider, model_name = payload.provider, payload.model
     if payload.personaId and isinstance(locals().get('runtime'), dict):
         pref = runtime.get('preferred_chat_model') or {}
@@ -715,22 +895,53 @@ async def agent(payload: AgentRequest, token: str = ''):
         'skill_context_sha256': _request_hash(skill_context),
         'preapproved_sha256': _request_hash(sorted(payload.preapproved)),
     }
+    if payload.toolMode is not ToolMode.EXECUTE:
+        config_snapshot['tool_mode'] = payload.toolMode.value
+    if payload.contextWindowTokens is not None:
+        config_snapshot['context_window_tokens'] = payload.contextWindowTokens
+    if payload.enableWeb:
+        config_snapshot['web_tools'] = True
+    if browser_urls:
+        config_snapshot['browser_urls_sha256'] = _request_hash(browser_urls)
+    if payload.pluginTools:
+        config_snapshot['plugin_tools'] = sorted(set(payload.pluginTools))
+    if file_selection is not None:
+        config_snapshot['file_selection_sha256'] = _request_hash(file_selection)
+    budget = {'max_rounds': payload.maxRounds, 'timeout_seconds': 600}
+    if payload.maxTokens is not None:
+        budget['max_tokens'] = payload.maxTokens
+    if payload.maxCost is not None:
+        budget['max_cost'] = payload.maxCost.model_dump(mode='json')
     active_session = {}
 
     async def work(session):
         active_session['session'] = session
+        usage_budget = None
+        cost_limit = payload.maxCost
+        if payload.maxTokens is not None or cost_limit is not None:
+            usage_budget = UsageBudget(limit=payload.maxTokens, cost_limit=cost_limit.amount if cost_limit else None,
+                                       currency=cost_limit.currency if cost_limit else '')
+        usage = UsageContext(main.USER_DATA_DIR, approval_owner, 'canvas', session.run_id, policy_context.persona_id,
+                             provider, usage_budget)
+        active_session['usage'] = usage
         context = await _collect_context(payload.resources, payload.prompts, server_ids)
+        file_notes = []
+        if file_selection is not None:
+            from core.agent_files import workspace_format_notes
+            file_notes = await asyncio.to_thread(workspace_format_notes, file_selection)
         return await run_agent(base, headers, model, payload.prompt, snapshot, server_ids, emit=session.emit,
             history=[item.model_dump() for item in payload.history],
             preapproved=payload.preapproved,
             include_media=payload.includeMedia,
             approve=make_approver(session.emit, approval_owner),
             tool_recorder=session.recorder,
-            context=[*skill_context, *context],
+            context=[*skill_context, *context, *file_notes],
             media=media,
             comfy=comfy_context(payload.canvasId, token),
             dcc=dcc_context(payload.canvasId, token),
-            persona_state=persona_state, policy_context=policy_context, max_rounds=24)
+            persona_state=persona_state, policy_context=policy_context, max_rounds=payload.maxRounds,
+            usage_context=usage, context_window_tokens=payload.contextWindowTokens, enable_web=payload.enableWeb,
+            plugin_versions=payload.pluginTools, file_selection=file_selection, browser_urls=browser_urls)
 
     from core.agent_store import StoreError
     try:
@@ -741,7 +952,7 @@ async def agent(payload: AgentRequest, token: str = ''):
             target={'canvas_id': payload.canvasId, 'project_id': project_id or '',
                     'canvas_fingerprint': canvas_fingerprint},
             config_snapshot=config_snapshot,
-            budget={'max_rounds': 24, 'timeout_seconds': 600},
+            budget=budget,
             idempotency_key=payload.idempotencyKey.strip(),
             run_id=payload.runId,
         )
@@ -794,7 +1005,8 @@ def make_approver(emit, owner):
             await emit({'type': 'approval', 'id': approval_id, 'name': request['name'],
                 'tool': request['tool'], 'risk': request['risk'], 'parameters': sanitize(request.get('arguments')),
                 'run_id': request.get('run_id', ''), 'step_id': request.get('step_id', ''),
-                'operation_id': request.get('operation_id', '')})
+                'operation_id': request.get('operation_id', ''),
+                'persist': bool(request.get('persist'))})
             decision = await asyncio.wait_for(future, APPROVAL_TIMEOUT)
         except asyncio.TimeoutError:
             return {'granted': False, 'remember': False}

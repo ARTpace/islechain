@@ -63,16 +63,17 @@ assert.match(PAGE_SOURCE, /tool\.ok \? '已装' : '未装'/, '状态词精简');
 assert.match(PAGE_SOURCE, /skill-slot-remove/, '装备移除也走两段式删除');
 assert.match(PAGE_SOURCE, /raw\.server_ids = .*filter/, '移除会从角色配置摘掉能力包 id');
 
-// 4. 档案页：删掉常驻说明，三行事实改成等高信息卡
-assert.ok(!/由角色自己维护，不需要你填写<\/small>|rulesNote/.test(PAGE_SOURCE), '两处解释性副标题已移除');
-assert.match(PAGE_SOURCE, /<h3 title="由角色自己维护/, '完整解释改挂 title');
-assert.match(PAGE_SOURCE, /<h3 title="你能改的部分：它必须遵守什么">角色规则<\/h3>/, '规则说明改挂 title');
+// 4. 档案页：名称在标题栏改，简介/分类/标签由 AI 生成，不再逐项输入
+assert.match(PAGE_SOURCE, /function editHeroName\(p, title\)/, '名称就地编辑集中在 editHeroName');
+assert.match(PAGE_SOURCE, /title\.onclick = \(\) => editHeroName\(p, title\)/, '标题栏点击即改名');
+assert.match(PAGE_SOURCE, /hero-name-input/, '编辑态是标题同尺寸的输入框');
+assert.ok(!/renderProfileTab|sheetField\(/.test(PAGE_SOURCE), '名称/分类/简介/标签的输入卡片已下线');
+assert.match(PAGE_SOURCE, /AI 按角色指令生成/, '概览标明内容由 AI 推导');
+assert.match(PAGE_SOURCE, /role-auto-intro/, '简介只做两行展示');
+assert.match(PAGE_SOURCE, /role-auto-cat/, '分类以胶囊显示');
+assert.match(PAGE_SOURCE, /role-auto-tag/, '标签以胶囊显示');
 assert.match(PAGE_SOURCE, /cell\.textContent = value \|\| '—'/, '空值用极短符号');
 assert.match(PAGE_SOURCE, /cell\.title = value \|\| '尚未生成'/, '完整值挂 title');
-assert.match(PAGE_SOURCE, /\.dossier-facts \{ display:grid; gap:6px/, '档案事实每项独占一行');
-assert.match(PAGE_SOURCE, /\.dossier-row \{ display:flex; align-items:center/, '标签与值放在同一行');
-assert.match(PAGE_SOURCE, /\.dossier-key \{ flex:none; width:36px/, '标签定宽，不挤压值');
-assert.match(PAGE_SOURCE, /\.dossier-val \{[^}]*text-overflow:ellipsis/s, '值单行省略不改变卡片尺寸');
 
 // 5. 记忆页：文案精简、checkbox 换开关、按钮右对齐、空态提示
 assert.match(PAGE_SOURCE, /placeholder="写点要记住的"/, '记忆输入提示压短');
@@ -110,14 +111,21 @@ assert.match(PAGE_SOURCE, /back\.classList\.add\('detail-action'\)/, '返回按�
 assert.match(PAGE_SOURCE, /topActions\.append\(primary\)/, '离开详情页按钮自动归位顶栏');
 assert.match(PAGE_SOURCE, /\.detail-actions \{ display:flex/, 'hero 图标组有布局');
 
-// 9. 内容区：不折叠、过长滚动、工作规范与交付验收合成一个参数框
+// 9. 内容区：自动档案（右边内嵌风格雷达）+ 角色指令 + 角色规则，两块参数都常驻展开
 const setupSrc = extractFunction(PAGE_SOURCE, 'renderSetup');
-assert.ok(!/createElement\('details'\)|<summary/.test(setupSrc), '档案页不再有折叠项');
-assert.equal((setupSrc.match(/createElement\('textarea'\)/g) || []).length, 1, '规则合并成唯一参数框');
+assert.equal((setupSrc.match(/createElement\('details'\)/g) || []).length, 0, '档案页不再有折叠项');
+assert.equal((setupSrc.match(/createElement\('textarea'\)/g) || []).length, 2, '只剩角色指令与角色规则两个参数框');
 assert.match(setupSrc, /area\.value = String\(p\.standards \|\| ''\) \+ String\(p\.acceptance \|\| ''\)/, '两个旧字段拼接显示');
 assert.match(setupSrc, /p\.standards = text\.slice\(0, 4000\)/, '合并文本按单字段上限切回，不改后端契约');
-assert.match(PAGE_SOURCE, /\.dossier-scroll \{ max-height:180px; overflow-y:auto/, '角色指令过长用滚动轴');
-assert.match(PAGE_SOURCE, /\.dossier-rule-area \{[^}]*max-height:260px; overflow-y:auto/s, '规则框过长也用滚动轴');
+assert.match(setupSrc, /role-style/, '风格雷达放进自动档案右侧');
+assert.match(setupSrc, /renderStyleRadar\(/, '风格改用雷达控件，不再是一行行滑条');
+assert.match(setupSrc, /\[data-traits-ai\]/, '权重可交给 AI 生成');
+assert.ok(!/工作风格|renderStyleTab/.test(PAGE_SOURCE), '旧滑条面板已下线');
+assert.match(PAGE_SOURCE, /function renderStyleRadar\(/, '雷达自绘 + 拖动');
+assert.match(PAGE_SOURCE, /p\.traits\[index\] = Math\.round\(Math\.max\(-1, Math\.min\(1, t\)\) \* 50 \+ 50\)/, '拖动按轴投影换算成 0-100');
+assert.match(PAGE_SOURCE, /runProfileDigest\(p, ui, \{auto: true\}\)/, '改完指令立刻重算简介/分类/标签');
+assert.match(PAGE_SOURCE, /runProfileDigest\(p, ui, \{auto: true, silent: true\}\)/, '首次进入缺简介时静默补齐');
+assert.match(PAGE_SOURCE, /profile\/digest/, '走角色简介生成接口');
 assert.ok(!/dossier-brief|yuan-chip|identityRow|renderPromptTab/.test(PAGE_SOURCE), '影子 UI 与死样式已清理');
 
 // 10. 点卡片进详情：按钮先被移进尚未插入文档的 hero，getElementById 返回 null，

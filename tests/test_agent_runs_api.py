@@ -23,6 +23,32 @@ class AgentRunsApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         await self.manager.shutdown()
 
+    async def test_combined_list_and_party_steps_respect_account(self):
+        import main
+        from core import party_engine
+        agent_runs = import_module("routers.agent_runs")
+
+        own_id, private_id = "a" * 32, "b" * 32
+        self.manager.store.create_run("owner", "canvas-agent", run_id="canvas")
+        with (patch.object(main, "AGENT_RUN_MANAGER", self.manager),
+              patch.object(main, "account_dirname", return_value="owner"),
+              patch.object(main, "ability_path", side_effect=lambda key: Path(self.temporary.name) / key)):
+            for run_id, account in ((own_id, "owner"), (private_id, "other")):
+                party_engine.save_run(main, {
+                    "id": run_id, "created_at": 1000, "status": "done", "options": {"account": account},
+                    "steps": [{"id": "step-1", "title": "Review", "status": "done", "result": "private details"}],
+                })
+            combined = await agent_runs.list_runs(limit=10, include_party=True)
+            self.assertEqual([row["run_id"] for row in combined["runs"]], ["canvas", own_id])
+            filtered = await agent_runs.list_runs(status="succeeded", limit=10, include_party=True)
+            self.assertEqual([row["run_id"] for row in filtered["runs"]], [own_id])
+            result = await agent_runs.get_run_events(own_id, after=1, limit=10, source="party")
+            self.assertEqual(result["events"], [{"type": "party_step", "step_id": "step-1", "name": "Review",
+                                                "status": "done", "cursor": 2}])
+            with self.assertRaises(HTTPException) as missing:
+                await agent_runs.get_run_events(private_id, after=0, limit=10, source="party")
+            self.assertEqual(missing.exception.status_code, 404)
+
     async def test_queries_events_cancel_and_owner_isolation(self):
         import main
         agent_runs = import_module("routers.agent_runs")

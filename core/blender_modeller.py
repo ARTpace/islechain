@@ -1,7 +1,7 @@
 """AI 在 Blender 里现场建模，产物落回作业目录。
 
 节点执行时用户不在旁边，所以审批按白名单走：只放行读场景、跑代码、截图，
-联网生成和资产导入一律拒绝。这条边界不靠模型自觉，靠 approve 回调硬挡。
+联网生成和资产导入一律拒绝。共享工具网关在展示和执行时核对允许的 Blender 工具。
 """
 
 import asyncio
@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from core import blender_skills, dcc_bridge, glb_stats
+from core.agent_contracts import PolicyContext
 
 STATUS_BUILDING = 'building'
 STATUS_DONE = 'produced'
@@ -612,17 +613,16 @@ async def build(job_id, prompt, base, headers, model, preset=None, skill_id='', 
         elif kind == 'progress':
             log(job, item.get('message', ''))
 
-    async def approve(request):
-        # Anything outside ALLOWED reaches this callback; refusing here stops the
-        # call from ever touching Blender, and tells the model why.
-        return {'granted': False}
-
     from core.canvas_agent import run_agent
 
+    allowed = frozenset(ALLOWED)
+    policy = PolicyContext(owner=job.get('owner') or 'blender-local', entry='blender-model',
+                           workspace_id=job.get('canvasId') or '', allowed_tools=allowed, restrict_tools=True,
+                           server_ids=frozenset({'blender'}), requested_server_ids=frozenset({'blender'}))
     try:
         result = await asyncio.wait_for(run_agent(
-            base, headers, model, text, {'nodes': [], 'connections': []}, ['blender'],
-            emit=emit, approve=approve, preapproved=set(ALLOWED), include_media=True,
+            base, headers, model, text, None, ['blender'],
+            emit=emit, policy_context=policy, preapproved=allowed, include_media=True,
             media=refs, max_rounds=BUILD_ROUNDS,
         ), timeout=900)
     except asyncio.TimeoutError:

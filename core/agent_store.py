@@ -24,6 +24,7 @@ from core.agent_contracts import (
     ToolCallRecord,
     ToolCallStatus,
 )
+from core.agent_event_bus import AgentEventBus
 from core.json_store import atomic_write_json
 
 
@@ -82,6 +83,7 @@ class AgentStore:
         except (OSError, RuntimeError, TypeError, ValueError) as error:
             raise StoreError("无效的运行数据根目录") from error
         self._lock = threading.RLock()
+        self.event_bus = AgentEventBus()
 
     @staticmethod
     def _owner(owner) -> str:
@@ -858,7 +860,7 @@ class AgentStore:
         event_type = self._text(event_type, "event_type")
         payload = self._json_value({} if payload is None else payload, "payload")
         with self._lock:
-            _, directory, _ = self._require_run(run_id, owner)
+            run, directory, _ = self._require_run(run_id, owner)
             path = self._checked_path(directory / "events.ndjson")
             _, cursor = self._scan_events(path, run_id, after=2**63 - 1, limit=0)
             event = {
@@ -883,6 +885,7 @@ class AgentStore:
                     os.fsync(stream.fileno())
             except OSError as error:
                 raise StoreError("无法追加事件") from error
+            self.event_bus.publish('run', 'run_updated', run_id, owner=run.owner, cursor=event['cursor'])
             return cursor + 1
 
     def read_events(
@@ -1025,10 +1028,20 @@ class AgentStore:
 
             now = time.time()
             for record, directory, calls in prepared:
+                dispatched = [call for call in calls if call.status == ToolCallStatus.DISPATCHED]
+                for call in dispatched:
+                    call.status = ToolCallStatus.UNKNOWN
+                    call.updated_at = now
+                    call.result_summary = {'status': 'unknown', 'error_code': 'process_interrupted',
+                                           'summary': '进程中断，工具执行结果待核对', 'side_effect': 'unknown'}
+                    path = directory / 'tool-calls' / f'{call.call_id}.json'
+                    self._write_json(path, call.to_dict())
+
                 changed = False
                 if record.status in {RunStatus.QUEUED, RunStatus.RUNNING}:
                     record.status = RunStatus.INTERRUPTED
                     record.updated_at = now
+                    record.report.update(error_code='process_interrupted', resume_required=True)
                     changed = True
                 elif record.status == RunStatus.CANCELLING:
                     record.status = RunStatus.CANCELLED
@@ -1037,11 +1050,9 @@ class AgentStore:
                 if changed:
                     self._write_run(directory, record)
                     recovered.append(record)
-
-                for call in calls:
-                    if call.status == ToolCallStatus.DISPATCHED:
-                        call.status = ToolCallStatus.UNKNOWN
-                        call.updated_at = now
-                        path = directory / "tool-calls" / f"{call.call_id}.json"
-                        self._write_json(path, call.to_dict())
+                    event_type = 'run_interrupted' if record.status is RunStatus.INTERRUPTED else 'run_cancelled'
+                    self.append_event(record.run_id, event_type, {
+                        'status': record.status.value, 'reason': 'process_interrupted',
+                        'unconfirmed_calls': sum(call.status is ToolCallStatus.UNKNOWN for call in calls),
+                    }, owner=record.owner)
         return recovered

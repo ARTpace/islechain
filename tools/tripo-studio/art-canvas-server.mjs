@@ -16,6 +16,10 @@ const server=createServer((req,res)=>{
   res.setHeader('content-type','text/javascript; charset=utf-8');res.setHeader('cache-control','no-cache')
   return res.end(req.method==='HEAD'?'':readFileSync(new URL('./plugin/shared/'+shared[1],import.meta.url)))
  }
+ if(req.url==='/tripo-studio/client-src/local-api.js'&&['GET','HEAD'].includes(req.method)){
+  res.setHeader('content-type','text/javascript; charset=utf-8');res.setHeader('cache-control','no-cache')
+  return res.end(req.method==='HEAD'?'':readFileSync(new URL('./plugin/client-src/local-api.js',import.meta.url)))
+ }
  if(req.url==='/tripo-studio/'||req.url==='/tripo-studio/app.js'){
   res.setHeader('content-type',req.url.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8')
   res.setHeader('cache-control','no-cache');return res.end(req.url.endsWith('.js')?script:html)

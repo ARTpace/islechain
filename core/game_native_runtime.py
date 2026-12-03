@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import socket
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -133,12 +134,70 @@ def export_source(workspace):
     return output.getvalue()
 
 
-def create_session(workspace, parent_session_id=None):
+def git(root, *args, allowed=(0,)):
+    try:
+        result = subprocess.run(
+            ['git', '-C', str(root), '-c', 'core.hooksPath=' + os.devnull, *args],
+            capture_output=True, timeout=20, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(422, '无法运行 Git，请检查本机 Git 和仓库路径') from exc
+    if result.returncode not in allowed:
+        raise HTTPException(422, result.stderr.decode('utf-8', 'replace').strip()[:1200] or 'Git 操作失败')
+    return result.stdout
+
+
+def repository_diff(root, base):
+    diff = git(root, 'diff', '--no-ext-diff', '--no-textconv', base, '--')
+    for path in git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0'):
+        if path:
+            diff += git(root, 'diff', '--no-ext-diff', '--no-textconv', '--no-index', '--',
+                        os.devnull, './' + os.fsdecode(path), allowed=(0, 1))
+        if len(diff) > MAX_TOTAL:
+            raise HTTPException(413, 'Git 差异超过审阅容量')
+    return diff.decode('utf-8', 'replace')
+
+
+def review_files(root, base):
+    tracked = git(root, 'diff', '--name-only', '-z', '--no-renames', base, '--').split(b'\0')
+    untracked = git(root, 'ls-files', '--others', '--exclude-standard', '-z').split(b'\0')
+    files = []
+    size = 0
+    for paths, new in ((tracked, False), (untracked, True)):
+        for raw in filter(None, paths):
+            path = os.fsdecode(raw)
+            args = ('--no-index', '--', os.devnull, './' + path) if new else (
+                '--no-renames', base, '--', path)
+            diff = git(root, '--literal-pathspecs', 'diff', '--no-ext-diff', '--no-textconv',
+                       *args, allowed=(0, 1) if new else (0,))
+            size += len(diff)
+            if size > MAX_TOTAL or len(files) >= MAX_FILES:
+                raise HTTPException(413, 'Git 差异超过审阅容量')
+            files.append(dict(path=path, diff=diff.decode('utf-8', 'replace'), revision=digest(diff)))
+    return files
+
+
+def create_session(workspace, parent_session_id=None, repository_path=None, *, git_base=None, git_ref='HEAD'):
     require_enabled(workspace)
-    state, files = workspace.current()
-    if len(list(workspace.path('native-sessions').glob('*/session.json'))) >= 20:
+    if sum(not json.loads(path.read_bytes()).get('archived')
+           for path in workspace.path('native-sessions').glob('*/session.json')) >= 20:
         raise HTTPException(413, '本机工程会话达到20个，不自动删除历史')
     sid = uid('native')
+    if repository_path:
+        repo = Path(repository_path).expanduser()
+        if not repo.is_absolute() or not repo.is_dir():
+            raise HTTPException(422, '请选择本机 Git 仓库的绝对路径')
+        root = Path(git(repo, 'rev-parse', '--show-toplevel').decode('utf-8').strip())
+        base = git_base or git(root, 'rev-parse', '--verify', '--end-of-options',
+                               git_ref + '^{commit}').decode('ascii').strip()
+        destination = workspace.path(f'native-sessions/{sid}/project')
+        branch = f'islechain/{sid}'
+        git(root, 'worktree', 'add', '--no-track', '-b', branch, str(destination), base)
+        session = dict(sessionId=sid, createdAt=time.time(), projectRevision=workspace.project.revision,
+                       repositoryPath=str(root), gitBase=base, gitBranch=branch, branchLabel=branch)
+        atomic_write(session_path(workspace, sid), json_bytes(session))
+        return session
+    state, files = workspace.current()
     for name, raw in files.items():
         if any(part in SKIP or part.startswith('.env') for part in Path(name).parts):
             raise HTTPException(422, '工程包含不允许复制的缓存或凭据文件')
@@ -172,6 +231,21 @@ def install_template(workspace, base):
     return workspace.patch(base, [dict(path=name, content=text, baseHash=None) for name,text in additions.items()], True)
 
 
+ACTIVE_RUNS = ('starting', 'running', 'stopping')
+
+
+def run_lock(run):
+    if run['operation'] in ('dev', 'preview'):
+        return 'server.lock'
+    if run.get('parallelSession'):
+        return f"native-{run['sessionId']}.lock"
+    return 'worker.lock'
+
+
+def worker_key(workspace, run):
+    return (str(workspace.root), run['sessionId'], run['runId'])
+
+
 class NativeRuntime:
     def __init__(self):
         self.workers = {}
@@ -184,14 +258,15 @@ class NativeRuntime:
     def list(self, workspace):
         runs = [json.loads(p.read_bytes()) for p in workspace.path('native-runs').glob('*/run.json')]
         workspace.path('development-tasks').mkdir(parents=True, exist_ok=True)
-        for server in (False,True):
+        active = [run for run in runs if run['status'] in ACTIVE_RUNS]
+        for name in {run_lock(run) for run in active}:
             try:
-                lock = project_lock(workspace,'server.lock' if server else 'worker.lock')
+                lock = project_lock(workspace, name)
             except HTTPException:
                 continue
             try:
-                for run in runs:
-                    if (run['operation'] in ('dev','preview')) == server and run['status'] in ('starting','running','stopping'):
+                for run in active:
+                    if run_lock(run) == name:
                         run.update(status='interrupted', message='执行进程已退出，不自动重放命令')
                         self.save(workspace, run)
                         studio.finish_round(workspace,run)
@@ -201,7 +276,13 @@ class NativeRuntime:
 
     def start(self, workspace, session, operation, request_id, prompt='', model='', resume=False, agent='codex', plugin='', plugin_action=''):
         require_enabled(workspace)
-        check_session(workspace, session)
+        if session.get('archived'):
+            raise HTTPException(409, '请先恢复此 Git 副本')
+        if session.get('repositoryPath'):
+            if operation != 'agent' or plugin:
+                raise HTTPException(422, 'Git 工程副本支持 Agent 开发，构建和测试可交给该会话执行')
+        else:
+            check_session(workspace, session)
         existing = self.list(workspace)
         fingerprint = digest(json_bytes(dict(session=session['sessionId'], operation=operation, prompt=prompt, model=model, resume=resume,
                                             agent=agent,plugin=plugin,pluginAction=plugin_action)))
@@ -234,6 +315,11 @@ class NativeRuntime:
                 + '\n本机已启用工具：' + json.dumps(plugins.context(workspace),ensure_ascii=False)
                 + '\n本轮开发目标：' + (plugin+' 所绑定的本机工程；请修改该工程，而不是在当前副本新建网页游戏。' if plugin else '当前Web工程')
                 + '\n用户要求：' + prompt)
+            if session.get('repositoryPath'):
+                prompt = ('在当前 Git worktree 完成开发，检查改动并汇报实际测试结果。'
+                          '用户负责审阅、提交和推送。不要访问本任务无关的文件或凭据。'
+                          '\n之前对话：' + studio.handoff(workspace, session)
+                          + '\n用户要求：' + user_prompt)
         elif operation == 'plugin':
             from core.game_engine_plugins import command
             args = command(workspace,plugin,plugin_action,workspace.path('native-plugin-output/'+plugin))
@@ -247,14 +333,20 @@ class NativeRuntime:
                 port = listener.getsockname()[1]
             args += ['--','--host','127.0.0.1','--port',str(port),'--strictPort','--cors']
         workspace.path('development-tasks').mkdir(parents=True, exist_ok=True)
-        lock = project_lock(workspace,'server.lock' if operation in ('dev','preview') else 'worker.lock')
+        parallel_session = operation == 'agent' and not plugin
+        if operation not in ('dev', 'preview') and any(
+            run['sessionId'] == session['sessionId'] and run['status'] in ACTIVE_RUNS
+            and run['operation'] not in ('dev', 'preview') for run in existing
+        ):
+            raise HTTPException(409, '此工程副本已有任务正在执行')
         run = dict(runId=uid('native_run'), requestId=request_id, requestHash=fingerprint, sessionId=session['sessionId'],
             operation=operation, status='starting', createdAt=time.time(), log='', logTruncated=False, exitCode=None,
-            sourceManifest=workspace.manifest(sources(root)), port=port, serverReady=False,agent=agent,
-            plugin=plugin,pluginAction=plugin_action)
+            sourceManifest={} if session.get('repositoryPath') else workspace.manifest(sources(root)), port=port, serverReady=False,agent=agent,
+            plugin=plugin,pluginAction=plugin_action,parallelSession=parallel_session)
+        lock = project_lock(workspace, run_lock(run))
         try:
             if operation == 'agent':
-                run['roundId'] = studio.begin_round(workspace,session,sources(root),user_prompt,agent,model,run['runId'],plugin)
+                run['roundId'] = studio.begin_round(workspace,session,{} if session.get('repositoryPath') else sources(root),user_prompt,agent,model,run['runId'],plugin)
                 session.update(agent=agent,agentReady=False,targetPlugin=plugin)
                 atomic_write(session_path(workspace,session['sessionId']),json_bytes(session))
                 config = settings(workspace)
@@ -262,7 +354,7 @@ class NativeRuntime:
                 atomic_write(workspace.path('native-runtime.json'),json_bytes(config))
             self.save(workspace, run)
             worker = asyncio.create_task(self.run(workspace, root, run, args, prompt, lock))
-            self.workers[str(workspace.root)+('#server' if operation in ('dev','preview') else '#writer')] = worker
+            self.workers[worker_key(workspace, run)] = worker
         except BaseException:
             unlock(lock)
             raise
@@ -281,7 +373,7 @@ class NativeRuntime:
             tree = ProcessTree(process.pid)
             run.update(status='running', pid=process.pid)
             self.save(workspace, run)
-            process.stdin.write(json.dumps(dict(argv=args,stdin=prompt),ensure_ascii=False).encode('utf-8'))
+            process.stdin.write(json.dumps(dict(argv=args,stdin=prompt, codex=run['operation']=='agent' and run['agent']=='codex'),ensure_ascii=False).encode('utf-8'))
             await process.stdin.drain()
             process.stdin.close()
             async def collect():
@@ -377,11 +469,14 @@ class NativeRuntime:
                 self.save(workspace, run)
                 studio.finish_round(workspace,run)
             finally:
-                self.workers.pop(str(workspace.root)+('#server' if run['operation'] in ('dev','preview') else '#writer'), None)
+                self.workers.pop(worker_key(workspace, run), None)
                 unlock(lock)
 
-    async def stop(self, workspace):
-        workers = [worker for key,worker in self.workers.items() if key.startswith(str(workspace.root)+'#')]
+    async def stop(self, workspace, session_id=None):
+        workers = [
+            worker for (root, session, _), worker in self.workers.items()
+            if root == str(workspace.root) and (session_id is None or session == session_id)
+        ]
         if not workers:
             raise HTTPException(409, '没有本进程拥有的本机任务；请在启动该任务的服务上停止')
         await asyncio.sleep(0)
