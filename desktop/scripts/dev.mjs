@@ -100,7 +100,7 @@ const children = new Set();
 function killTree(child) {
   if (!child || child.exitCode !== null || child.killed) return;
   if (process.platform === 'win32' && child.pid) {
-    spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
   } else {
     child.kill('SIGTERM');
   }
@@ -198,6 +198,7 @@ function startTauri() {
   const child = spawn(command, args, {
     cwd: DESKTOP,
     shell: !useNode,
+    windowsHide: true,
     env: {
       ...process.env,
       ARTCANVAS_DEV: '1',
@@ -216,7 +217,7 @@ function startTauri() {
 }
 
 const server = await startServer();
-if (server) {
+if (server && flags.serverOnly) {
   const ready = await waitForServer();
   if (!ready) {
     console.error('[dev] 后端 90s 内未就绪，请检查上面的 [server] 日志。');

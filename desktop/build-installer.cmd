@@ -30,6 +30,12 @@ echo [3] 准备内置 Python 并安装依赖 ...
 node scripts\build-python.mjs
 if errorlevel 1 ( echo Python 运行时准备失败。 & pause & exit /b 1 )
 
+if /i "%~1"=="--agent-json-sandbox" (
+  echo [3b] 构建 Agent 固定 JSON 校验沙盒 ...
+  node scripts\build-agent-json-sandbox.mjs
+  if errorlevel 1 ( echo Agent 沙盒构建失败。 & pause & exit /b 1 )
+)
+
 if not exist node_modules\ (
   echo [4] 安装 Tauri 构建工具 ...
   call npm install

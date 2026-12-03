@@ -1,6 +1,6 @@
 ﻿# UI 复用落地方案（抽取组件 + 统一容器 + 门禁）
 
-> 状态：待确认（本文件只是方案，未改动任何生产页面）
+> 文档类型：历史方案与后续分批实施记录。前部的范围和状态属于编写时背景，不能视为当前全站状态；当前规则见 [AGENTS.md](../AGENTS.md)，入口见 [规范索引](development-rules-index.md)，接入事实见 [公共模块索引](shared-module-catalog.md)。本文件不自动授权执行全部计划。
 > 日期：2026-11-29
 > 关联：`docs/ui-design-rules.md`（规范原文）、`docs/tool-ui-pilot-progress.md`（2026-11-19 试点记录）
 > 目标读者：后续接手前端改造的人或 AI 代理

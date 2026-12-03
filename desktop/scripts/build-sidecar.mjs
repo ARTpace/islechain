@@ -35,6 +35,8 @@ const skipDirs = new Set([
 // data/tripo-studio 整体为私有状态（含 projects/files、state.json、secrets/ 与 DPAPI 密文）；
 // node-plugins/credentials 是节点凭据的当前用户 DPAPI 存储，同样不能进入安装包。
 const privatePaths = new Set([
+  'agent-usage',
+  'agent-delegations',
   'data/tripo-studio',
   'data/rodin3d.json',
   'data/rodin3d-tasks',
@@ -131,7 +133,8 @@ function skip(name, from = '', isDirectory = false) {
   if (isForbiddenFile(name)) return true;
   // 文档不进安装包，但 packs/ 下例外：技能正文就是 SKILL.md，
   // 连 references/*.md 一起排除的话，桌面版技能库会一个技能都没有。
-  if (name.endsWith('.md') && !isSkillPackDir(from)) return true;
+  if (name.endsWith('.md') && !isSkillPackDir(from)
+      && normalizeRelative(path.relative(project, from)) !== 'core/agent_prompts') return true;
   return false;
 }
 
@@ -171,6 +174,23 @@ const required = [
   'static/js/canvas-schema.js',
   'core',
   'core/user_paths.py',
+  'core/agent_runtime.py',
+  'core/agent_prompts/base.md',
+  'core/agent_prompts/canvas.md',
+  'core/agent_prompts/comfy.md',
+  'core/agent_prompts/plugin.md',
+  'core/agent_prompts/dcc.md',
+  'core/agent_prompts/safety.md',
+  'core/agent_model_response.py',
+  'core/canvas_proposal.py',
+  'core/agent_event_bus.py',
+  'core/agent_files.py',
+  'core/agent_tasks.py',
+  'core/agent_web.py',
+  'core/persona_memory_index.py',
+  'core/persona_facts.py',
+  'core/persona_memory_timeline.py',
+  'core/document_extract.py',
   'core/user_backups.py',
   'core/data_lifecycle.py',
   'core/media_paths.py',

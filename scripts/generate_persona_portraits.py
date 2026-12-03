@@ -32,12 +32,25 @@ def resolve_channel(provider_id: str, model: str):
         if not prov:
             raise SystemExit(f"未找到图像渠道: {provider_id}")
     else:
-        prov = next((p for p in providers
-                     if p.get("enabled") is not False and p.get("image_models")), None)
-        if not prov:
+        usable = [p for p in providers
+                  if p.get("enabled") is not False and p.get("image_models")]
+        if not usable:
             raise SystemExit("没有可用的图像渠道，请先在 API 设置里配置，或用 --provider/--model 指定")
+        # 贴纸风靠「粗描边 + 平涂 + 头身比」，弱模型会画成细线成人比例。
+        # 实测优先级：gpt-image > nano-banana > seedream，都没有才退回第一个渠道。
+        priority = ('gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-pro', 'nano-banana', 'seedream')
+        usable.sort(key=lambda p: min(
+            [priority.index(tag) for tag in priority
+             if any(tag in model for model in p["image_models"])] or [len(priority)]))
+        prov = usable[0]
     models = prov.get("image_models") or []
-    model = model or (models[0] if models else "")
+    if not model:
+        for tag in ('gpt-image-2.5', 'nano-banana-pro', 'seedream'):
+            hit = next((m for m in models if tag in m), None)
+            if hit:
+                model = hit
+                break
+        model = model or (models[0] if models else "")
     return prov["id"], model
 
 

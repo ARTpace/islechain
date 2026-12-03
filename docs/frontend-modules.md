@@ -288,6 +288,8 @@ apiChannel.postMessage({ type: 'providers-changed' });
 
 ## 6. 开发规范
 
+本节保留的是早期前端草稿建议，**不作为当前开发规范**。当前按 [AGENTS.md](../AGENTS.md)、[规范索引](development-rules-index.md)、真实模块契约及资源版本检查机制执行；不得据此把新逻辑强制迁入未交付的统一引擎，或恢复旧日期戳版本规则。
+
 ### 6.1 新功能开发
 
 1. 数学/渲染逻辑放 `canvas-engine.js`

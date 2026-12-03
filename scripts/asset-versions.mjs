@@ -61,9 +61,10 @@ export function syncAssets({root = resolve(fileURLToPath(new URL('..', import.me
     if (before !== after) { changes.push(path); if (!check) writeFileSync(path, after); }
   }
   const manifest = join(root, 'static', 'asset-versions.json');
-  const content = JSON.stringify({schemaVersion: 1, assets: versions}, null, 2) + '\n';
   let previous;
   try { previous = readFileSync(manifest, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const merged = paths && previous ? {...JSON.parse(previous).assets, ...versions} : versions;
+  const content = JSON.stringify({schemaVersion: 1, assets: Object.fromEntries(Object.entries(merged).sort(([a],[b])=>a.localeCompare(b)))}, null, 2) + '\n';
   if (previous !== content) { changes.push(manifest); if (!check) writeFileSync(manifest, content); }
   return changes;
 }

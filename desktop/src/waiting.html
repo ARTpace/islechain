@@ -8,11 +8,13 @@
     main { height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; animation: appear 240ms ease-out; }
     h1 { font-size: 28px; font-weight: 600; margin: 0; letter-spacing: 0.04em; }
     p { margin: 0; color: #b0b0b0; font-size: 14px; max-width: 80%; text-align: center; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: #ededed; animation: breathe 1.6s ease-in-out infinite; }
+    .dot { position: relative; width: 112px; height: 2px; overflow: hidden; background: #373531; }
+    .dot::after { content: ''; position: absolute; inset: 0; background: #d6ad75; animation: glide 1.6s ease-in-out infinite; }
+    @keyframes glide { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
     .startup-error .dot { animation: none; opacity: .4; }
-    @keyframes breathe { 50% { opacity: .3; transform: scale(.8); } }
+    .startup-error .dot::after { animation: none; }
     @keyframes appear { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) { main, .dot { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { main, .dot::after { animation: none; } }
   </style>
 </head>
 <body>

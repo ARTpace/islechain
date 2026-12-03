@@ -40,8 +40,8 @@
   "baselines": {
     "registryCount": 244,
     "sharedLayer": {
-      "static/css/ui-kit.css": "78afe0a904fba1ad",
-      "static/modules/ui-kit.js": "fd00e506c2d62f0f",
+      "static/css/ui-kit.css": "651e0dcfe2ccd0b7",
+      "static/modules/ui-kit.js": "a7484f97e0da7836",
       "static/css/studio-ui.css": "2d5f4ebac05c9798",
       "static/css/tool-ui.css": "89995590acfdb8e3",
       "static/css/image-tools-batch.css": "c89d28bf1d1df18c"
@@ -557,16 +557,6 @@
       "file": "static/app/angle.html",
       "char": "🚀",
       "reason": "生成按钮前缀"
-    },
-    {
-      "file": "static/app/chat-gen.html",
-      "char": "⚠",
-      "reason": "错误气泡状态前缀"
-    },
-    {
-      "file": "static/app/chat-gen.html",
-      "char": "✓",
-      "reason": "复制成功标记"
     },
     {
       "file": "static/app/gaoqingxiufu.html",

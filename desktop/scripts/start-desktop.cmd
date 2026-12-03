@@ -12,16 +12,21 @@ cd /d "%~dp0.."
 where node >nul 2>nul
 if errorlevel 1 (
     echo [x] node not found in PATH. Install Node.js 20+ and retry.
-    pause
+    if not defined ISLECHAIN_GUI_LAUNCH pause
     exit /b 1
 )
 
-node "scripts\dev.mjs" %*
+if defined ISLECHAIN_GUI_LAUNCH (
+    if not exist "%LOCALAPPDATA%\IsleChain\logs" mkdir "%LOCALAPPDATA%\IsleChain\logs"
+    node "scripts\dev.mjs" %* > "%LOCALAPPDATA%\IsleChain\logs\desktop-startup.log" 2>&1
+) else (
+    node "scripts\dev.mjs" %*
+)
 set CODE=%ERRORLEVEL%
 
 if not "%CODE%"=="0" (
     echo.
     echo [x] exited with code %CODE%
-    pause
+    if not defined ISLECHAIN_GUI_LAUNCH pause
 )
-endlocal
+endlocal & exit /b %CODE%

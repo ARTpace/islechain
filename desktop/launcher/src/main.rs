@@ -1,6 +1,6 @@
 // IsleChain 桌面端启动器
 //
-// 双击即用：定位 desktop/scripts/start-desktop.cmd，在一个新的控制台窗口里运行它
+// 双击即用：定位 desktop/scripts/start-desktop.cmd，在后台运行它
 // （`node scripts/dev.mjs`）。自身是 windows 子系统程序，双击不会闪黑框。
 //
 //   IsleChain.exe                -> 后端 + studio 窗口
@@ -17,8 +17,8 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-/// 新开一个控制台窗口承载 dev 服务；关掉该窗口即退出全部进程。
-const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+/// 后台启动桌面应用。
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MB_ICONERROR: u32 = 0x10;
 
 #[link(name = "user32")]
@@ -90,7 +90,7 @@ fn main() -> ExitCode {
         cmd.current_dir(dir);
     }
 
-    match cmd.creation_flags(CREATE_NEW_CONSOLE).spawn() {
+    match cmd.env("ISLECHAIN_GUI_LAUNCH", "1").creation_flags(CREATE_NO_WINDOW).spawn() {
         Ok(_) => ExitCode::SUCCESS,
         Err(err) => {
             message_box(

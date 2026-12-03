@@ -8,6 +8,12 @@ httpx>=0.28.0
 mcp>=1.12,<2
 playwright>=1.50,<2
 pillow
+numpy
+# 本地抠图后端（ComfyUI 掉线时兜底）：纯 CPU 即可，无需 GPU
+onnxruntime>=1.20
+pypdf>=6.9.1,<7
+croniter>=6,<7
+watchdog>=6,<7
 websockets
 bcrypt>=4.1.0
 

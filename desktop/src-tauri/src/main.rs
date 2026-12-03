@@ -1,6 +1,6 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -64,12 +64,37 @@ fn backend_startup_error(app: AppHandle) -> Option<String> {
     app.state::<BootError>().0.lock().unwrap().clone()
 }
 
-fn port_open() -> bool {
-    TcpStream::connect_timeout(
-        &format!("127.0.0.1:{PORT}").parse().unwrap(),
-        Duration::from_millis(300),
-    )
-    .is_ok()
+/// 壳页探测到后端就绪后调用：导航进工作室。未就绪时把原因回传给壳页展示。
+#[tauri::command]
+fn enter_studio(app: AppHandle) -> Result<(), String> {
+    if !http_ready() {
+        return Err("本地服务尚未就绪，请稍后重试。".into());
+    }
+    open_studio(&app);
+    Ok(())
+}
+
+/// 端口连通还不够：可能是端口被别的进程占用、或 Python 已绑定但 HTTP 路由尚未就绪。
+/// 发一次真实 GET 探测，确认确实是本应用后端在响应，再导航进工作室，避免 WebView 直接落到原生「无法访问此页面」。
+fn http_ready() -> bool {
+    let addr = format!("127.0.0.1:{PORT}").parse().unwrap();
+    let mut stream = match TcpStream::connect_timeout(&addr, Duration::from_millis(300)) {
+        Ok(stream) => stream,
+        Err(_) => return false,
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(600)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(600)));
+    let request = format!(
+        "GET /api/ready HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 256];
+    match stream.read(&mut buf) {
+        Ok(n) if n > 0 => String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 200 "),
+        _ => false,
+    }
 }
 
 /// 开发模式：由 `desktop/scripts/dev.mjs` 启动，后端跑仓库根目录的 main.py，
@@ -115,7 +140,7 @@ fn sidecar_root(resource_dir: &std::path::Path) -> PathBuf {
 }
 
 fn open_studio(app: &AppHandle) {
-    let Ok(address) = url::Url::parse(&format!("http://127.0.0.1:{PORT}/")) else {
+    let Ok(address) = url::Url::parse(&format!("http://127.0.0.1:{PORT}/?desktop-startup=1")) else {
         return;
     };
     if let Some(window) = app.get_webview_window("main") {
@@ -128,7 +153,7 @@ fn open_studio(app: &AppHandle) {
 }
 
 fn start_backend(app: &AppHandle) -> Result<(), String> {
-    if port_open() {
+    if http_ready() {
         open_studio(app);
         return Ok(());
     }
@@ -137,7 +162,7 @@ fn start_backend(app: &AppHandle) -> Result<(), String> {
         let handle = app.clone();
         std::thread::spawn(move || {
             for _ in 0..120 {
-                if port_open() {
+                if http_ready() {
                     open_studio(&handle);
                     return;
                 }
@@ -200,7 +225,7 @@ fn start_backend(app: &AppHandle) -> Result<(), String> {
     let handle = app.clone();
     std::thread::spawn(move || {
         for _ in 0..120 {
-            if port_open() {
+            if http_ready() {
                 open_studio(&handle);
                 return;
             }
@@ -257,6 +282,7 @@ fn main() {
         .manage(BootError::default())
         .invoke_handler(tauri::generate_handler![
             backend_startup_error,
+            enter_studio,
             chrome::desktop_chrome,
             overlay::overlay_set_rects
         ])

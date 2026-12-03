@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>IsleChain</title>
+  <style>
+    :root {
+      --ui-bg: #14161c;
+      --ui-panel: #1c202a;
+      --ui-soft: #252b38;
+      --ui-line: #343b4c;
+      --ui-text: #edebe7;
+      --ui-muted: #a7adb9;
+      --ui-faint: #7c8290;
+      --ui-error: #d0483d;
+      --ui-success: #3f9f6a;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      background: var(--ui-bg);
+      color: var(--ui-text);
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    main {
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      padding: 24px; animation: appear 240ms ease-out;
+    }
+    .card {
+      width: min(460px, 100%);
+      background: var(--ui-panel);
+      border: 1px solid var(--ui-line);
+      border-radius: 18px;
+      padding: 30px 28px;
+      display: flex; flex-direction: column; gap: 16px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, .42);
+    }
+
+    /* 启动中状态 */
+    .working { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ui-text); animation: breathe 1.6s ease-in-out infinite; }
+    .working h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: .04em; }
+    .working p { margin: 0; color: var(--ui-muted); font-size: 13px; }
+
+    /* 错误状态 */
+    .error { display: none; flex-direction: column; gap: 16px; }
+    .card.is-error .working { display: none; }
+    .card.is-error .error { display: flex; }
+    .error-head { display: flex; align-items: center; gap: 14px; }
+    .error-icon {
+      flex: none; width: 44px; height: 44px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      background: color-mix(in srgb, var(--ui-error) 14%, transparent);
+      color: var(--ui-error);
+    }
+    .error-icon svg { width: 24px; height: 24px; }
+    .error-title { font-size: 17px; font-weight: 600; margin: 0 0 2px; }
+    .error-sub { font-size: 12.5px; color: var(--ui-muted); margin: 0; }
+    .reason {
+      background: var(--ui-soft);
+      border: 1px solid var(--ui-line);
+      border-left: 3px solid var(--ui-error);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 12.5px; line-height: 1.6; color: var(--ui-text);
+      word-break: break-word; white-space: pre-wrap;
+      font-family: "Consolas", "Microsoft YaHei", monospace;
+    }
+    .reason-label { display: block; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 11px; color: var(--ui-faint); margin-bottom: 4px; }
+    .actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .btn {
+      appearance: none; border: 1px solid var(--ui-line);
+      background: var(--ui-soft); color: var(--ui-text);
+      font: inherit; font-size: 13px; font-weight: 500;
+      padding: 9px 18px; border-radius: 10px; cursor: pointer;
+      transition: background .15s ease, border-color .15s ease, transform .15s ease;
+    }
+    .btn:hover { background: #2d3442; border-color: #454e61; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--ui-text); color: #14161c; border-color: var(--ui-text); }
+    .btn-primary:hover { background: #fff; }
+    .hint { font-size: 11.5px; color: var(--ui-faint); text-align: center; margin: 0; }
+
+    @keyframes breathe { 50% { opacity: .3; transform: scale(.8); } }
+    @keyframes appear { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { main, .dot { animation: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card" id="card">
+      <div class="working">
+        <div class="dot" aria-hidden="true"></div>
+        <h1>IsleChain</h1>
+        <p id="working-text">正在启动本地服务…</p>
+      </div>
+
+      <div class="error" role="alert" aria-live="assertive">
+        <div class="error-head">
+          <div class="error-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="16.5" x2="12.01" y2="16.5"></line>
+            </svg>
+          </div>
+          <div>
+            <p class="error-title">无法打开工作区</p>
+            <p class="error-sub">本地服务没有响应，应用界面暂时无法加载。</p>
+          </div>
+        </div>
+        <div class="reason">
+          <span class="reason-label">出错原因</span>
+          <span id="reason-text">正在等待本地服务响应…</span>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" id="retry-btn" type="button">重试</button>
+        </div>
+      </div>
+      <p class="hint">若持续失败，请确认后端已启动、7000 端口未被其他程序占用。</p>
+    </div>
+  </main>
+
+  <script>
+    const PORT = 7000;
+    const ORIGIN = 'http://127.0.0.1:' + PORT;
+    const card = document.getElementById('card');
+    const reasonText = document.getElementById('reason-text');
+    const workingText = document.getElementById('working-text');
+    const retryBtn = document.getElementById('retry-btn');
+
+    let entered = false;
+    let bootError = null;
+    let probeFails = 0;
+    let timer = null;
+    const PROBE_LIMIT = 6; // 约 5 秒仍不可达才判定为连接失败，避免启动瞬间误报
+
+    async function readBootError() {
+      try {
+        if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+          const err = await window.__TAURI__.core.invoke('backend_startup_error');
+          if (err) bootError = err;
+        }
+      } catch (_) { /* 非 Tauri 环境忽略 */ }
+    }
+
+    async function probe() {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 2500);
+      try {
+        await fetch(ORIGIN + '/static/index.html?probe=1', {
+          mode: 'no-cors', cache: 'no-store', signal: ctrl.signal
+        });
+        return true;
+      } catch (e) {
+        probeFails += 1;
+        return false;
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    function fallbackReason() {
+      return '无法连接本地服务（127.0.0.1:' + PORT + '）：连接被拒绝或响应超时。\n' +
+        '请确认后端程序已正常启动，且该端口没有被其他进程占用，然后点击「重试」。';
+    }
+
+    function render() {
+      const hasBootError = !!bootError;
+      const reachable = probeFails === 0;
+      if (hasBootError || (!reachable && probeFails >= PROBE_LIMIT)) {
+        card.classList.add('is-error');
+        reasonText.textContent = bootError || fallbackReason();
+      } else {
+        card.classList.remove('is-error');
+        workingText.textContent = '正在启动本地服务…（已等待 ' + probeFails + 's）';
+      }
+    }
+
+    async function enter() {
+      if (entered) return;
+      entered = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      try {
+        if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+          await window.__TAURI__.core.invoke('enter_studio');
+          return;
+        }
+      } catch (_) { /* 回退到直接跳转 */ }
+      location.href = ORIGIN + '/';
+    }
+
+    async function tick() {
+      if (entered) return;
+      await readBootError();
+      const ok = await probe();
+      if (ok) { await enter(); return; }
+      render();
+      timer = setTimeout(tick, 800);
+    }
+
+    retryBtn.addEventListener('click', async () => {
+      retryBtn.disabled = true;
+      reasonText.textContent = '正在重新连接本地服务…';
+      await readBootError();
+      const ok = await probe();
+      retryBtn.disabled = false;
+      if (ok) { await enter(); return; }
+      render();
+    });
+
+    tick();
+  </script>
+</body>
+</html>

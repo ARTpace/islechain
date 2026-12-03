@@ -45,6 +45,7 @@ colorama==0.4.6
 colorlog==6.10.1
 courlan==1.4.0
 coverage==7.14.1
+croniter==6.2.4
 cryptography==46.0.3
 cyclopts==4.16.1
 datasets==5.0.0
