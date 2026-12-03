@@ -2237,6 +2237,11 @@ class OnlineVideoRequest(BaseModel):
     reference_images: List[AIReference] = []
     feature: str = ""   # 落盘子目录（注册表 key），留空按 "视频"
 
+class ChatDocument(BaseModel):
+    name: str = Field(default="", max_length=300)
+    text: str = Field(default="", max_length=200000)
+    meta: str = Field(default="", max_length=200)
+
 class ChatRequest(BaseModel):
     conversation_id: str = ""
     message: str = Field(min_length=1, max_length=20000)
@@ -2246,6 +2251,7 @@ class ChatRequest(BaseModel):
     size: str = "1024x1024"
     quality: str = "auto"
     reference_images: List[AIReference] = []
+    documents: List[ChatDocument] = []
     provider: str = "comfly"
     ms_model: str = ""
     system_prompt: str = Field(default="", max_length=20000)
@@ -3992,14 +3998,48 @@ def upstream_message_from_record(item):
     if role not in {"user", "assistant"} or item.get("type") == "image":
         return None
     refs = item.get("attachments") or []
-    if refs and role == "user":
+    docs = item.get("documents") or []
+    if role == "user" and (refs or docs):
         content = [{"type": "text", "text": item.get("content", "")}]
+        for doc in documents_text_blocks(docs):
+            content.append({"type": "text", "text": doc})
         for ref in refs:
             url = reference_to_data_url(ref)
             if url:
                 content.append({"type": "image_url", "image_url": {"url": url}})
         return {"role": role, "content": content}
     return {"role": role, "content": item.get("content", "")}
+
+
+DOC_TOTAL_CHARS = 24000
+DOC_ONE_CHARS = 12000
+
+def documents_text_blocks(docs):
+    """把附件正文摊成若干 text part。
+
+    历史消息里也存着正文，所以这里必须限流：单篇 12000 字、整轮 24000 字，
+    超出部分明确写「已省略」，避免几十页 PDF 把上下文吃干。
+    """
+    blocks = []
+    budget = DOC_TOTAL_CHARS
+    for doc in docs or []:
+        if not isinstance(doc, dict):
+            continue
+        text = str(doc.get("text") or "").strip()
+        if not text or budget <= 0:
+            continue
+        name = str(doc.get("name") or "附件")
+        meta = str(doc.get("meta") or "")
+        limit = min(DOC_ONE_CHARS, budget)
+        body = text[:limit]
+        if len(text) > len(body):
+            body += "\n…（正文过长，已省略 %d 字）" % (len(text) - len(body))
+        budget -= len(body)
+        head = "【附件 · %s%s】" % (name, ("（%s）" % meta) if meta else "")
+        blocks.append(head + "\n" + body)
+    if blocks and budget <= 0:
+        blocks.append("（本轮附件正文已达上限，其余内容未附带）")
+    return blocks
 
 # === 素材库辅助函数 ===
 

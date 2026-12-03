@@ -8,7 +8,7 @@
     const ROW = '#generationComposer .prompt-row';
     const MOVE = [
         { id: 'promptPickerBtn', label: '提示词库', hint: '风格 / 画师 / 角色 / 姿势' },
-        { id: 'refImageBtn', label: '添加参考图', hint: '图片参考与图生图' },
+        { id: 'refImageBtn', label: '添加文件', hint: '图片 / PDF / Word / Excel / PPT / 文本' },
         { id: 'deskControlBtn', label: '桌面控制', hint: '截屏 / 点击 / 输入（需完全访问）' }
     ];
     let btn = null;

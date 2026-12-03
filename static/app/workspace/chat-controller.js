@@ -143,6 +143,7 @@
                 // 顶部「上下文」入口需要知道当前会话：只读暴露，不参与对话逻辑
                 window.chatCurrentConversationId = id;
                 window.ChatTodos?.switchTo(id);
+                window.ChatLongTask?.switchTo({ id: id });
                 window.ChatRunCards?.switchTo(id);
             }
             const AGENT_GUIDE = '你是创作助手，用中文和用户聊天。用户消息里如果带了参考图，你能直接看到这些图片，要根据画面内容来写提示词，不要说自己看不到图。只有用户明确要求画图、出图、改图或生成图片时，才在回复最后单独一行输出 IMAGE {"prompt":"给绘图模型的完整画面描述"}。不要输出代码块。普通聊天不要输出 IMAGE，也不要声称图片已经生成。参数修改严格遵循后附的当前设置与白名单。参考图会由页面在出图时一并提交。请同时遵循后附的参数控制规则。';
@@ -857,7 +858,8 @@
                 (messages || []).forEach(msg => {
                     if (msg.role === 'user') {
                         previousUser = msg;
-                        addUser(msg.content || '', msg.id, msg.created_at, msg.attachments || []);
+                        const row = addUser(msg.content || '', msg.id, msg.created_at, msg.attachments || []);
+                        if (msg.documents && msg.documents.length) window.ChatAttachments?.renderInto(row?.querySelector?.('.chat-user'), msg.documents);
                         return;
                     }
                     if (msg.role !== 'assistant') return;
@@ -910,6 +912,7 @@
                 conversationId = '';
                 window.chatCurrentConversationId = '';
                 window.ChatTodos?.switchTo('');
+                window.ChatLongTask?.switchTo({ id: '' });
                 window.ChatRunCards?.switchTo('');
                 window.ChatAskForm?.reset();
                 lastChatError = '';
@@ -963,6 +966,7 @@
                     const conv = data.conversation || {};
                     if (data.boot_id) appBootId = data.boot_id;
                     rememberConversation(conv.id || id);
+                    window.ChatLongTask?.switchTo(conv);
                     // 会话绑过小队就跟着切过去，避免同会话中途换队被 409 拦
                     if (textAssistant) assistantPersona.setValue(conv.persona_id || '');
                     else window.chatSyncPartyFromConversation?.(conv);
@@ -1141,6 +1145,7 @@
                     const mgr = window._refImgMgr;
                     if (mgr && typeof mgr.clear === 'function') mgr.clear();
                 } catch (_) {}
+                try { window.ChatAttachments?.clear(); } catch (_) {}
                 if (typeof updatePromptTags === 'function') updatePromptTags();
                 if (promptBox) promptBox.focus();
             }
@@ -1189,10 +1194,12 @@
                     const latest = Array.from(thread.querySelectorAll('.chat-image-content')).at(-1);
                     if (latest) refs = [{ url:latest.dataset.originalSrc || latest.src, name:'上一张生成图' }];
                 }
-                const missingInput = !readOnlyTurn && window.ChatPresetGuide?.missing(selectedChatPreset(), typed, refs);
+                // 文档附件在 resetChatInput 里会被清空，先取快照（preset / 重发不带文档）
+                const sentDocs = (!preset && window.ChatAttachments) ? window.ChatAttachments.collect() : [];
+                const missingInput = !readOnlyTurn && !sentDocs.length && window.ChatPresetGuide?.missing(selectedChatPreset(), typed, refs);
                 if (missingInput) { window.ChatPresetGuide.showMissing(thread, missingInput); return; }
                 refs = refs.map((ref, index) => ({ ...ref, name:'图 ' + (index + 1) + ' · ' + (ref.name || '参考图') }));
-                if (!typed && !refs.length) return;
+                if (!typed && !refs.length && !sentDocs.length) return;
                 if (chatBusy) {
                     // 小队跑到一半再发一句＝插话：直接送进正在执行的那一步，不另起一轮
                     if (!preset && !readOnlyTurn && window.ChatPartyRun && window.ChatPartyRun.busy()) {
@@ -1201,7 +1208,7 @@
                     }
                     return;
                 }
-                const text = modeCommand ? input : (typed || '已添加图片，请先询问我想描述、反推还是编辑这张图片，不要自动生图。');
+                const text = modeCommand ? input : (typed || (refs.length ? '已添加图片，请先询问我想描述、反推还是编辑这张图片，不要自动生图。' : '我上传了一些文件，请先读一遍再问我要做什么。'));
                 // 绑了小队就走队长派工：队员各自带技能执行，成品图回到对话里
                 if (!preset && !readOnlyTurn && window.ChatPartyRun && window.ChatPartyRun.getParty()) {
                     const target = readChatTarget();
@@ -1261,6 +1268,7 @@
                     sentReferenceRevision = referenceRevision;
                 }
                 const userRow = addUser(text, null, null, refs);
+                if (sentDocs.length) window.ChatAttachments?.renderInto(userRow.querySelector('.chat-user'), sentDocs);
                 refreshPresetGuide();
                 const bubble = addAssistant();
                 const soloPersonaId = (textAssistant ? assistantPersona.getValue() : window.chatActivePersonaId) || '';
@@ -1311,6 +1319,7 @@
                             ...(modeCommand || textAssistant ? {tool_mode: toolMode} : {}),
                             persona_id: soloPersonaId,
                             reference_images: await Promise.all(refs.map(async ref => ({ ...ref, url:await shrinkChatImage(ref.url) }))),
+                            ...(sentDocs.length ? { documents: sentDocs } : {}),
                             provider: target.provider || 'comfly',
                             model: target.provider === 'modelscope' ? '' : target.model,
                             ms_model: target.provider === 'modelscope' ? target.model : '',
@@ -1357,6 +1366,9 @@
                             }
                             if (event.type === 'todo' && Array.isArray(event.items)) {
                                 window.ChatTodos?.apply(event.items);
+                            }
+                            if (event.type === 'long_task') {
+                                window.ChatLongTask?.apply(event);
                             }
                             if (event.type === 'ask_form' && event.form) {
                                 window.ChatAskForm?.open(event.form);

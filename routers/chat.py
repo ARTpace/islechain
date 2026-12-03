@@ -6,7 +6,7 @@ import asyncio
 import logging
 from contextlib import suppress
 from hashlib import sha256
-from fastapi import HTTPException, Header, Request
+from fastapi import HTTPException, Header, Request, File, UploadFile
 from fastapi.responses import StreamingResponse
 import httpx, json, uuid
 from fastapi import APIRouter
@@ -206,12 +206,14 @@ async def chat(payload: _main.ChatRequest, request: Request, x_user_id: str = He
         conversation["title"] = _main.display_title(payload.message)
 
     refs = [ref.dict() for ref in payload.reference_images if ref.url]
+    docs = [doc.dict() for doc in payload.documents if (doc.text or '').strip()]
     user_message = {
         "id": uuid.uuid4().hex,
         "role": "user",
         "content": payload.message,
         "created_at": _main.now_ms(),
         "attachments": refs,
+        "documents": docs,
         "mode": payload.mode,
     }
     conversation["messages"].append(user_message)
@@ -466,12 +468,14 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
         conversation["title"] = _main.display_title(payload.message)
 
     refs = [ref.dict() for ref in payload.reference_images if ref.url]
+    docs = [doc.dict() for doc in payload.documents if (doc.text or '').strip()]
     user_message = {
         "id": uuid.uuid4().hex,
         "role": "user",
         "content": payload.message,
         "created_at": _main.now_ms(),
         "attachments": refs,
+        "documents": docs,
         "mode": payload.mode,
     }
     if quote_id:
@@ -630,6 +634,38 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
         save_assistant(user_id, conversation, assistant, memory_user_id=memory_user_id)
         return {"type": "done", "conversation": conversation, "message": assistant}
 
+    def long_task_event(usage):
+        """一口气把「占比 / 漂移 / 要不要存记忆」算完，交前端画一条提示。"""
+        from core import long_task
+
+        long_task.mark_turn(conversation, model, usage,
+                            todos=long_task.state(conversation).get('draft_todos'))
+        info = long_task.advice(conversation, model, usage)
+        if persona and persona.get('memory_auto') is not False and long_task.due_for_flush(conversation):
+            asyncio.create_task(flush_long_task(persona))
+        return {"type": "long_task", **info}
+
+    async def flush_long_task(roc):
+        """长任务尾巴提炼：只喂最近几轮，落一条记忆就收工，不阻塞本轮回复。"""
+        from core import long_task
+        from routers.ability_packs import summarize_persona_memory
+
+        snapshot = long_task.tail_records(conversation)
+        written = 0
+        if snapshot:
+            try:
+                result = await summarize_persona_memory(roc, snapshot, account=user_id, limit=2)
+                written = len(result.get('added') or [])
+            except (HTTPException, TimeoutError, ValueError, OSError):
+                logging.getLogger(__name__).warning('长任务尾巴提炼失败', exc_info=True)
+        long_task.flush_mark(conversation, written)
+        try:
+            fresh = _main.load_conversation(user_id, conversation["id"])
+            fresh['long_task'] = conversation['long_task']
+            _main.save_conversation(user_id, fresh)
+        except HTTPException:
+            return
+
     usage_context = UsageContext(_main.USER_DATA_DIR, user_id, 'chat', conversation['id'], persona_id, payload.provider)
     if use_codex:
         from tools.codex_chat import reply
@@ -647,6 +683,7 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             assistant = {"id": uuid.uuid4().hex, "role": "assistant", "content": content,
                          "created_at": _main.now_ms(), "model": payload.model, "raw_usage": usage}
             yield _main.sse_event({"type": "delta", "delta": content})
+            yield _main.sse_event(long_task_event(usage))
             yield _main.sse_event(finish(assistant))
 
         return StreamingResponse(codex_stream(), media_type="text/event-stream")
@@ -788,6 +825,7 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
         reasoning_text = "".join(reasoning_parts).strip()
         if reasoning_text:
             assistant_message["reasoning"] = reasoning_text
+        yield _main.sse_event(long_task_event(raw_usage))
         yield _main.sse_event(finish(assistant_message))
 
     async def agent_stream():
@@ -903,6 +941,12 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
                 elif kind == "ask_form":
                     # 结构化追问：把表单交给前端渲染，答案由 POST /api/chat/ask/{form_id} 回填
                     yield _main.sse_event({"type": "ask_form", "form": item.get("form") or {}})
+                elif kind == "todo":
+                    # 步骤清单既是给用户看的，也是长任务判「任务有没有换」的唯一信号
+                    from core import long_task
+
+                    long_task.record_todos(conversation, item.get("items"))
+                    yield _main.sse_event(item)
                 elif kind in ("browser_state", "browser_snapshot", "browser_shot", "desktop_shot", "desktop_state"):
                     # 浏览器 / 本机桌面操作的进度交给前端画卡片：地址、标题、正文摘要、截图
                     yield _main.sse_event({"type": "browse", "kind": kind,
@@ -961,9 +1005,29 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
             assistant_message["inner_tag"] = inner_tag
         if tool_runs:
             assistant_message["tool_runs"] = tool_runs
+        yield _main.sse_event(long_task_event(usage))
         yield _main.sse_event(finish(assistant_message))
 
     return StreamingResponse(agent_stream() if want_tools else plain_stream(), media_type="text/event-stream")
+
+
+@router.post("/api/chat/attachments")
+async def chat_attachments(request: Request, files: list[UploadFile] = File(...)):
+    """把选中的任意文件归一成模型能读的东西。
+
+    - 图片：转 JPEG/PNG（长边 ≤1568），回 data URL，前端交给参考图链路
+    - 文档/文本：抽成正文 + 元信息，前端存起来，发消息时随 documents 一起送
+    单个文件失败只在该条目里回 error，不影响同批其它文件。
+    """
+    _main.require_valid_token(_main.request_auth_token(request))
+    from core import attachments as attachments_core
+
+    items = []
+    for upload in (files or [])[:10]:
+        name = upload.filename or 'file'
+        data = await upload.read()
+        items.append(attachments_core.prepare_file(name, data))
+    return {'items': items}
 
 
 @router.post("/api/chat/ask/{form_id}")

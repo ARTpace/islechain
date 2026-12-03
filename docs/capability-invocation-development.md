@@ -1963,3 +1963,39 @@ openhanako 的 `components/desk/*` 是一整套文件桌面（树 + 编辑器 + 
 - 回归（全绿）：`_ui_check_dock_layout`、`_ui_check_chat_run_cards`、`_ui_check_composer_assist`、`_ui_check_desk_control`、`_ui_check_chat_plugins`、`_ui_check_chat_find`、`_ui_check_nav`、`_ui_check_channels`、`_ui_check_mobile`。`_ui_check_desk_control.py` 的「按钮在输入按钮行里」已改成「按钮已收进 `+` 菜单」，并补了「菜单行也能开/关」两项。
 - 截图：`.cache/ui-check/composer-more-wide.png`、`composer-more-narrow.png`、`palette-wide.png`、`palette-open.png`。
 - 已知边界：`+` 菜单里没有「角色 / 参数 / 模型」（这几个高频，留在行内）；命令面板只有前端动作，没有参数补全与最近使用排序；画布模式与手机端尚未同步这套 `+` / `⌘K`。
+
+## 71. 附件升级：从「只收图片」到「图片 + 文档 + 文本」
+
+§70 之后「添加参考图」只剩图片，而模型侧真正能读的只有 PNG/JPEG/WebP/GIF 四种；BMP/SVG/AVIF/HEIC/TIFF 会被上游拒或当空图。这一节把入口升级成「添加文件」，格式归一全部在后端做。
+
+### 71.1 后端：`core/attachments.py` + `POST /api/chat/attachments`
+
+- 入参 `files`（最多 10 个，单文件 ≤25MB），出参 `items[]`，每个条目自带 `kind`：
+  - `image`：Pillow 解码（HEIC 走 `pillow-heif` 注册 opener）→ EXIF 摆正 → 长边压到 **1568** → 有 alpha 存 PNG、否则 JPEG(q88)，回 `data_url` + 原始宽高；
+  - `document`：按扩展名分流 —— PDF（`pypdf`，按页拼，扫描件明确提示「需要 OCR」）、docx（段落 + 表格）、xlsx/xlsm（`openpyxl` read_only，每表前 400 行）、xls（pandas）、pptx（`python-pptx`，逐页取文本框与表格）、csv/tsv/md/txt/json/yaml/html/日志/各类源码（解码 utf-8→gb18030→utf-16，HTML 用 bs4 去标签）；
+  - `error`：旧版 `.doc/.ppt`、SVG/PSD、超限、未知二进制都在这里给一句人话，**不影响同批其它文件**。
+- 正文上限 200,000 字，超出截断并写进 `meta`；返回值不含二进制，前端只存文本。
+
+### 71.2 对话链路：`documents` 字段
+
+- `ChatRequest.documents: List[ChatDocument]{name,text,meta}`；`/api/chat` 与 `/api/chat/stream` 都把它写进该条用户消息（`documents`），历史回放也读得到。
+- `main.upstream_message_from_record` 把附件摊成多个 `text` part，排在正文之后、图片之前；**限流**：单篇 12000 字、整轮 24000 字，超出写「已省略 N 字」，避免几十页 PDF 把上下文吃干。
+- 前端 `js/chat-attachments.js` + `css/chat-attachments.css`：
+  - `#chatAttachInput`（accept = `image/*` + PDF/Office/文本/代码白名单），接管 `#refImageBtn`（文案改「添加文件」），`+` 菜单行说明同步改成「图片 / PDF / Word / Excel / PPT / 文本」；
+  - 图片回包转成 `File` 交给 `RefImageManager.addFiles()`，出图与识图链路一行不改；
+  - 文档存进 `docs[]`，在输入框上方渲染 `.chat-doc` chip（文件名 + 页数/字数 + ✕），发送时 `ChatAttachments.collect()` → `payload.documents`，发完随 `resetChatInput()` 一起清空；
+  - 用户气泡用 `renderInto()` 补一行 `.chat-docs`，历史回放同样渲染。
+
+### 71.3 踩坑
+
+- **不要先清 `input.value` 再读文件**：Chromium 会把 File 的底层 blob 置空，表现是 fetch 永远不返回、界面卡在「解析中」。正确顺序是先把内容读成 `arrayBuffer()` 再构造新 `File`，最后清 value。
+- Playwright 的 `page.fill()` 对 contenteditable 是整体重写，会把已插入的图片 chip 一起抹掉（MutationObserver 回收 → 参考图被清空）。验收脚本要改成先 `keyboard.type()` 再塞文件。
+- 页面刚打开时画廊扫描（`/api/gallery/scan-new`）会占住单进程事件循环十几秒，此时上传会排队；验收脚本必须先等页面稳定再传。
+
+### 71.4 验收
+
+- `tests/test_attachments.py` 17 项：类型判定、图片缩放与透明通道、docx 表格、xlsx 工作表、pptx 页、md/csv、旧版 Office 与 SVG 拒绝、未知二进制拒绝、未知文本回退、超限、长文截断、上游 part 拼装与限流。
+- `scripts/_ui_check_chat_attachments.py`（接口 + 端到端）15 项：6 个文件混合上传、四类抽取结果、图片转 data URL 且长边保持、旧 doc 报错、带 `documents` 发一轮后会话里存住正文、上游 part 形状。
+- `scripts/_ui_check_chat_attachments_ui.py`（浏览器）15 项：模块加载、accept 覆盖、`+` 菜单改名、docx/md 入库、chip 数量、图片进参考图链路、请求带 `documents` 与 `reference_images`、发送后清空、气泡附件列表、✕ 移除、无报错。
+- 回归：`_ui_check_ui_consolidation`、`_ui_check_dock_layout`、`_ui_check_composer_assist`、`_ui_check_desk_control`、`_ui_check_chat_run_cards` 全绿。
+- 已知边界：画布页与手机端未接；HEIC 依赖 `pillow-heif`；扫描件 PDF 不出 OCR；附件正文只进当前轮（历史里也存，但按预算截断）。

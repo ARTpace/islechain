@@ -155,6 +155,7 @@
             <div id="pluginWidgetSlot" class="pw-host" data-plugin-slot="chat.composer" hidden></div>
             <div id="chatRunCardsHost" hidden></div>
             <div id="chatTodosHost" hidden></div>
+            <div id="chatLongTaskHost" hidden></div>
                 </div>
             <div id="generationComposer" class="console-card rounded-3xl p-1.5">
                 <div class="bg-gray-50/50 rounded-[22px] p-4">
@@ -501,7 +502,7 @@
     <link rel="stylesheet" href="/static/modules/content-preview.css?v=cf3ae0d7e4b2fca9">
     <script src="/static/js/canvas-agent-markdown.js?v=ab4e07a1e3fe8b90"></script>
     <script src="/static/modules/content-preview.js?v=ae92790849d1c6d4"></script>
-    <script src="/static/app/workspace/chat-controller.js?v=0b4400599e13408a"></script>
+    <script src="/static/app/workspace/chat-controller.js?v=566dffa32a140fad"></script>
     <link rel="stylesheet" href="/static/css/chat-find.css?v=1d9d7558c80bb87d">
     <script src="/static/modules/chat-navigator.js?v=7cdfcdb5b39f963e"></script>
     <script src="/static/js/chat-find-entry.js?v=5cdf8b20c87d3cd8"></script>
@@ -533,13 +534,18 @@
     <link rel="stylesheet" href="/static/css/chat-todos.css?v=3352b0fabadbaf02">
     <script src="/static/modules/chat-todos.js?v=3a713b8485351b51" defer></script>
 
+    <link rel="stylesheet" href="/static/css/chat-long-task.css?v=1">
+    <script src="/static/modules/chat-long-task.js?v=1" defer></script>
+
     <link rel="stylesheet" href="/static/css/chat-dock.css?v=2f726f8feebdcd62">
     <link rel="stylesheet" href="/static/css/chat-topbar-more.css?v=0dafcd86f101fcfa">
     <script src="/static/js/chat-topbar-more.js?v=fef0525b70d54d40" defer></script>
     <link rel="stylesheet" href="/static/css/chat-composer-more.css?v=978736ed3a4aa070">
-    <script src="/static/js/chat-composer-more.js?v=acfda2b8b031619a" defer></script>
+    <script src="/static/js/chat-composer-more.js?v=085ef4caef220373" defer></script>
     <link rel="stylesheet" href="/static/css/chat-command-palette.css?v=c5bfa31d24107764">
     <script src="/static/js/chat-command-palette.js?v=1a5aec7dda02299f" defer></script>
+    <link rel="stylesheet" href="/static/css/chat-attachments.css?v=d32a50efd3b2fa24">
+    <script src="/static/js/chat-attachments.js?v=2e99bfd62d12a85c" defer></script>
 
     <link rel="stylesheet" href="/static/css/composer-assist.css?v=b755ece1f0cba392">
     <script src="/static/modules/composer-assist.js?v=98943fe7f0d27eed" defer></script>
