@@ -108,3 +108,26 @@ body.chat-layout #chatRunCardsHost { display: block; margin: 0 0 10px; }
     0%, 100% { opacity: 1; }
     50% { opacity: .35; }
 }
+
+/* 2026-12-03：状态与活动合并成一张卡，折叠态只有一行 */
+#chatRunCardsHost .crc-steps {
+    flex: 0 0 auto;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 18px;
+    color: var(--ui-accent, #06b6d4);
+    background: color-mix(in srgb, var(--ui-accent, #06b6d4) 14%, transparent);
+}
+#chatRunCardsHost .crc-steps[hidden] { display: none !important; }
+#chatRunCardsHost .crc-activity { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--ui-line, #343b4c); }
+#chatRunCardsHost .crc-activity[hidden] { display: none !important; }
+#chatRunCardsHost .crc-act-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--ui-muted, #9c9b92);
+    margin-bottom: 4px;
+}

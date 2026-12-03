@@ -47,20 +47,37 @@ with sync_playwright() as p:
 
     btn = page.locator('#deskControlBtn')
     check('开关按钮已注入输入区', btn.count() == 1)
-    check('按钮在输入按钮行里', page.locator('#generationComposer .prompt-row #deskControlBtn').count() == 1)
+    check('按钮已收进输入区「+」菜单', page.evaluate(
+        "() => { const b = document.getElementById('deskControlBtn');"
+        " const m = document.getElementById('composerMorePanel');"
+        " return !!b && !!m && !!b.closest('#composerMorePanel') && !!document.getElementById('composerMoreBtn'); }"))
     check('默认关闭', btn.get_attribute('aria-pressed') == 'false')
     check('默认不显示警示条', page.locator('#deskControlBar').is_hidden())
 
-    btn.click()
+    page.locator('#composerMoreBtn').click()
+    page.wait_for_timeout(300)
+    page.locator('#composerMorePanel .ccm-row[data-ccm-for="deskControlBtn"] .ccm-label').click()
     page.wait_for_timeout(300)
     check('点击后打开', btn.get_attribute('aria-pressed') == 'true')
-    check('按钮文案变「桌面控制 开」', '开' in btn.inner_text(), btn.inner_text())
+    check('按钮文案变「桌面控制 开」', '开' in btn.evaluate('b => b.textContent'), btn.evaluate('b => b.textContent'))
     bar = page.locator('#deskControlBar')
     check('警示条出现', bar.is_visible())
     check('警示条写明能截屏移动鼠标', '截屏' in bar.inner_text() and '鼠标' in bar.inner_text())
     check('body 打上 desk-ctl-on', page.evaluate("document.body.classList.contains('desk-ctl-on')"))
     check('状态写进 localStorage', page.evaluate("localStorage.getItem('xy_desk_control')") == '1')
     page.screenshot(path=str(OUT / 'desk-control-on.png'))
+
+    # —— 开关在「+」菜单里，点行也应能翻转
+    page.locator('#composerMoreBtn').click()
+    page.wait_for_timeout(250)
+    page.locator('#composerMorePanel .ccm-row[data-ccm-for="deskControlBtn"] .ccm-label').click()
+    page.wait_for_timeout(300)
+    check('菜单行也能关掉桌面控制', btn.get_attribute('aria-pressed') == 'false')
+    page.locator('#composerMoreBtn').click()
+    page.wait_for_timeout(250)
+    page.locator('#composerMorePanel .ccm-row[data-ccm-for="deskControlBtn"] .ccm-label').click()
+    page.wait_for_timeout(300)
+    check('菜单行再开回来', btn.get_attribute('aria-pressed') == 'true')
 
     # —— 刷新后仍保留
     page.reload(wait_until='domcontentloaded')

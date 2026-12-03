@@ -1933,3 +1933,33 @@ openhanako 的 `components/desk/*` 是一整套文件桌面（树 + 编辑器 + 
 - 状态卡与活动卡仍是两行（未合并成一条），但已从常驻大卡变成一行标题；
 - 输入区按钮（提示词、参考图、角色、桌面控制、参数、模型、发送）尚未按 Claude 那样收进 `+`，窄屏 1024 下会露出 12 个；
 - 画布模式的输入区未同步这套 dock。
+
+## 70. 对话页界面收口（二）：输入区 `+` 菜单、单卡状态、⌘K 命令面板
+
+§69 收完之后还剩三处：输入区仍平铺 7–12 个按钮、状态卡与活动卡各占一行、低频入口（通知/计划任务/用量/通道/配对/撤销/插件市场）只剩顶栏「更多」一个出口。参考 Claude 的 `+` 菜单分组、ChatGPT 的「Thinking / steps」一行折叠、Raycast 的命令面板，这一节把三件事一起做完。
+
+### 70.1 输入区 `+`（`js/chat-composer-more.js` + `css/chat-composer-more.css`）
+
+- 在 `#generationComposer .prompt-row` 首位 `prepend` `#composerMoreBtn`（`+` 图标，`aria-haspopup`/`aria-expanded`），把 提示词库（`#promptPickerBtn`）/ 添加参考图（`#refImageBtn`）/ 桌面控制（`#deskControlBtn`）搬进 `#composerMorePanel`。行内只剩「单人/多人 + 参数 + 模型 + 发送」四个，1024 宽下实测 3 个可见按钮。
+- 面板挂 `document.body` + `position:fixed`、往上开（`bottom = innerHeight - rect.top`，左右夹在 12px 与 `innerWidth-300` 之间）；`#prompt` 所在 `header` 有 `overflow:auto`，面板放进去会被裁。
+- 行结构 `.ccm-row[data-ccm-for=<原id>]`：原按钮（加 `ccm-icon`，内部文案用 `.ccm-text-hidden{font-size:0}` + `.ccm-row>.ccm-icon :is(.btn-text,#refImageBtnText,.sp-ai-name){display:none}` 视觉隐藏，id / 事件 / `aria-pressed` 全部不动）+ `.ccm-label` 文案 + `.ccm-hint` 一句说明 + 开态 `.ccm-state`。
+- 点击：命中 `button` 就交给按钮自己，否则 `node.click()` 再收起；`Esc`、外部点击收起；`deskControlBtn` 是异步注入的，用 `setInterval(sweep, 1500)` 兜住。暴露 `window.ComposerMore = { refresh, close }`。
+
+### 70.2 状态 + 活动合成一张卡（`modules/chat-run-cards.js`）
+
+- `mount()` 从两张 `section` 改成一个 `[data-crc-status]`：折叠头 = `状态` + `[data-crc-phase]` + `[data-crc-act-count]`（`N 步` 青色胶囊 `.crc-steps`）+ `[data-crc-summary]`（耗时）+ chevron；body = 阶段 / 本轮 / 会话三行 + `[data-crc-activity]`（`最近动作` + `[data-crc-act-total]` + `[data-crc-act-list]`）。
+- 整卡一个折叠开关（`[data-crc-status-toggle]`），`[data-crc-act-toggle]` 与 `state.openActivity` 的渲染分支删掉；`localStorage` 键仍是 `xy_chat_activity:<cid>` / `xy_chat_run:<cid>`，数据层不动。
+- 效果：常驻高度仍是「一行状态 + 一行待办」，但展开时不再有两张卡对不齐的问题，`状态 已完成 2 步 18.4s` 一行读完。
+
+### 70.3 `⌘K` 命令面板（`js/chat-command-palette.js` + `css/chat-command-palette.css`）
+
+- `Ctrl/Cmd+K` 开关 `#chatPalette`（遮罩 `#chatPalette` + `#chatPaletteInput` + `#chatPaletteList` + `.cp-foot`）；`Esc` 关、`↑↓` 移动、`Enter` 执行、点条目执行、点遮罩关。
+- 19 条命令：新建对话 / 对话历史 / 在对话中查找 / 工作区文件 / 生成图 / 通知 / 计划任务 / 用量账本 / 通道会话 / 手机配对 / 撤销 AI 的文件改动 / 插件市场 / 提示词库 / 添加参考图 / 桌面控制（开关）/ 清空输入框 / `/files` / `/clear` / `/new`。执行方式统一是 `click('#id')`（查找用 `[data-chat-find]` 属性选择器）或往 `#prompt` 插文本，所以不新增任何后端接口。
+- `score()` 支持子串 + 跳字（`tjsc` → 提示词），按分数排序、首项 `.is-on`；`window.ChatPalette.commands()` 可读全表。
+
+### 70.4 验收
+
+- 新脚本 `scripts/_ui_check_ui_consolidation.py`：1440 / 1024 两轮各 16 项 —— `+` 在按钮行首位、三个按钮确实在菜单里、行内按钮 ≤6、菜单三行且在视口内、点行触发原按钮（`deskControlBtn` 的 `aria-pressed` 翻转）、触发后收起、状态只剩一张卡、折叠头含「状态 + 步数」、默认不展开、展开能看到动作列表、合并后输入框仍完整可见、`⌘K` 开关、搜索「用量」命中、回车执行、Esc 收起、无 pageerror。全部通过。
+- 回归（全绿）：`_ui_check_dock_layout`、`_ui_check_chat_run_cards`、`_ui_check_composer_assist`、`_ui_check_desk_control`、`_ui_check_chat_plugins`、`_ui_check_chat_find`、`_ui_check_nav`、`_ui_check_channels`、`_ui_check_mobile`。`_ui_check_desk_control.py` 的「按钮在输入按钮行里」已改成「按钮已收进 `+` 菜单」，并补了「菜单行也能开/关」两项。
+- 截图：`.cache/ui-check/composer-more-wide.png`、`composer-more-narrow.png`、`palette-wide.png`、`palette-open.png`。
+- 已知边界：`+` 菜单里没有「角色 / 参数 / 模型」（这几个高频，留在行内）；命令面板只有前端动作，没有参数补全与最近使用排序；画布模式与手机端尚未同步这套 `+` / `⌘K`。

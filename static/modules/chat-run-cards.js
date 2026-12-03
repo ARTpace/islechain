@@ -91,11 +91,14 @@
         const node = shell();
         if (!node) return false;
         if (state.mounted && node.firstElementChild) return true;
+        // 状态 + 活动合成一张卡：折叠时只有一行（状态 · 进度 · 耗时），展开才看阶段明细与动作列表。
+        // 两张常驻卡叠在输入框上方是之前「挡住按键」的主要原因之一。
         node.innerHTML = `
-            <section class="crc-card" data-crc-status aria-label="本轮状态">
+            <section class="crc-card" data-crc-status aria-label="本轮状态与活动">
                 <button type="button" class="crc-head" data-crc-status-toggle aria-expanded="false">
                     <span class="crc-title">状态</span>
                     <span class="crc-badge" data-crc-phase>就绪</span>
+                    <span class="crc-steps" data-crc-act-count hidden></span>
                     <span class="crc-summary" data-crc-summary></span>
                     <svg class="crc-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
                          stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -104,26 +107,16 @@
                     <div class="crc-row"><span class="crc-k">阶段</span><span class="crc-v" data-crc-stage>—</span></div>
                     <div class="crc-row"><span class="crc-k">本轮</span><span class="crc-v" data-crc-run>—</span></div>
                     <div class="crc-row"><span class="crc-k">会话</span><span class="crc-v" data-crc-session>—</span></div>
+                    <div class="crc-activity" data-crc-activity hidden>
+                        <div class="crc-act-head"><span>最近动作</span><span data-crc-act-total></span></div>
+                        <ol class="crc-list" data-crc-act-list></ol>
+                    </div>
                 </div>
-            </section>
-            <section class="crc-card" data-crc-activity aria-label="本轮活动">
-                <button type="button" class="crc-head" data-crc-act-toggle aria-expanded="false">
-                    <span class="crc-title">活动</span>
-                    <span class="crc-badge" data-crc-act-count></span>
-                    <svg class="crc-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <ol class="crc-list" data-crc-act-list></ol>
             </section>`;
         node.querySelector('[data-crc-status-toggle]').addEventListener('click', () => {
             state.openStatus = !state.openStatus;
             node.querySelector('[data-crc-status-toggle]').setAttribute('aria-expanded', String(state.openStatus));
             node.querySelector('[data-crc-status]').classList.toggle('is-collapsed', !state.openStatus);
-        });
-        node.querySelector('[data-crc-act-toggle]').addEventListener('click', () => {
-            state.openActivity = !state.openActivity;
-            node.querySelector('[data-crc-act-toggle]').setAttribute('aria-expanded', String(state.openActivity));
-            node.querySelector('[data-crc-activity]').classList.toggle('is-collapsed', !state.openActivity);
         });
         state.mounted = true;
         return true;
@@ -158,9 +151,15 @@
             node.querySelector('[data-crc-session]').textContent = state.cid ? '读取中…' : '新对话';
         }
 
-        const activityCard = node.querySelector('[data-crc-activity]');
-        activityCard.hidden = !hasActivity;
-        node.querySelector('[data-crc-act-count]').textContent = hasActivity ? String(state.activity.length) : '';
+        const actBadge = node.querySelector('[data-crc-act-count]');
+        actBadge.hidden = !hasActivity;
+        actBadge.textContent = hasActivity ? (state.activity.length + ' 步') : '';
+
+        const activityBlock = node.querySelector('[data-crc-activity]');
+        activityBlock.hidden = !hasActivity;
+        node.querySelector('[data-crc-act-total]').textContent = hasActivity
+            ? (state.activity.filter(item => item.status === 'running').length ? '进行中…' : '共 ' + state.activity.length + ' 条')
+            : '';
         const rows = state.activity.slice(-SHOW_ROWS);
         node.querySelector('[data-crc-act-list]').innerHTML = rows.map(item => {
             const meta = item.status === 'running'
@@ -173,7 +172,6 @@
             </li>`;
         }).join('');
         node.querySelector('[data-crc-status]').classList.toggle('is-collapsed', !state.openStatus);
-        activityCard.classList.toggle('is-collapsed', !state.openActivity);
     }
 
     function tick() {
