@@ -184,6 +184,50 @@ class ContextEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertIn('压缩失败', response.json()['detail'])
 
+    def test_context_reports_breakdown_blocks_and_nudge(self):
+        self.conversation['history_summary'] = {
+            'count': 6, 'text': '较早的讨论：按 token 算历史。', 'digest': 'x', 'at': 1,
+            'blocks': [{'id': 'b1', 'start': 0, 'end': 6, 'tokens': 4000, 'chars': 16,
+                        'topic': '按 token 算历史', 'at': 1, 'active': True,
+                        'snapshot': '较早的讨论：按 token 算历史。', 'digest': 'x'}]}
+        data = self.client.get('/api/conversations/c1/context?model=gpt-4o&system_chars=2000',
+                               headers=self.headers).json()
+        self.assertEqual([row['key'] for row in data['breakdown']],
+                         ['system', 'summary', 'media', 'text'])
+        self.assertEqual(data['blocks'][0]['id'], 'b1')
+        self.assertTrue(data['blocks'][0]['latest'])
+        self.assertEqual(data['blocks'][0]['topic'], '按 token 算历史')
+        self.assertIn('remaining', data['nudge'])
+        self.assertGreaterEqual(data['session']['tokens'], data['tokens'])
+        self.assertEqual(data['session']['messages'], 12)
+
+    def test_compact_then_decompress_latest_block(self):
+        async def fake_llm(payload):
+            return {'text': '用户在做上下文压缩，决定按 token 算。'}
+
+        with patch.object(canvas_tasks, 'canvas_llm', fake_llm):
+            self.client.post('/api/conversations/c1/context/compact', headers=self.headers,
+                             json={'model': 'gpt-4o', 'keep_ratio': 0.2})
+        stored = self.conversation['history_summary']
+        self.assertEqual(len(stored['blocks']), 1)
+        self.assertGreater(stored['blocks'][0]['tokens'], 0)
+        response = self.client.post('/api/conversations/c1/context/decompress', headers=self.headers,
+                                    json={'block_id': 'b1'})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['expanded'], 'b1')
+        self.assertNotIn('history_summary', self.conversation)
+        self.assertEqual(self.conversation['messages'][0]['role'], 'user')
+
+    def test_decompress_rejects_legacy_summary(self):
+        self.conversation['history_summary'] = {'count': 6, 'text': '老摘要', 'digest': 'x', 'at': 1}
+        response = self.client.post('/api/conversations/c1/context/decompress', headers=self.headers, json={})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('分块之前', response.json()['detail'])
+
+    def test_decompress_requires_blocks(self):
+        response = self.client.post('/api/conversations/c1/context/decompress', headers=self.headers, json={})
+        self.assertEqual(response.status_code, 422)
+
 
 if __name__ == '__main__':
     unittest.main()

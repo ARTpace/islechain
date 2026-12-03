@@ -196,3 +196,94 @@ def context_stats(messages, *, model: str = '', summary_extra: int = 0) -> dict:
     return {'tokens': tokens, 'window': plan['window'], 'usable': plan['usable'],
             'percent': percent, 'messages': len(role_messages), 'turns': turns,
             'compact_at': plan['compact_at'], 'keep_recent': plan['keep_recent']}
+
+
+def message_media_tokens(item) -> int:
+    """一条消息里「附件与图片」那一摞的 token（正文另算进 text）。"""
+    if not isinstance(item, dict):
+        return 0
+    total = 0
+    for part in item.get('content') if isinstance(item.get('content'), list) else []:
+        if isinstance(part, dict) and part.get('type') == 'image_url':
+            url = ((part.get('image_url') or {}) or {}).get('url') or ''
+            total += IMAGE_BASE_TOKENS + estimate_text_tokens(str(url)[:4000])
+    for doc in item.get('documents') or []:
+        if isinstance(doc, dict):
+            total += estimate_text_tokens(doc.get('text') or doc.get('content') or '')
+    for ref in item.get('attachments') or item.get('refs') or []:
+        if isinstance(ref, dict) or isinstance(ref, str):
+            total += IMAGE_BASE_TOKENS
+    for url in item.get('image_urls') or []:
+        if url:
+            total += IMAGE_BASE_TOKENS
+    return total
+
+
+def breakdown(messages, *, system_chars: int = 0, summary_tokens: int = 0) -> list:
+    """把「已发送的上下文」拆成几摞，供上下文面板画条形图。
+
+    对齐 billion-context 的 `/acp` 口径：系统提示 / 摘要 / 附件与图片 / 对话文本。
+    """
+    text_tokens = media_tokens = 0
+    for item in (messages or []):
+        if not isinstance(item, dict):
+            continue
+        media_tokens += message_media_tokens(item)
+        content = item.get('content')
+        if isinstance(content, str):
+            text_tokens += estimate_text_tokens(content)
+        elif isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict) and part.get('type') == 'text':
+                    text_tokens += estimate_text_tokens(part.get('text'))
+    system_tokens = int(max(0, int(system_chars or 0)) * 0.75)
+    rows = [('system', '系统提示', system_tokens),
+            ('summary', '摘要', max(0, int(summary_tokens or 0))),
+            ('media', '附件与图片', media_tokens),
+            ('text', '对话文本', text_tokens)]
+    total = sum(value for _, _, value in rows) or 1
+    return [{'key': key, 'label': label, 'tokens': value,
+             'percent': round(value * 100 / total, 1)} for key, label, value in rows]
+
+
+def summary_blocks(summary) -> list:
+    """摘要块账本：老会话只有一条 summary，这里补一个隐式块，形状统一。"""
+    if not isinstance(summary, dict):
+        return []
+    blocks = [dict(item) for item in (summary.get('blocks') or []) if isinstance(item, dict)]
+    if blocks:
+        for index, block in enumerate(blocks):
+            block.setdefault('id', 'b%d' % (index + 1))
+            block.setdefault('active', True)
+        return blocks
+    if int(summary.get('count') or 0) > 0:
+        return [{'id': 'b1', 'start': 0, 'end': int(summary.get('count') or 0),
+                 'tokens': 0, 'chars': len(str(summary.get('text') or '')),
+                 'topic': '', 'at': summary.get('at') or 0, 'active': True,
+                 'legacy': True}]
+    return []
+
+
+def append_block(summary, *, start: int, end: int, tokens: int, text: str, digest: str,
+                 at: int, topic: str = '') -> dict:
+    """把这次压缩记成一个块，块里存下「折完之后的摘要快照」，方便撤回到上一块。"""
+    blocks = [item for item in (summary.get('blocks') or []) if isinstance(item, dict)]
+    blocks.append({'id': 'b%d' % (len(blocks) + 1), 'start': int(start), 'end': int(end),
+                   'tokens': int(max(0, tokens)), 'chars': len(str(text or '')),
+                   'topic': str(topic or '')[:60], 'at': int(at), 'active': True,
+                   'snapshot': str(text or ''), 'digest': digest})
+    return {'blocks': blocks, 'text': str(text or ''), 'count': int(end), 'digest': digest, 'at': int(at)}
+
+
+def drop_last_block(summary) -> dict:
+    """展开最近一块：摘要退回上一块的快照（没有就清空），下一轮这些原文会重新进上下文。"""
+    blocks = [item for item in (summary.get('blocks') or []) if isinstance(item, dict)]
+    if not blocks:
+        return {}
+    remaining = blocks[:-1]
+    if not remaining:
+        return {}
+    last = remaining[-1]
+    return {'blocks': remaining, 'text': str(last.get('snapshot') or ''),
+            'count': int(last.get('end') or 0), 'digest': last.get('digest') or '',
+            'at': int(last.get('at') or 0)}

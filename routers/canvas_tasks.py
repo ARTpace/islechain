@@ -332,28 +332,84 @@ def _chat_history(conversation):
             if not (item.get('role') == 'assistant' and (item.get('speaker') or item.get('party')))]
 
 
-@router.get("/api/conversations/{conversation_id}/context")
-async def conversation_context(conversation_id: str, request: Request, model: str = '',
-                               system_chars: int = 0, x_user_id: str = Header(default="")):
-    """上下文环用：已用 token、模型窗口、百分比、压缩过多少条。"""
+def _context_payload(conversation, *, model: str = '', system_chars: int = 0):
+    """上下文面板/环的数据：发出去多少、会话累计多少、拆成哪几摞、压过几块。"""
     from core import context_window
 
-    user_id = _main.account_dirname()
-    conversation = _main.load_conversation(user_id, conversation_id)
     messages = _chat_history(conversation)
     summary = conversation.get("history_summary") or {}
     summary_tokens = context_window.estimate_text_tokens(summary.get("text"))
-    stats = context_window.context_stats(messages, model=model or str(conversation.get("model") or ""),
-                                         summary_extra=summary_tokens)
-    # 前端把系统提示的字数带上来：它不进会话记录，但也占窗口，按 0.75 token/字粗算
-    stats["tokens"] += int(max(0, int(system_chars or 0)) * 0.75)
+    system_tokens = int(max(0, int(system_chars or 0)) * 0.75)
+    model = model or str(conversation.get('model') or '')
+    plan = context_window.plan_history(messages, model=model)
+    recent = plan['recent']
+    stats = context_window.context_stats(recent, model=model, summary_extra=summary_tokens)
+    stats["tokens"] += system_tokens
     stats["percent"] = min(100, round(stats["tokens"] * 100 / max(1, stats["usable"])))
+    stats["session"] = {
+        "tokens": context_window.estimate_messages_tokens(messages) + summary_tokens + system_tokens,
+        "messages": len(messages),
+        "turns": sum(1 for item in messages if item.get('role') == 'assistant'),
+    }
+    stats["breakdown"] = context_window.breakdown(recent, system_chars=system_chars,
+                                                  summary_tokens=summary_tokens)
+    blocks = context_window.summary_blocks(summary)
+    stats["blocks"] = [{'id': block['id'], 'tokens': int(block.get('tokens') or 0),
+                        'chars': int(block.get('chars') or 0), 'from': int(block.get('start') or 0),
+                        'to': int(block.get('end') or 0), 'topic': block.get('topic') or '',
+                        'at': block.get('at') or 0, 'latest': index == len(blocks) - 1}
+                       for index, block in enumerate(blocks)]
+    stats["nudge"] = {'threshold': stats['compact_at'],
+                      'remaining': max(0, stats['compact_at'] - stats['tokens']),
+                      'ready': stats['tokens'] >= stats['compact_at']}
     stats["summary"] = {'count': int(summary.get('count') or 0),
                         'chars': len(str(summary.get('text') or '')),
                         'at': summary.get('at') or 0,
                         'text': str(summary.get('text') or '')}
-    stats['model'] = model or str(conversation.get("model") or "")
+    stats['model'] = model
     return stats
+
+
+@router.get("/api/conversations/{conversation_id}/context")
+async def conversation_context(conversation_id: str, request: Request, model: str = '',
+                               system_chars: int = 0, x_user_id: str = Header(default="")):
+    """上下文环用：已发 token、模型窗口、百分比、拆解、压缩块账本。"""
+    user_id = _main.account_dirname()
+    conversation = _main.load_conversation(user_id, conversation_id)
+    return _context_payload(conversation, model=model, system_chars=system_chars)
+
+
+class ConversationDecompressRequest(BaseModel):
+    block_id: str = ''
+
+
+@router.post("/api/conversations/{conversation_id}/context/decompress")
+async def decompress_conversation_block(conversation_id: str, payload: ConversationDecompressRequest,
+                                        request: Request, model: str = '', system_chars: int = 0,
+                                        x_user_id: str = Header(default="")):
+    """展开最近一块摘要：原文重新进上下文，摘要退回上一块。"""
+    from core import context_window
+
+    user_id = _main.account_dirname()
+    conversation = _main.load_conversation(user_id, conversation_id)
+    summary = conversation.get('history_summary') or {}
+    blocks = context_window.summary_blocks(summary)
+    if not blocks:
+        raise HTTPException(422, '还没有压缩过，没有可展开的摘要')
+    if any(block.get('legacy') for block in blocks):
+        raise HTTPException(422, '这批摘要是分块之前压的，展开不了')
+    latest = blocks[-1]['id']
+    if payload.block_id and payload.block_id != latest:
+        raise HTTPException(422, '只能展开最近一次压缩')
+    remaining = context_window.drop_last_block(summary)
+    if remaining:
+        conversation['history_summary'] = remaining
+    else:
+        conversation.pop('history_summary', None)
+    conversation['updated_at'] = _main.now_ms()
+    _main.save_conversation(user_id, conversation)
+    stats = _context_payload(conversation, model=model, system_chars=system_chars)
+    return {'ok': True, 'expanded': latest, 'context': stats}
 
 
 class ConversationCompactRequest(BaseModel):
@@ -395,12 +451,16 @@ async def compact_conversation(conversation_id: str, payload: ConversationCompac
     text = str(result.get('text') or '').strip()
     if not text:
         raise HTTPException(502, '压缩失败：模型没有返回内容')
-    summary = {'count': len(older), 'text': text[:context_window.SUMMARY_CHARS],
-               'digest': context_window.digest_messages(older), 'at': _main.now_ms()}
+    topic = next((str(item.get('content') or '').strip()[:40] for item in older
+                  if item.get('role') == 'user' and str(item.get('content') or '').strip()), '')
+    summary = context_window.append_block(
+        conversation.get('history_summary') or {}, start=0, end=len(older),
+        tokens=context_window.estimate_messages_tokens(older), text=text[:context_window.SUMMARY_CHARS],
+        digest=context_window.digest_messages(older), at=_main.now_ms(), topic=topic)
     conversation['history_summary'] = summary
     conversation['updated_at'] = _main.now_ms()
     _main.save_conversation(user_id, conversation)
-    stats = context_window.context_stats(messages, model=model)
+    stats = _context_payload(conversation, model=model)
     return {'ok': True, 'compacted': len(older), 'kept': len(messages) - len(older),
             'summary': {'count': summary['count'], 'chars': len(summary['text']), 'at': summary['at']},
             'context': stats}

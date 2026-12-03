@@ -588,9 +588,13 @@ async def stream_chat(payload, request, persona_id="", context_sections=None, *,
                         message=(cached.get("text", "") + "\n\n" + material).strip(),
                     )), timeout=12)
                     count += len(batch)
-                    summary = {"count": count, "digest": history_digest(compressible[:count]),
-                               "text": result["text"][:context_window.SUMMARY_CHARS],
-                               "at": _main.now_ms()}
+                    text = result["text"][:context_window.SUMMARY_CHARS]
+                    topic = next((str(item.get('content') or '').strip()[:40] for item in batch
+                                  if item.get('role') == 'user' and str(item.get('content') or '').strip()), '')
+                    summary = context_window.append_block(
+                        summary or {}, start=count - len(batch), end=count,
+                        tokens=context_window.estimate_messages_tokens(batch), text=text,
+                        digest=history_digest(compressible[:count]), at=_main.now_ms(), topic=topic)
                 except (HTTPException, TimeoutError, ValueError):
                     pass
             if summary:

@@ -2106,3 +2106,15 @@ Cursor / Claude 那种「已编辑 xxx.md +10 -5 ← 撤销 ↳ 查看变更」�
 - `tests/test_attachments.py` 两条老断言改为按 `full_docs=True/keep_media=True` 验当轮，新增「历史用摘要且不带图片」。
 - `scripts/_ui_check_context_ring.py` 23 项（浏览器，接口打桩）：环显示 42%、弧长按比例、悬停提示带 token、菜单各字段、进度条位置、摘要弹层开关、压缩请求真发出、压缩后刷新到 8%、91% 变 `is-hot`、命令面板回车真的触发压缩、无 JS 报错。
 - 回归：`_ui_check_dock_layout`、`_ui_check_chat_run_cards`、`_ui_check_ui_consolidation`、`_ui_check_chat_attachments_ui`、`_ui_check_file_edits`、`_ui_check_file_edits_stream` 全绿。
+
+### 73.6 面板改版：对齐 billion-context 的 `/acp`
+
+对照开源项目 billion-context（`ranxianglei/billion-context`）的上下文面板，把「一个百分比」升级成一张能对上账的卡：
+
+- **两个口径分开**：环和面板顶部是「已发 53.8k / 128k」，下面一行是「会话累计 96k · 14 轮 · 28 条（含已压原文）」——前者是这次真正发给模型的东西，后者只增不减，用来解释「为什么压缩后百分比掉了、会话却还是那么大」。
+- **构成条形图**：系统提示 / 摘要 / 附件与图片 / 对话文本四摞，各带 token 与占比（`core/context_window.breakdown`，图片按 850 token、附件按正文估）。这是 `acp_status` 的 TOKEN BREAKDOWN 那块的等价物。
+- **下次压缩还差多少**：`nudge` 字段给出阈值与剩余量，没到线显示「还差 48.2k」，到线显示「下一轮会压缩」——对应它的 growth-gate 提示。
+- **摘要块账本**：`history_summary` 从一条字符串扩成 `blocks[]`，每块记 `{id, start, end, tokens, chars, topic, snapshot, digest}`；面板逐条列 `[b2] 12k → 1180 字 话题`，最近一块给「展开」，其余标「已折叠」。压缩（自动/手动）都会 `append_block`，块里存折完那一步的摘要快照。
+- **展开**：`POST /api/conversations/{cid}/context/decompress {block_id}`，只允许展开最近一块（`422` 其它块 / 老版本单摘要），`drop_last_block` 把摘要退回上一块快照，`count` 跟着回退，下一轮这些原文重新进上下文。
+- **输入区细状态**：`#composerDock` 里多一条 `上下文 42% · 53.8k / 128k`（带状态点，70% 转黄、85% 转红），点它直接开同一张卡——对标它放在客户端 footer 的那行 9% (93k/1.0M)。
+- 老会话只有单条 `summary` 时，`summary_blocks` 会补一个 `legacy` 块，面板照常显示，只是不能展开。
