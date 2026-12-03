@@ -61,6 +61,7 @@ def check(name, ok, detail=''):
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(viewport={'width': 1500, 'height': 950}, locale='zh-CN')
+    context.add_init_script("try { localStorage.setItem('xy_onboarding_v1','1'); } catch (e) {}")
     context.add_cookies([{'name': 'xy_auth_token', 'value': TOKEN, 'url': BASE}])
     context.add_init_script("localStorage.setItem('xy_auth_token', %s);" % json.dumps(TOKEN))
     page = context.new_page()
@@ -128,6 +129,8 @@ with sync_playwright() as p:
     page.locator('.ca-find-input').press('Escape')
     page.wait_for_timeout(200)
 
+    page.evaluate("() => { const b = document.getElementById('chatTopbarMoreBtn'); if (b) b.click(); }")
+    page.wait_for_timeout(260)
     page.locator('#chatTopbar #usageBtn').click()
     page.wait_for_timeout(1200)
     pages = [tab.url for tab in context.pages]

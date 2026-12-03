@@ -1509,17 +1509,131 @@ revisions/    整理、删除前的快照
 - 库根统一取 `_persona_file().parent`，测试注入临时目录也不会写进真实用户目录。
 - `GET /personas/{name}/package` 把整个目录打成 zip（`persona_package.export_zip`），下载即「带走一个角色」。
 
-### 69.3 为什么目录名还是 sha256
+### 69.3 目录名用角色名（可读）
 
-`personas/<sha256(id)>` 是 `memory_path()` 用的既有路径，角色 id 里带冒号（`game:systems-designer`）、还有几十个内置 preset，改成可读目录要动召回、快照、导出、迁移一大片。这一轮先把「一个文件夹装下全部数据」做实：打开目录里的 `card.json` 就能知道是谁，随时可以再改目录命名。
+`personas/<sha256(id)>` 改成 `personas/<slug>/`：中文走 `pypinyin` 转拼音（顾临 → `gu-lin`、郑宇希 → `zheng-yu-xi`），英文转小写连字符（`Anima Prime` → `anima-prime`），非字母数字一律折成 `-`，超长截 60 字。
+
+- 映射表 `personas/_index.json`（`{persona_id: 目录名}`），`persona_package.persona_dir(id, base, name=...)` 负责建档 / 改名 / 查表；`_persona_store()` 全部走它，`memory_path()` 自动跟着走。
+- 重名不合并：撞了就在后面加 id 的 6 位短哈希（`jiang-qing-2a14cf`），实测 96 个角色里 `江青` 与 `江晴` 撞了。
+- 改名字目录跟着搬：`sync_persona(..., name=...)` 发现目标名变了就把整个目录 `_move_into` 过去，`card.json`、`avatar.png`、`memory/`、`revisions/` 一起走，旧空目录删掉。
+- 兼容老路径：索引里没记录、但存在 sha256 老目录时先认老目录，等下一次 `sync_persona` 迁移。
+- 存量迁移 `scripts/migrate_persona_dirs.py`：跑一遍把 89 个哈希目录全搬成可读名，现在 96 个目录、0 个哈希残留，顾临 7 条记忆原样在 `personas/gu-lin/memory/facts.md`。
 
 ### 69.4 验收
 
-- `tests/test_persona_package.py` 四项：同步写 card.json 与 avatar.png、记忆与卡片同目录、导出 zip 含 card/avatar/memory、空角色拒绝打包。
-- 存量：89 个角色目录全部补出 `card.json`（86 个有头像的补了 `avatar.png`）。
-- 真机导出顾临：zip 63KB，含 `card.json`、`avatar.png`、`memory/facts.md`、`facts.db`、8 份 `revisions/*.json`。
+- `tests/test_persona_package.py` 七项：同步写 card.json 与 avatar.png、记忆随目录搬家、导出 zip 含 card/avatar/memory、空角色拒绝打包、slug 规则、改名搬目录、重名加短哈希。
+- 存量：96 个角色目录全部是 `card.json`，0 个 sha256 目录残留（86 个有头像的补了 `avatar.png`）。
+- 真机导出顾临：zip 含 `card.json`、`avatar.png`、`memory/facts.md`、`facts.db`、8 份 `revisions/*.json`；`POST /memory/reveal` 定位到 `personas\gu-lin\memory\facts.md`。
+- 96 个目录、0 个哈希残留；`sync_persona` 幂等（连跑三次不会改名，也不会多出目录）。
 
-## 70. 还没做的
+### 69.5 还没进角色目录的东西
+
+角色目录解决的是「这个人是谁、记得什么」，不是「他在哪些对话里说过话」。仍然在外面的：
+
+- `personas.json`：全局卡片索引（运行时读它，`card.json` 是镜像）。
+- `thumbnails/avatars|custom-*.png`：头像原图，角色目录里的 `avatar.png` 是副本；`portrait-history/` 存立绘历史。
+- `conversations/<用户>/<会话id>.json`：所有对话记录，按账号分目录，不按角色分。
+- `outputs/`、`gallery/`、`checkpoints/`：生成产物与会话检查点，按会话/任务走。
+- `party-runs/runs/<run_id>.json`：小组一次运行的完整记录（见 69.7）。
+
+### 69.6 踩坑：目录名会在两个名字之间来回改
+
+第一版 `_claim()` 把自己的目录也算「被占用」：索引里明明写着 `gu-lin`，它却算出 `gu-lin-28198a`，于是每次同步都把整个目录搬一次；下一轮又把 `gu-lin` 当成空闲搬回来。真机表现是 `gu-lin` 只剩 4 个 memory 文件（搬到一半的现场），`card.json`、`revisions/` 落在 `gu-lin-28198a`。
+
+修法：`_claim()` 先看 `index.get(pid) == wanted` 直接返回；冲突只按「别的角色占了没有」判断。`_move_into()` 同名文件按 mtime 取新的那份。补了 `test_sync_is_idempotent`（连跑三次目录名不变、只剩一个目录），并把两个目录按哈希比对后合回 `gu-lin`，四个 memory 文件与残留副本逐字节一致，无数据丢失。
+
+### 69.7 小组对话的数据怎么存
+
+刻意和单角色对话分开，一条小组对话不往任何角色目录里塞东西：
+
+- 成员名单：`ability-library/parties.json`，一条 `{id, name, captain, members[], handoff}`，只存 persona id，不复制角色资料。
+- 一次运行：`ability-library/party-runs/runs/<run_id>.json`（run_id 是 32 位十六进制），含 `party_id`、`conversation_id`、`task`、`steps[]`（每步 `owner` / `brief` / `status` / `result` / `artifacts` / `attempts` / `deps`）、`artifacts`、`interjections`、`review`、`summary`。
+- 对话本身：`conversations/<账号>/<conversation_id>.json`，多带 `party_id`、`party_name`，消息 `mode: 'party'`；运行记录和会话靠 `conversation_id` 互相指向。
+- 记忆：小组成员只**读**自己的 `facts.md`（`recall_persona_memory` 拼进 prompt）来完成这一步；整段群聊不写回任何角色。跑完之后只把「各人自己那步的经验」写回去，见 §70。
+- 两条总结通道都排除小组会话：归档/活跃总结由 `_role_summary_conversation()` 判 `party_id` 直接返回 None；每日巡检 `auto_summarize_accounts()` 在挑素材时 `if conversation.get('party_id'): continue`（这条是 2026-12-03 补的——小组会话的 `persona_id` 存的是其中一个成员，漏了这行会把整段组内对话算成那个人的经历）。补了 `test_auto_summary_skips_party_conversations`。
+- 角色删掉不影响历史：run 与会话里存的是 id 和当时的文本，不靠 persona 目录反查。
+
+要「把一条小组对话整个打包」，现在得同时拿 run json + 会话 json，这是下一步可以合的（见 §70）。
+
+## 70. 小组经验写回角色记忆
+
+### 70.1 为什么不是「整段群聊入记忆」
+
+小组一轮里每个人只做了一步，整段对话里大部分是别人的活。直接把会话算成某个人的经历（旧做法只按 `persona_id`）会让他「记得」自己没做过的事。要的是：**谁踩的坑谁记**。
+
+### 70.2 规则（`core/party_memory.py`）
+
+- 触发：`run_status` 落到 `done / partial / review_failed` 时 `_queue_lessons()` 只登记 run_id 到 `party-lessons.json`（**不调模型**，收尾不变慢）；真正的提炼在「整理」按钮和每 30 分钟的自动巡检里跑，`party_memory.learn_pending()` 每轮最多处理 2 条，这样重启不丢、也不占小组请求。
+- 材料：`build_material(run)` = 任务 + 每步 `{owner, brief, status, result, attempts, rework}` + 评审 issues + summary。
+- 提炼：`LESSON_SYSTEM` 只要四类——踩过的坑、被返工的原因、确认过的做法/约定；明确不写任务内容、别人成果、用户偏好、用了什么模型。每人最多 2 条、全体最多 6 条、每条 ≤80 字。
+- 落点：`add_role_memory(owner, text, track='work', kind='workflow', ttl_days=365, source='party')`，进这个人自己的 `facts.md`；`memory_auto: false` 的角色跳过。
+- 去重：`add_role_memory` 自带的相似覆盖 + 写完整份 `deduplicate_memory_file`。
+- 留底：每写一条先 `save_revision(trigger='party')`，和整理、删除共用同一套快照，能整份还原。
+- 幂等：`ability-library/party-lessons.json` 记 run_id 与 `learned` 标记，重跑/审批继续不会再学一遍（保留最近 300 条）；运行记录不见了重试三次后跳过。
+- 面板：`source: 'party'` 的条目显示「小组经验」标签。
+
+### 70.3 踩坑
+
+- `parse_lessons` 先做括号配平再解析（模型爱套 ```json 围栏），owner 不在 `run['members']` 里、超长、空的整条丢弃，同人同句只留一条。
+- `edit_persona_facts()` 收的是 **legacy `memory.json` 路径**，不是 `facts.md`；清理探针写入时传错文件会抛 `JSONDecodeError: Expecting value`。
+- 真机探针（拿历史那次「你们好」小队跑）验证过链路通：模型回 2 条、过滤后写入 1 条到 `game:game-director`（沈澜），字段 `track=work / kind=workflow / source=party / ttl_days=365`，快照落在 `personas/shen-lan/revisions/`。这两条是探针产物，已按 `source='party'` 清掉并清空 `party-lessons.json`，没有留在真实记忆里。
+
+### 70.4 验收
+
+`tests/test_party_lessons.py` 七项：只留合法成员、每人 2 条上限与去重、坏 JSON 返回空、只写 `memory_auto` 开着的成员且字段正确、排队后只学一次、按 persona 过滤只学自己那步、未完成/无成员/无结果不排队也不写。另有 `test_party_repeat` / `test_party_dispatch` / `test_party_engine` 全过——说明登记动作没有干扰小组本身的收尾和续跑。
+
+## 71. 文件抽屉补完：就地编辑 + 拖放上传，另加全局唤起
+
+### 71.1 后端两个接口
+
+- `POST /api/packs/workspace/save` `{path, content}` → `workspace_files.write_file(..., owner=username, tool='desk_editor')`：和 Agent 写文件同一套越界检查、UTF-8、2MB 上限，覆盖前 `checkpoints.snapshot()` 留旧版本，可用「撤销」回滚。
+- `POST /api/packs/workspace/upload?path=<目录>` multipart `files`：落在当前目录，单文件 64MB、一次最多 20 个，重名覆盖前同样留检查点（tool=`desk_upload`）。
+
+### 71.2 抽屉前端（`static/modules/desk-files.js`）
+
+- 「编辑」按钮 → 用 `GET /workspace/file` 取**原始文本**（不是带行号的预览），换成等宽 textarea；`Ctrl+S` 保存、`Esc` 放弃，保存后自动重载并在底部 toast「已保存 · 旧版本留在检查点里」。
+- 拖文件进抽屉：整块虚线提示「松手放进这个目录」，松手走 upload 接口，完成后刷新目录树；`dragleave` 判断 `relatedTarget` 避免子元素抖动。
+- 踩坑：不要拿 `/workspace/text` 的带行号文本回写，会把行号写进文件；必须走原始文件接口。
+- 静态资源版本号同步升到 `?v=20261203a`，否则浏览器吃旧 JS。
+
+### 71.3 其他两小项
+
+- 自动整理门槛 `MIN_AUTO_ENTRIES` 10 → 5，顾临 7 条现在能被每日巡检自动整理。
+- `static/modules/quick-input.js`：`Alt+Space` 聚焦输入框、`Esc` 把焦点还给定格前的元素（Web 里做不了系统级热键，这是页面内最接近的等价物）。
+- 角色包导出新增 `conversations/<会话id>.json`（最多 50 条该角色的对话），`export_zip(extra=...)` 负责写进 zip。
+
+### 71.4 验收
+
+- `tests/test_workspace_edit_endpoint.py` 4 项：保存覆盖并返回字节数、空内容与越界 422、上传落到子目录、没文件 422。
+- `tests/test_persona_package.py` 加一项「zip 里有 conversations/」。
+- 真机：`upload` 用外部临时文件上传成功（覆盖时留检查点）、`save` 把 `second version` 改成 `编辑后的内容` 成功、顾临角色包 53 个条目且含 `conversations/*.json`。测试产生的临时文件已删除。
+
+## 72. 首次引导与整理耗时反馈
+
+### 72.1 引导（`static/modules/onboarding.js` + `css/onboarding.css`）
+
+三步卡片，只在没看过时弹一次（`localStorage['xy_onboarding_v1']`）：
+
+1. 选一个角色——角色各有说话方式、技能和独立记忆文件夹。
+2. 说清楚要什么——拖参考图进输入框，`@` 点文件，`/` 看命令。
+3. 产物去哪儿了——图片在右侧画布，文件在顶栏「工作区文件」抽屉，可直接编辑/拖放。
+
+- 「跳过」与「开始使用」都会写标记；`Esc` 同样关闭。
+- `window.Onboarding.start()` 可强制重看，`reset()` 清标记（设置页要用时直接调）。
+- 挂在 `generation-workspace.html`，页面加载 600ms 后弹，避免和各面板初始化抢首屏。
+
+### 72.2 整理耗时（`skill-library.html` 的 `dreamBtn`）
+
+整理是一次同步请求（130–190s），后端没有阶段事件，所以前端做了诚实版进度：按钮每秒刷新「整理中… 12s」，悬停文案按耗时切换阶段提示（<15s 读记忆/字面去重、<90s 模型判同义、之后复核落盘），完成后 toast 带「用时 Xs」。
+
+- 没做成 SSE 流式进度：要改 dream 的五阶段上报和路由，收益不如先把秒数亮出来；以后要真进度就按「每阶段 `emit` 一次」加。
+- 「整理」期间按钮禁用，不会重复触发；`finally` 里恢复文案与 title。
+
+### 72.3 手机端补角色选择
+
+`app/mobile.html` 顶栏下加了一行角色下拉（`#personaPick`），`loadPersonas()` 读 `GET /api/packs/personas` 填选项；发送时只有**新会话**才带 `persona_id`（老会话已绑定角色，中途换人会和人设/历史打架，后端 `resolve_persona_id()` 本来就会 409）。拉不到角色列表时保留「默认角色」，不挡对话。
+
+## 73. 还没做的
 
 - 单轮 130–190s（两次模型调用），面板只给「整理中」toast，没有进度条。
 - 自动整理门槛是 10 条，顾临现在 7 条，自动那一趟实际不会触发，只能手动。
@@ -1782,3 +1896,40 @@ openhanako 的 `components/desk/*` 是一整套文件桌面（树 + 编辑器 + 
 - `scripts/_ui_check_mobile.py` 26 项：真接口配对 → 码一次性 422 → 设备令牌读会话 200、假令牌 401；电脑页显示 6 位码/倒计时/局域网地址/设备列表、页面上的码真能配对、重新生成会换码；手机端先见配对页、错码提示、配对成功进对话、顶栏设备名、令牌进 cookie；会话抽屉、正文、发送（SSE 桩）逐字落地；吊销后令牌立刻 401；对话页顶栏入口存在。截图 `.cache/ui-check/pair-code.png`、`mobile-pair.png`、`mobile-chat.png`。
 - 回归：`test_devices + test_channels + test_desktop_control` 35 项、`_ui_check_channels.py`、`_ui_check_nav.py` 全过。
 - 已知边界：手机端是简版对话（纯文字、无工具、无生图卡片）；没有二维码扫码，只能手输 6 位码；多用户环境下设备令牌绑定到配对时的账号。
+
+## 69. 对话页界面收口（输入区 dock + 顶栏收纳）
+
+用户反馈「按键位置混乱、卡片重复叠加、挡住其他按键、和按键错位」。先用脚本量了一遍，问题不是观感，是几何：
+
+- 状态卡 + 活动卡 + 待办 + 插件面板合计 **396px**，输入框 146px，顶栏 50px，一起把输入框顶到 `y=942`（视口 950）——**几乎整块在屏幕外**；
+- 外层 `header` 是 `max-height:46vh; overflow:auto`，卡片内容 591px 塞进 437px，只能滚动找，越滚越乱；
+- 顶栏平铺 **20 个控件**、输入区 7–12 个按钮，窄屏挤成一排互相压；
+- 卡片宽度各不同（追问卡 560 / 插件卡 760 / 状态卡满宽），左边缘也对不齐，观感就是「错位」。
+
+参考 ChatGPT / Claude：输入框永远贴底且只有一个，能力收进 `+` 菜单，过程信息在消息流里一行折叠。
+
+### 69.1 输入区 dock
+
+- `generation-workspace.html` 把 `#pluginWidgetSlot` / `#chatRunCardsHost` / `#chatTodosHost` / `#generationComposer` 收进 `#composerDock`，前三者再包一层 `#composerDockStack`。
+- `css/chat-dock.css`：`header:has(#composerDock)` 取消 `max-height`/`overflow` 与收缩；卡片区 `max-height:min(30vh,280px)` 自己滚；输入框 `flex:0 0 auto`，永远在最底下。三套卡片统一 `width:100%` + 圆角；插件槽的多列 flex 在 dock 里改单列铺满；追问卡 `align-self:stretch`、`width:min(720px,100%)`。
+- `chat-run-cards.js` / `chat-todos.js`：默认折叠（`openStatus/openActivity/open` 改 false），常态从 396px 降到约 **120px**，点标题才展开明细。
+
+### 69.2 顶栏「更多」
+
+- `js/chat-topbar-more.js`：把 通知 / 计划任务 / 用量账本 / 通道会话 / 手机配对 / 上下文 / 撤销 / 插件市场 搬进 `#chatTopbarMorePanel`（挂在 `#chatTopbar` 内，既有的 `#chatTopbar #xxxBtn` 选择器仍命中），外面只留 生成图 + 更多。
+- 行内保留原按钮（事件、角标都在），补中文标签与行尾计数；`MutationObserver` 兜住后挂载的入口，`Esc`/外部点击/losing focus 收起。
+- 数字角标（撤销 9 处）搬到行尾，图标里不再挤成一点。
+- `css/chat-topbar-more.css`：248px、毛玻璃、最多 64vh 内滚；窄屏 86vw。
+
+### 69.3 验收
+
+- `scripts/_ui_check_dock_layout.py`：1440/1180/1024/820 四个宽度各 13 项 —— 输入框完整在视口内、卡片区可滚且 ≤32vh、卡片零重叠且同宽、顶栏常驻 ≤8 个、更多面板 8 项且在视口内、可开可收、追问卡不超宽、无前端报错。全部通过。
+- 回归：`_ui_check_desk_control` `_ui_check_chat_find` `_ui_check_chat_plugins` `_ui_check_plugin_widgets` `_ui_check_plugin_market` `_ui_check_chat_run_cards` `_ui_check_chat_ask_form` `_ui_check_composer_assist` `_ui_check_nav` `_ui_check_desk_files` `_ui_check_subagent` `_ui_check_widget_actions` `_ui_check_channels` `_ui_check_mobile` 全绿。
+- 顺手修掉两处历史遗留：验收脚本都补了 `xy_onboarding_v1`（一次性引导遮罩会拦点击）；`@` 面板改成等条目出现而不是死等 900ms（工作区目录读取慢时会误判空）。
+- 截图：`.cache/ui-check/dock-wide.png`、`dock-mid.png`、`dock-narrow.png`、`dock-small.png`。
+
+### 69.4 还没做的
+
+- 状态卡与活动卡仍是两行（未合并成一条），但已从常驻大卡变成一行标题；
+- 输入区按钮（提示词、参考图、角色、桌面控制、参数、模型、发送）尚未按 Claude 那样收进 `+`，窄屏 1024 下会露出 12 个；
+- 画布模式的输入区未同步这套 dock。

@@ -52,6 +52,7 @@ def stub_catalog(*, disabled=False):
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(viewport={'width': 1440, 'height': 950}, locale='zh-CN')
+    context.add_init_script("try { localStorage.setItem('xy_onboarding_v1','1'); } catch (e) {}")
     context.add_cookies([{'name': 'xy_auth_token', 'value': TOKEN, 'url': BASE}])
     page = context.new_page()
     errors = []
@@ -101,6 +102,8 @@ with sync_playwright() as p:
     # 对话面板：同一插件也列出组件插槽
     page.reload(wait_until='domcontentloaded')
     page.wait_for_timeout(2500)
+    page.evaluate("() => { const b = document.getElementById('chatTopbarMoreBtn'); if (b) b.click(); }")
+    page.wait_for_timeout(260)
     page.locator('#chatTopbar #pluginBtn').click()
     page.wait_for_selector('.cpp-item', timeout=20000)
     page.locator('.cpp-item[data-key="%s"]' % STUB_KEY).click()

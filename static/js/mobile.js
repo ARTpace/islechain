@@ -2,7 +2,7 @@
 (() => {
     'use strict';
     const $ = id => document.getElementById(id);
-    const state = { token: '', device: '', conversation: '', sending: false };
+    const state = { token: '', device: '', conversation: '', persona: '', sending: false };
 
     const esc = value => String(value == null ? '' : value)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -101,7 +101,11 @@
     async function openConversation(id) {
         state.conversation = id || '';
         closeDrawer();
-        if (!id) { renderThread([]); return; }
+        if (!id) {
+            if ($('personaPick')) $('personaPick').value = state.persona || '';
+            renderThread([]);
+            return;
+        }
         try {
             const data = await api('/api/conversations/' + encodeURIComponent(id));
             const rows = (data.conversation && data.conversation.messages) || data.messages || [];
@@ -109,6 +113,19 @@
         } catch (error) {
             $('thread').innerHTML = '<p class="err">' + esc(error.message) + '</p>';
         }
+    }
+
+    /** 角色选择只对「新对话」生效：老对话已绑定角色，换人会让历史和人设打架。 */
+    async function loadPersonas() {
+        const pick = $('personaPick');
+        if (!pick) return;
+        try {
+            const data = await api('/api/packs/personas');
+            const rows = (data.personas || []).filter(item => item.id);
+            pick.innerHTML = '<option value="">默认角色</option>' + rows.map(item =>
+                '<option value="' + esc(item.id) + '">' + esc(item.name || item.id) + '</option>').join('');
+            pick.value = state.persona || '';
+        } catch (error) { /* 拉不到就保留默认角色，不挡对话 */ }
     }
 
     async function loadConversations() {
@@ -158,7 +175,8 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    conversation_id: state.conversation, message: text, mode: 'chat', use_tools: false
+                    conversation_id: state.conversation, message: text, mode: 'chat', use_tools: false,
+                    persona_id: state.conversation ? '' : (state.persona || '')
                 })
             });
             if (!res.ok) {
@@ -210,6 +228,9 @@
     $('drawerClose').addEventListener('click', closeDrawer);
     $('newChatBtn').addEventListener('click', () => openConversation(''));
     $('composer').addEventListener('submit', send);
+    if ($('personaPick')) {
+        $('personaPick').addEventListener('change', event => { state.persona = event.target.value || ''; });
+    }
     $('convList').addEventListener('click', event => {
         const item = event.target.closest('.conv');
         if (item) openConversation(item.dataset.conv);
@@ -226,10 +247,11 @@
         state.token = saved;
         state.device = (() => { try { return localStorage.getItem('xy_device_name') || ''; } catch (error) { return ''; } })();
         showChat();
+        loadPersonas();
         loadConversations();
     } else {
         showPair();
     }
 
-    window.MobileApp = { state, showPair, showChat, openConversation, loadConversations };
+    window.MobileApp = { state, showPair, showChat, openConversation, loadConversations, loadPersonas };
 })();

@@ -2153,19 +2153,29 @@ async function renderMemory(container, p) {
   // 只有一个入口：字面完全重复的条目在整理开始时先自动合并，语义判断再由模型做
   dreamBtn.onclick = async () => {
     dreamBtn.disabled = true;
-    dreamBtn.textContent = '整理中…';
+    const started = Date.now();
+    const tick = setInterval(() => {
+      const seconds = Math.round((Date.now() - started) / 1000);
+      dreamBtn.textContent = '整理中… ' + seconds + 's';
+      dreamBtn.title = seconds < 15 ? '正在读取记忆、合并字面重复'
+        : seconds < 90 ? '模型正在判断哪些条目同义或过时'
+        : '正在复核并落盘，别关页面';
+    }, 1000);
+    dreamBtn.textContent = '整理中… 0s';
     try {
       const result = await api(path + '/dream', 'POST');
+      const spent = Math.max(1, Math.round((Date.now() - started) / 1000));
       if (result.changed) {
         undoDream.hidden = false;
         await refresh(true);
         const gone = (result.forgotten || 0) + (result.purged || 0);
-        showToast('已合并 ' + (result.merged || 0) + ' 条、删掉 ' + gone + ' 条旧记忆' + ((result.purged || 0) ? '（含历史灰条）' : ''));
+        showToast('已合并 ' + (result.merged || 0) + ' 条、删掉 ' + gone + ' 条旧记忆'
+          + ((result.purged || 0) ? '（含历史灰条）' : '') + ' · 用时 ' + spent + 's');
       } else {
-        showToast('记忆没有语义重复，无需改动');
+        showToast('记忆没有语义重复，无需改动 · 用时 ' + spent + 's');
       }
     } catch (error) { showToast(error.message); }
-    finally { dreamBtn.disabled = false; dreamBtn.textContent = '整理'; }
+    finally { clearInterval(tick); dreamBtn.disabled = false; dreamBtn.textContent = '整理'; dreamBtn.title = '让模型把同义重复合并、忘掉被新状态取代的旧条；整理前留快照，可撤销'; }
   };
   undoDream.onclick = async () => {
     undoDream.disabled = true;
@@ -2307,6 +2317,13 @@ async function renderMemory(container, p) {
         tag.className = 'memory-source';
         tag.textContent = '角色总结';
         tag.title = item.created_at ? '总结于 ' + item.created_at : '角色自己从对话里总结的';
+        metadata.append(tag);
+      }
+      if (item.source === 'party') {
+        const tag = document.createElement('span');
+        tag.className = 'memory-source';
+        tag.textContent = '小组经验';
+        tag.title = item.created_at ? '小组协作后记下 · ' + item.created_at : '小组协作里学到的做法';
         metadata.append(tag);
       }
       const update = async changes => {

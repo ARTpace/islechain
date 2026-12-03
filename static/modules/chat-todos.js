@@ -5,7 +5,7 @@
     const HOST_ID = 'chatTodosHost';
     const KEY = cid => 'xy_chat_todos:' + (cid || 'scratch');
     const STATUS_TEXT = { pending: '待做', in_progress: '进行中', completed: '完成' };
-    const state = { cid: '', items: [], open: true, mounted: false, timer: null };
+    const state = { cid: '', items: [], open: false, mounted: false, timer: null };
     let host = null;
 
     const esc = value => String(value == null ? '' : value)
@@ -44,7 +44,7 @@
         if (state.mounted && node.firstElementChild) return true;
         node.innerHTML = `
             <section class="ct-card" aria-label="本轮待办">
-                <button type="button" class="ct-head" data-ct-toggle aria-expanded="true">
+                <button type="button" class="ct-head" data-ct-toggle aria-expanded="false">
                     <span class="ct-title">待办</span>
                     <span class="ct-count" data-ct-count></span>
                     <svg class="ct-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"

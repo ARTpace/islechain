@@ -276,3 +276,28 @@ foreach($k in $pats.Keys){
 ```
 
 > 说明：`待办前端`、`组件回写` 两项的约定命中点分别是"只有后端"与"只有沙箱发出、无人接收"，判定标准写在第 3.4 / 3.7 节。
+
+---
+
+## 7. 同日补充：角色存储与记忆已对齐（2026-12-03 晚）
+
+这批没在首批清单里，是照着 openhanako「一个角色一个目录 + 文件即真相」补的，`capability-invocation-development.md` §63 / §66 / §69 / §70 有实现细节：
+
+- ✅ 一角色一目录：`personas/<可读名>/`（顾临 → `gu-lin`），内含 `card.json`、`avatar.png`、`memory/`、`revisions/`、`dream.json`；96 个角色全部迁完，哈希目录清零。
+- ✅ 角色包导出：`GET /personas/{name}/package` 打 zip。
+- ✅ 语义整理（dream）：合并/遗忘/复核/快照撤销，改成真删；面板只留一个「整理」入口。
+- ✅ 小组经验写回：跑完登记，整理或巡检时按成员各写 ≤2 条工作经验（§70）。
+
+仍差的部分（对照 openhanako，2026-12-03 晚更新）：
+
+| 差异 | 现状 | openhanako |
+| --- | --- | --- |
+| 文件桌面就地编辑 / 拖放上传 | ✅ 已补（`/workspace/save`、`/workspace/upload`，`desk-files.js` 编辑模式 + 拖放） | `DeskEditor` / `DeskDropZone` |
+| 首次引导向导 | ✅ 已补（`onboarding.js`，三步卡片，只弹一次，可强制重看） | `onboarding/*` |
+| 悬浮快捷输入 | 页面内 `Alt+Space` 聚焦输入框（`quick-input.js`） | `FloatingInput` 系统级热键 |
+| 微信通道 | 只有 Telegram（`routers/channels.py`） | 微信二维码登录 |
+| 手机端 | `app/mobile.html`：配对、会话列表、SSE 对话、角色选择（新会话可选）；仍缺附件上传与产物浏览 | `MobileApp.tsx` + Bridge 配对全流程 |
+| 对话/产物归属 | ✅ 角色包已带 `conversations/`（最多 50 条）；产物仍按会话存 | 角色目录内自带会话 |
+| 自动整理门槛 | ✅ 10 → 5 条 | 无门槛/按需 |
+| 整理耗时反馈 | ✅ 按钮按秒计时 + 阶段提示 + 完成报用时（非真 SSE 进度） | 有进度 |
+

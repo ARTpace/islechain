@@ -41,6 +41,7 @@ check('尾号对得上', bool(channel_id) and BOT[-4:] in listed.text, listed.te
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(viewport={'width': 1440, 'height': 900}, locale='zh-CN')
+    context.add_init_script("try { localStorage.setItem('xy_onboarding_v1','1'); } catch (e) {}")
     context.add_cookies([{'name': 'xy_auth_token', 'value': TOKEN, 'url': BASE}])
     page = context.new_page()
     errors = []

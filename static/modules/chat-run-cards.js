@@ -14,7 +14,7 @@
         cid: '', mounted: false, timer: null,
         phase: 'idle', startedAt: 0, elapsedMs: 0, runSteps: 0, stage: '',
         activity: [], usage: null, fetching: false,
-        openStatus: true, openActivity: true
+        openStatus: false, openActivity: false
     };
     let host = null;
 
@@ -93,7 +93,7 @@
         if (state.mounted && node.firstElementChild) return true;
         node.innerHTML = `
             <section class="crc-card" data-crc-status aria-label="本轮状态">
-                <button type="button" class="crc-head" data-crc-status-toggle aria-expanded="true">
+                <button type="button" class="crc-head" data-crc-status-toggle aria-expanded="false">
                     <span class="crc-title">状态</span>
                     <span class="crc-badge" data-crc-phase>就绪</span>
                     <span class="crc-summary" data-crc-summary></span>
@@ -107,7 +107,7 @@
                 </div>
             </section>
             <section class="crc-card" data-crc-activity aria-label="本轮活动">
-                <button type="button" class="crc-head" data-crc-act-toggle aria-expanded="true">
+                <button type="button" class="crc-head" data-crc-act-toggle aria-expanded="false">
                     <span class="crc-title">活动</span>
                     <span class="crc-badge" data-crc-act-count></span>
                     <svg class="crc-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"

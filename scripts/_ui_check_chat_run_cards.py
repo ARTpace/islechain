@@ -21,6 +21,7 @@ def check(name, ok, detail=''):
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(viewport={'width': 1440, 'height': 950}, locale='zh-CN')
+    context.add_init_script("try { localStorage.setItem('xy_onboarding_v1','1'); } catch (e) {}")
     context.add_cookies([{'name': 'xy_auth_token', 'value': TOKEN, 'url': BASE}])
     page = context.new_page()
     errors = []
@@ -65,12 +66,14 @@ with sync_playwright() as p:
           act.locator('.crc-item.is-failed .crc-meta').inner_text())
     page.screenshot(path=str(OUT / 'chat-run-cards.png'))
 
-    # —— 收起两块
+    # —— 默认折叠成一行，点开才看到明细，再点收回
+    check('状态卡默认折叠', status_card.locator('[data-crc-status-body]').is_hidden())
+    status_card.locator('[data-crc-status-toggle]').click()
+    page.wait_for_timeout(200)
+    check('状态卡可展开', status_card.locator('[data-crc-status-body]').is_visible())
     status_card.locator('[data-crc-status-toggle]').click()
     page.wait_for_timeout(200)
     check('状态卡可收起', status_card.locator('[data-crc-status-body]').is_hidden())
-    status_card.locator('[data-crc-status-toggle]').click()
-    page.wait_for_timeout(150)
 
     # —— 结束：停表 + 落盘
     page.evaluate("window.ChatRunCards.settle()")

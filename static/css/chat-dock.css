@@ -1,0 +1,78 @@
+/* 对话输入区 dock（2026-12-03）
+   之前状态卡/活动卡/待办/插件面板与输入框都直接排在 header 里，header 又是 max-height:46vh + overflow:auto：
+   卡片一多（实测合计 396px）就把输入框顶到视口外面，还只能靠滚动找回来。
+   现在统一收进 #composerDock：卡片区自己滚（上限 30vh），输入框永远在屏幕底部、不被挤压。 */
+
+/* header 不再当滚动容器，高度由 dock 决定 */
+body.chat-layout header:has(#composerDock) {
+    max-height: none !important;
+    overflow: visible !important;
+    flex-shrink: 0 !important;
+}
+
+#composerDock {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    padding: 0 0 6px;
+}
+
+/* 卡片区：可滚、封顶，滚轮不会把整页带着走 */
+#composerDock .dock-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    max-height: min(30vh, 280px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 2px;
+}
+
+#composerDock .dock-stack[hidden] { display: none; }
+#composerDock .dock-stack:empty { display: none; }
+#composerDock .dock-stack > [hidden] { display: none !important; }
+
+#composerDock #generationComposer {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+/* 三套卡片统一外观：同宽、同圆角、同边框。宽度参差是「错位」的主要观感来源 */
+#composerDock :is(#chatRunCardsHost .crc-card, #chatTodosHost .ct-card, #pluginWidgetSlot .pw-card) {
+    width: 100%;
+    box-sizing: border-box;
+    border-radius: 14px;
+}
+
+#composerDock #chatRunCardsHost,
+#composerDock #chatTodosHost,
+#composerDock #pluginWidgetSlot { margin: 0; }
+
+#composerDock #chatRunCardsHost .crc-card + .crc-card { margin-top: 6px; }
+
+/* 展开后的列表也别无限长，超出就在卡内滚 */
+#composerDock #chatRunCardsHost .crc-list,
+#composerDock #chatTodosHost .ct-list { max-height: 132px; }
+
+/* 折叠态只留标题行，高度 ≈ 34px；箭头跟着收 */
+#composerDock :is(#chatRunCardsHost .crc-card.is-collapsed, #chatTodosHost.is-collapsed) { padding-bottom: 0; }
+
+/* 追问卡：跟消息同列，不再缩成左边一条窄卡 */
+body.chat-layout #chatThread .caf-row { align-self: stretch; }
+body.chat-layout #chatThread .caf-card { width: min(720px, 100%); }
+
+/* 窄屏：卡片区再压一点，给输入框留呼吸 */
+@media (max-width: 760px) {
+    #composerDock .dock-stack { max-height: min(26vh, 220px); }
+}
+
+/* 插件槽是多列 flex：dock 里一律铺满一行，别缩成半宽卡看起来像错位 */
+#composerDock #pluginWidgetSlot { display: block !important; }
+#composerDock #pluginWidgetSlot .pw-card { flex: 1 1 100% !important; width: 100% !important; max-width: none !important; }
+#composerDock #pluginWidgetSlot .pw-card + .pw-card { margin-top: 8px; }
+
+#composerDock #pluginWidgetSlot { width: 100% !important; max-width: none !important; }

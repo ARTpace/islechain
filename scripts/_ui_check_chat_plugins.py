@@ -39,6 +39,7 @@ def set_enabled(defn, enabled):
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(viewport={'width': 1440, 'height': 950}, locale='zh-CN')
+    context.add_init_script("try { localStorage.setItem('xy_onboarding_v1','1'); } catch (e) {}")
     context.add_cookies([{'name': 'xy_auth_token', 'value': TOKEN, 'url': BASE}])
     page = context.new_page()
     errors = []
@@ -51,6 +52,8 @@ with sync_playwright() as p:
 
     button = page.locator('#chatTopbar #pluginBtn')
     check('对话顶栏有插件入口', button.count() == 1)
+    page.evaluate("() => { const b = document.getElementById('chatTopbarMoreBtn'); if (b) b.click(); }")
+    page.wait_for_timeout(260)
     button.click()
     page.wait_for_timeout(600)
     page.locator('.cpp-item').first.wait_for(timeout=15000)
@@ -128,6 +131,8 @@ with sync_playwright() as p:
             set_enabled(target[0], False)
         page.reload(wait_until='domcontentloaded')
         page.wait_for_timeout(2500)
+        page.evaluate("() => { const b = document.getElementById('chatTopbarMoreBtn'); if (b) b.click(); }")
+        page.wait_for_timeout(260)
         page.locator('#chatTopbar #pluginBtn').click()
         page.wait_for_selector('.cpp-item', timeout=20000)
         page.locator('.cpp-item[data-key="%s"]' % key).click()

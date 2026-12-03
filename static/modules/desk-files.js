@@ -11,7 +11,7 @@
 
     const state = {
         open: false, root: '', path: '.', file: '', offset: 0, total: 0,
-        text: '', mtimes: new Map(), timer: null, entryTimer: null, loading: false
+        text: '', mtimes: new Map(), timer: null, entryTimer: null, loading: false, editing: false
     };
     let drawer = null;
 
@@ -68,10 +68,14 @@
                         <button type="button" data-df-reload-file>重新加载</button>
                     </div>
                     <pre class="df-code" data-df-code></pre>
+                    <textarea class="df-edit" data-df-editor spellcheck="false" hidden></textarea>
                     <div class="df-view-foot">
+                        <button type="button" data-df-edit hidden>编辑</button>
+                        <span class="df-hint" data-df-hint hidden>Ctrl+S 保存 · Esc 放弃</span>
                         <button type="button" data-df-more hidden>加载更多</button>
                         <button type="button" data-df-copy hidden>复制路径</button>
                     </div>
+                    <div class="df-drop" data-df-drop hidden><span>松手放进这个目录</span></div>
                 </section>
             </div>`;
         drawer.querySelector('[data-df-close]').addEventListener('click', close);
@@ -82,6 +86,37 @@
             if (!state.file) return;
             const text = state.file;
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+        });
+        drawer.querySelector('[data-df-edit]').addEventListener('click', beginEdit);
+        drawer.querySelector('[data-df-editor]').addEventListener('keydown', event => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+                event.preventDefault();
+                saveEdit();
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                cancelEdit();
+            }
+        });
+        ['dragenter', 'dragover'].forEach(name => drawer.addEventListener(name, event => {
+            if (!state.open || !event.dataTransfer || !Array.from(event.dataTransfer.types || []).includes('Files')) return;
+            event.preventDefault();
+            drawer.querySelector('[data-df-drop]').hidden = false;
+            drawer.classList.add('is-dropping');
+        }));
+        ['dragleave', 'dragend'].forEach(name => drawer.addEventListener(name, event => {
+            if (event.relatedTarget && drawer.contains(event.relatedTarget)) return;
+            drawer.querySelector('[data-df-drop]').hidden = true;
+            drawer.classList.remove('is-dropping');
+        }));
+        drawer.addEventListener('drop', event => {
+            if (!state.open) return;
+            const files = Array.from((event.dataTransfer && event.dataTransfer.files) || []);
+            if (!files.length) return;
+            event.preventDefault();
+            drawer.querySelector('[data-df-drop]').hidden = true;
+            drawer.classList.remove('is-dropping');
+            uploadFiles(files);
         });
         drawer.querySelector('[data-df-list]').addEventListener('click', event => {
             const row = event.target.closest('[data-df-row]');
@@ -153,6 +188,86 @@
         empty.textContent = '这个目录是空的';
     }
 
+    function toast(text) {
+        let box = drawer.querySelector('[data-df-toast]');
+        if (!box) {
+            box = document.createElement('p');
+            box.className = 'df-toast';
+            box.dataset.dfToast = '1';
+            drawer.append(box);
+        }
+        box.textContent = text;
+        box.classList.add('is-on');
+        clearTimeout(toast.timer);
+        toast.timer = setTimeout(() => box.classList.remove('is-on'), 2200);
+    }
+
+    async function beginEdit() {
+        if (!state.file) return;
+        const editor = drawer.querySelector('[data-df-editor]');
+        try {
+            const response = await fetch('/api/packs/workspace/file?path=' + encodeURIComponent(state.file),
+                { credentials: 'same-origin' });
+            if (!response.ok) throw new Error('这个文件不能编辑');
+            editor.value = await response.text();
+        } catch (error) {
+            toast(error.message || '打开编辑器失败');
+            return;
+        }
+        state.editing = true;
+        editor.hidden = false;
+        drawer.querySelector('[data-df-code]').hidden = true;
+        drawer.querySelector('[data-df-edit]').hidden = true;
+        drawer.querySelector('[data-df-hint]').hidden = false;
+        drawer.querySelector('[data-df-more]').hidden = true;
+        editor.focus();
+    }
+
+    function cancelEdit() {
+        state.editing = false;
+        drawer.querySelector('[data-df-editor]').hidden = true;
+        drawer.querySelector('[data-df-code]').hidden = false;
+        drawer.querySelector('[data-df-edit]').hidden = !state.file;
+        drawer.querySelector('[data-df-hint]').hidden = true;
+    }
+
+    async function saveEdit() {
+        const editor = drawer.querySelector('[data-df-editor]');
+        if (!state.editing || !state.file) return;
+        const button = drawer.querySelector('[data-df-edit]');
+        try {
+            const response = await fetch('/api/packs/workspace/save', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: state.file, content: editor.value })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.detail || '保存失败');
+            toast('已保存 · 旧版本留在检查点里');
+            cancelEdit();
+            await loadText(true);
+            loadDir(state.path);
+        } catch (error) {
+            toast(error.message || '保存失败');
+        }
+    }
+
+    async function uploadFiles(files) {
+        const body = new FormData();
+        files.slice(0, 20).forEach(file => body.append('files', file, file.name));
+        try {
+            const response = await fetch('/api/packs/workspace/upload?path=' + encodeURIComponent(state.path || '.'),
+                { method: 'POST', credentials: 'same-origin', body });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.detail || '上传失败');
+            toast('已放入 ' + (data.saved || []).length + ' 个文件');
+            loadDir(state.path);
+        } catch (error) {
+            toast(error.message || '上传失败');
+        }
+    }
+
     async function loadDir(path) {
         build();
         state.path = path || '.';
@@ -176,6 +291,7 @@
         state.file = path || '';
         state.offset = 0;
         state.text = '';
+        if (state.editing) cancelEdit();
         drawer.querySelector('[data-df-update]').hidden = true;
         drawer.querySelector('[data-df-code]').textContent = '';
         await loadText(true);
@@ -202,6 +318,7 @@
                 state.total + ' 行 · 已显示 ' + Math.min(state.total, state.offset + Number(data.returned || 0)) + ' 行';
             drawer.querySelector('[data-df-more]').hidden = state.offset + Number(data.returned || 0) >= state.total;
             drawer.querySelector('[data-df-copy]').hidden = false;
+            drawer.querySelector('[data-df-edit]').hidden = false;
             drawer.querySelector('[data-df-update]').hidden = true;
             // 记下打开文件的最新 mtime，监听据此判断是否被改
             const row = drawer.querySelector('[data-df-row][data-df-path="' + state.file.replace(/"/g, '\\"') + '"]');

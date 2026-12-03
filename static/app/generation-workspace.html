@@ -150,9 +150,12 @@
     </div>
     <header class="pt-5 pb-4" style="flex-shrink:1; min-height:0; overflow-y:auto;">
         <div class="layout-container">
+            <div id="composerDock" class="composer-dock">
+                <div id="composerDockStack" class="dock-stack">
             <div id="pluginWidgetSlot" class="pw-host" data-plugin-slot="chat.composer" hidden></div>
             <div id="chatRunCardsHost" hidden></div>
             <div id="chatTodosHost" hidden></div>
+                </div>
             <div id="generationComposer" class="console-card rounded-3xl p-1.5">
                 <div class="bg-gray-50/50 rounded-[22px] p-4">
                     <div class="flex justify-between items-center mb-6" style="display:none" aria-hidden="true">
@@ -349,6 +352,7 @@
                     </div>
                 </div>
             </div>
+            </div>
         </div>
     </header>
     <div id="toolbarFixed" class="sticky top-0 z-30" style="flex-shrink:0;background:transparent;">
@@ -512,19 +516,26 @@
     <link rel="stylesheet" href="/static/css/plugin-widget.css?v=b05e5df676c8e052">
     <script src="/static/modules/plugin-widget.js?v=4104837776ba5021" defer></script>
 
-    <link rel="stylesheet" href="/static/css/desk-files.css?v=57c88f345f13c76c">
-    <script src="/static/modules/desk-files.js?v=0ea52438e98be039" defer></script>
+    <link rel="stylesheet" href="/static/css/desk-files.css?v=a122426da126ffc1">
+    <script src="/static/modules/desk-files.js?v=9e05dd956b28c70e" defer></script>
     <link rel="stylesheet" href="/static/css/desk-control.css?v=632e28c8650c5044">
     <script src="/static/modules/desk-control.js?v=e91b30df93162f67" defer></script>
+    <script src="/static/modules/quick-input.js?v=51d9e79ea1d2f31f" defer></script>
+    <link rel="stylesheet" href="/static/css/onboarding.css?v=997dbae98092457c">
+    <script src="/static/modules/onboarding.js?v=b2a9ecb36faecb99" defer></script>
 
     <link rel="stylesheet" href="/static/css/chat-ask-form.css?v=3d0c481c0391dc22">
     <script src="/static/modules/chat-ask-form.js?v=d1e70312191fa40c" defer></script>
 
     <link rel="stylesheet" href="/static/css/chat-run-cards.css?v=c3b24f767bae85f3">
-    <script src="/static/modules/chat-run-cards.js?v=0f7cbca7baef22da" defer></script>
+    <script src="/static/modules/chat-run-cards.js?v=b33c11476c36e436" defer></script>
 
     <link rel="stylesheet" href="/static/css/chat-todos.css?v=3352b0fabadbaf02">
-    <script src="/static/modules/chat-todos.js?v=6b0223f274022cb1" defer></script>
+    <script src="/static/modules/chat-todos.js?v=3a713b8485351b51" defer></script>
+
+    <link rel="stylesheet" href="/static/css/chat-dock.css?v=2f726f8feebdcd62">
+    <link rel="stylesheet" href="/static/css/chat-topbar-more.css?v=0dafcd86f101fcfa">
+    <script src="/static/js/chat-topbar-more.js?v=fef0525b70d54d40" defer></script>
 
     <link rel="stylesheet" href="/static/css/composer-assist.css?v=b755ece1f0cba392">
     <script src="/static/modules/composer-assist.js?v=98943fe7f0d27eed" defer></script>

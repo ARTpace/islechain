@@ -155,7 +155,7 @@
     tab-size: 4;
     white-space: pre;
 }
-#deskDrawer .df-view-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 0 14px 12px; }
+#deskDrawer .df-view-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; padding: 0 14px 12px; }
 #deskDrawer .df-view-foot button {
     border: 1px solid var(--ui-line, #333a4a);
     border-radius: 8px;
@@ -168,6 +168,56 @@
 }
 #deskDrawer .df-view-foot button:hover { color: var(--ui-text, #e6e9f0); border-color: var(--ui-accent, #5b8cff); }
 #deskDrawer .df-view-foot button[hidden] { display: none; }
+#deskDrawer .df-hint { margin-right: auto; font-size: 11px; color: var(--ui-muted, #8d94a6); }
+#deskDrawer .df-edit {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 10px 14px;
+    padding: 10px 12px;
+    resize: none;
+    border: 1px solid color-mix(in srgb, var(--ui-accent, #5b8cff) 55%, transparent);
+    border-radius: 10px;
+    background: color-mix(in srgb, #000 30%, transparent);
+    color: var(--ui-text, #e6e9f0);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    tab-size: 4;
+    outline: none;
+}
+#deskDrawer .df-edit[hidden], #deskDrawer .df-code[hidden] { display: none; }
+#deskDrawer .df-drop {
+    position: absolute;
+    inset: 40px 12px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed color-mix(in srgb, var(--ui-accent, #5b8cff) 70%, transparent);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--ui-accent, #5b8cff) 12%, transparent);
+    color: var(--ui-text, #e6e9f0);
+    font-size: 13px;
+    pointer-events: none;
+    z-index: 2;
+}
+#deskDrawer .df-drop[hidden] { display: none; }
+#deskDrawer.is-dropping .df-view { position: relative; }
+#deskDrawer .df-toast {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    transform: translate(-50%, 8px);
+    margin: 0;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, #000 62%, transparent);
+    color: var(--ui-text, #e6e9f0);
+    font-size: 11.5px;
+    opacity: 0;
+    transition: opacity .16s ease, transform .16s ease;
+    pointer-events: none;
+}
+#deskDrawer .df-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
 
 @media (max-width: 720px) {
     #deskDrawer .df-main { flex-direction: column; }

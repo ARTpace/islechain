@@ -21,6 +21,7 @@ def check(name, ok, detail=''):
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
     context = browser.new_context(viewport={'width': 1440, 'height': 950}, locale='zh-CN')
+    context.add_init_script("try { localStorage.setItem('xy_onboarding_v1','1'); } catch (e) {}")
     context.add_cookies([{'name': 'xy_auth_token', 'value': TOKEN, 'url': BASE}])
     page = context.new_page()
     errors = []
@@ -44,12 +45,14 @@ with sync_playwright() as p:
           card.locator('.ct-item.is-completed').count() == 1 and card.locator('.ct-item.is-in_progress').count() == 1)
     page.screenshot(path=str(OUT / 'chat-todos.png'))
 
-    # 收起 / 展开
+    # 默认折叠成一行（配合输入区 dock 收紧高度），点开展开、再点收起
+    check('待办卡默认折叠', card.locator('.ct-list').is_hidden())
+    card.locator('[data-ct-toggle]').click()
+    page.wait_for_timeout(200)
+    check('待办卡可展开', card.locator('.ct-list').is_visible())
     card.locator('[data-ct-toggle]').click()
     page.wait_for_timeout(200)
     check('待办卡可收起', card.locator('.ct-list').is_hidden())
-    card.locator('[data-ct-toggle]').click()
-    page.wait_for_timeout(200)
 
     # 刷新后从 localStorage 还原（同一会话 id）
     page.reload(wait_until='domcontentloaded')
@@ -75,7 +78,12 @@ with sync_playwright() as p:
     page.evaluate("document.getElementById('prompt').textContent=''")
     prompt.click()
     page.keyboard.type('@')
-    page.wait_for_timeout(900)
+    # 目录清单要读工作区，服务忙时会慢一点：等条目出现而不是死等固定毫秒
+    try:
+        page.wait_for_selector('.ca-menu .ca-item', timeout=20000)
+    except Exception:
+        pass
+    page.wait_for_timeout(200)
     check('@ 面板打开', menu.is_visible())
     labels = menu.locator('.ca-label').all_inner_texts()
     check('@ 面板列出目录或文件', len(labels) > 0, ','.join(labels[:6]))
