@@ -953,15 +953,59 @@ def _media_kind(ext):
     return "image"
 
 
-def _media_entry(full_path):
+_URL_PREFIX_CACHE = {"at": 0.0, "prefixes": []}
+
+
+def _canvas_url_prefixes(ttl=60.0):
+    """把「画布目录 → 对外 URL 前缀」的映射建一次。
+
+    原来每个文件都走 CanvasPaths.url_for_path，里面要把所有画布目录 glob 一遍
+    并逐个读 _envelope，262 个素材 × 几百个画布 = 上万次读盘，单次要 30 秒，
+    事件循环被顶住，前端就会弹「本地服务停止响应」。
+    """
+    now = time.monotonic()
+    if _URL_PREFIX_CACHE["prefixes"] and now - _URL_PREFIX_CACHE["at"] < ttl:
+        return _URL_PREFIX_CACHE["prefixes"]
+    prefixes = []
+    try:
+        store = store_for(CANVAS_DIR)
+        for directory in store.root.glob('*'):
+            if not directory.is_dir() or directory.name.startswith('.'):
+                continue
+            try:
+                snapshot = store._envelope(directory.name)
+            except Exception:
+                continue
+            aliases = snapshot.get('legacyAliases') or []
+            if not aliases:
+                continue
+            alias = aliases[0]
+            prefix = '/'.join(part for part in (alias.get('owner'), alias.get('folder')) if part)
+            for physical, url in (('assets', '/assets/'), ('outputs', '/output/')):
+                prefixes.append(((directory / physical).resolve(), url + prefix + '/'))
+    except Exception:
+        prefixes = []
+    _URL_PREFIX_CACHE.update(at=now, prefixes=prefixes)
+    return prefixes
+
+
+def _media_entry(full_path, prefixes=None):
     """把一个绝对路径包装成前端用的资产条目（path 是相对用户数据目录的稳定 id）。"""
     ext = os.path.splitext(full_path)[1].lower()
     if ext not in CANVAS_ASSET_EXTS:
         return None
     full_abs = os.path.abspath(full_path)
-    project_url = CanvasPaths(store_for(CANVAS_DIR), OUTPUT_DIR, INPUT_DIR).url_for_path(full_abs)
-    if project_url:
-        url = project_url
+    if prefixes is None:
+        prefixes = _canvas_url_prefixes()
+    url = None
+    for root, prefix in prefixes:
+        root_s = str(root)
+        if full_abs == root_s or full_abs.startswith(root_s + os.sep):
+            rel = os.path.relpath(full_abs, root).replace(os.sep, '/')
+            url = urllib.parse.quote(prefix + rel, safe='/')
+            break
+    if url:
+        pass
     elif full_abs.startswith(os.path.abspath(OUTPUT_DIR) + os.sep):
         url = "/output/" + os.path.relpath(full_abs, OUTPUT_DIR).replace(os.sep, "/")
     elif full_abs.startswith(os.path.abspath(INPUT_DIR) + os.sep):
@@ -983,7 +1027,7 @@ def _media_entry(full_path):
     return item
 
 
-def _scan_media_dir(root, items, seen, since=0):
+def _scan_media_dir(root, items, seen, since=0, prefixes=None):
     if not root or not os.path.isdir(root):
         return
     for current, _dirs, files in os.walk(root):
@@ -997,7 +1041,7 @@ def _scan_media_dir(root, items, seen, since=0):
                         continue
                 except OSError:
                     continue
-            item = _media_entry(full)
+            item = _media_entry(full, prefixes)
             if not item:
                 continue
             seen.add(full)
@@ -1008,11 +1052,12 @@ def _canvas_media_items(canvas):
     """仅收集画布专属目录及节点明确引用的媒体，不扫描用户素材池。"""
     items = []
     seen = set()
+    prefixes = _canvas_url_prefixes()
     folder = str(canvas.get("output_folder") or "").strip()
     dedicated = bool(folder) or store_for(CANVAS_DIR).published(canvas['id'])
     if dedicated:
-        _scan_media_dir(get_canvas_output_dir(canvas), items, seen)
-        _scan_media_dir(get_canvas_asset_dir(canvas), items, seen)
+        _scan_media_dir(get_canvas_output_dir(canvas), items, seen, prefixes=prefixes)
+        _scan_media_dir(get_canvas_asset_dir(canvas), items, seen, prefixes=prefixes)
     references = [canvas.get("nodes") or [], canvas.get("connections") or []]
     urls = collect_local_media_urls(references)
     # 兼容节点文本中嵌入的历史生成链接。
@@ -1025,7 +1070,7 @@ def _canvas_media_items(canvas):
         full = local_media_path_from_url(url)
         if not full or full in seen:
             continue
-        item = _media_entry(full)
+        item = _media_entry(full, prefixes)
         if item:
             seen.add(full)
             items.append(item)
@@ -1033,12 +1078,28 @@ def _canvas_media_items(canvas):
     return items
 
 
+_MEDIA_ITEMS_CACHE = {}
+_MEDIA_ITEMS_TTL = 3.0
+
+
 @router.get("/api/canvases/{canvas_id}/media")
 async def list_canvas_media(canvas_id: str, token: str = ""):
     deps = _get_main_deps()
     canvas = _owned_canvas(canvas_id)
     deps["validate_canvas_owner"](canvas, token)
-    items = _canvas_media_items(canvas)
+    # 目录扫描 + 逐文件 stat 在素材多、盘慢时要几十秒；放线程里跑，
+    # 否则会顶住事件循环，前端所有请求一起卡死（表现为"本地服务停止响应"）。
+    key = (canvas_id, str(canvas.get("output_folder") or ""), len(canvas.get("nodes") or []))
+    now = time.monotonic()
+    cached = _MEDIA_ITEMS_CACHE.get(key)
+    if cached and now < cached[0]:
+        items = cached[1]
+    else:
+        items = await asyncio.to_thread(_canvas_media_items, canvas)
+        _MEDIA_ITEMS_CACHE[key] = (now + _MEDIA_ITEMS_TTL, items)
+        if len(_MEDIA_ITEMS_CACHE) > 64:
+            for stale_key, _ in sorted(_MEDIA_ITEMS_CACHE.items(), key=lambda kv: kv[1][0])[:32]:
+                _MEDIA_ITEMS_CACHE.pop(stale_key, None)
     return {
         "assets": items,
         "files": items,

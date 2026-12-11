@@ -8180,6 +8180,24 @@ _comfyui_process: Optional[subprocess.Popen] = None
 
 
 _comfy_health_cache = None
+_COMFY_HEALTH_CLIENT = None
+
+
+def _comfy_health_client():
+    global _COMFY_HEALTH_CLIENT
+    if _COMFY_HEALTH_CLIENT is None:
+        _COMFY_HEALTH_CLIENT = httpx.AsyncClient(timeout=5.0, verify=COMFY_HTTP_SSL_CONTEXT, trust_env=False)
+    return _COMFY_HEALTH_CLIENT
+
+
+def _comfy_health_reset():
+    global _COMFY_HEALTH_CLIENT
+    client, _COMFY_HEALTH_CLIENT = _COMFY_HEALTH_CLIENT, None
+    if client is not None:
+        try:
+            asyncio.get_running_loop().create_task(client.aclose())
+        except Exception:
+            pass
 
 # asyncio.Lock 在首次 acquire 时绑定到当时的事件循环，一旦那个循环结束
 # （重启/热重载/不同线程里跑过 asyncio.run），后续请求就会抛
@@ -8217,11 +8235,14 @@ async def get_comfyui_health() -> bool:
             return _comfy_health_cache[2]
         reachable = False
         try:
-            async with httpx.AsyncClient(timeout=5.0, verify=COMFY_HTTP_SSL_CONTEXT, trust_env=False) as client:
-                r = await client.get(f"http://{addr}/system_stats")
-                reachable = r.status_code == 200
+            # 复用同一个 client：每建一次 httpx.AsyncClient 要 1~2 秒，
+            # 正好等于前端看到的 process-status 耗时，还会短暂占住事件循环。
+            client = _comfy_health_client()
+            r = await client.get(f"http://{addr}/system_stats")
+            reachable = r.status_code == 200
         except Exception:
-            pass
+            _comfy_health_reset()
+            reachable = False
         _comfy_health_cache = (addr, time.monotonic() + 3, reachable)
         return reachable
     finally:

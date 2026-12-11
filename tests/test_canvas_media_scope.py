@@ -19,9 +19,10 @@ class CanvasMediaScopeTest(unittest.TestCase):
             'store_for': lambda _: SimpleNamespace(published=lambda _: published),
             'get_canvas_output_dir': lambda c: '/canvas-a/outputs',
             'get_canvas_asset_dir': lambda c: '/canvas-a/assets',
-            '_scan_media_dir': lambda root, items, seen: scans.append(root),
+            '_scan_media_dir': lambda root, items, seen, prefixes=None: scans.append(root),
             'local_media_path_from_url': lambda url: url,
-            '_media_entry': lambda path: {'path': path, 'mtime': 1},
+            '_media_entry': lambda path, prefixes=None: {'path': path, 'mtime': 1},
+            '_canvas_url_prefixes': lambda ttl=60.0: [],
         }
         exec(compile(module, 'routers/canvases.py', 'exec'), scope)
         return scope['_canvas_media_items'](canvas), scans
