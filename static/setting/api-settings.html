@@ -706,14 +706,24 @@
         /* 整块不参与 theme.js 的字号重排（data-fs-skip），改成跟着 --studio-text-scale 用 calc 走，
            这样字号仍是用户设定的大小，但重渲染后不会先小后大（那一下看着像 UI 缩放）。 */
         .model-order-section { --mo-fs: var(--studio-text-scale, 1); display:flex; flex-direction:column; gap:8px; margin-top:6px; }
-        .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; align-items:start; }
+        .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; align-items:stretch; }
         .model-order-section .side-section-title { font-size: calc(10px * var(--mo-fs, 1)); }
-        .model-kind-card { border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; transition:border-color .15s ease; }
+        .model-kind-card { border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; transition:border-color .15s ease; display:flex; flex-direction:column; height:100%; box-sizing:border-box; }
         .model-kind-card:hover, .model-kind-card.is-open { border-color: rgba(0,240,255,.35); }
         .model-kind-head { display:flex; align-items:center; gap:8px; padding:8px 12px; }
         .model-kind-name { flex:1; min-width:0; font-weight:700; font-size:calc(13px * var(--mo-fs, 1)); color:var(--text); }
         /* 类型卡片一行可放多张；卡片内模型仍单列竖排 */
         .model-kind-body { display:flex; flex-direction:column; gap:2px; padding:0 8px 8px; }
+        /* 展开后内容区固定为「6 行」的高度（行高 25.5 × 6 + 行距 2 × 5 + 底部内边距 8），
+           多的在卡片内滚动；卡片靠 grid stretch 保持同一行里高度一致。 */
+        .model-kind-card.is-open .model-kind-body {
+            flex:1 1 auto; min-height:0;
+            max-height: calc(171px * var(--mo-fs, 1));
+            overflow-y:auto; overscroll-behavior:contain;
+        }
+        .model-kind-card.is-open .model-kind-body::-webkit-scrollbar { width:8px; }
+        .model-kind-card.is-open .model-kind-body::-webkit-scrollbar-thumb { background:rgba(255,255,255,.16); border-radius:999px; }
+        .model-kind-card.is-open .model-kind-body::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.28); }
         .model-order-row { display:flex; flex-direction:column; gap:3px; padding:3px 6px; border-radius:8px; min-width:0; }
         .model-order-row:hover { background: rgba(255,255,255,.03); }
         /* 展开看 API 时不铺底色：整行变色像被选中，用户反馈容易误读 */
