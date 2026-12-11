@@ -1454,7 +1454,31 @@ const askText = StudioTextDialog.ask;
             if(!item) return;
             item.enabled = item.enabled === false;
             renderProviderList();
-            saveProviders();
+            // 开关是离散动作：先把下方模型卡片按新状态就地更新（点下去立刻变灰/变亮），
+            // 再立刻落盘并拉一次目录校正，不用等 600ms 的输入防抖
+            previewProviderToggle(id, item.enabled !== false);
+            clearTimeout(providerSaveTimer);
+            saveProviders(true);
+        }
+        // 在内存里把某个平台的渠道按开关状态改掉并重渲染，纯粹是给点击后的即时反馈
+        function previewProviderToggle(providerId, on){
+            if(!imageModelOrder.length) return;
+            let touched = false;
+            imageModelOrder.forEach(function(m){
+                (m.channels || []).forEach(function(ch){
+                    if(ch.providerId !== providerId) return;
+                    touched = true;
+                    if(on){
+                        if(ch.state === 'off'){
+                            ch.ready = true; ch.state = 'ok'; ch.reason = '';
+                        }
+                    }else{
+                        ch.ready = false; ch.state = 'off'; ch.reason = '平台已关闭';
+                    }
+                });
+                m.ready = (m.channels || []).filter(function(c){ return c.ready; }).length;
+            });
+            if(touched) renderImageModelOrder();
         }
         function renderProviderList(){
             if(typeof clearSkArm === "function") clearSkArm();
