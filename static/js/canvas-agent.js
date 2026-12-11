@@ -1368,7 +1368,7 @@
         const av=window.ModelAvailability;
         return (list||[]).filter(p=>p.enabled!==false && p.has_key && (!av || av.isProviderAvailable(p.id)))
             .flatMap(p=>(av?av.filterModels('chat',p.id,p.chat_models||[]):(p.chat_models||[]))
-                .map(model=>({provider:p.id,model,label:`${p.model_labels?.[model] || model} · ${p.name || p.id}`})));
+                .map(model=>({provider:p.id,model,label:`${p.model_labels?.[model] || p.model_labels_auto?.[model] || model} · ${p.name || p.id}`})));
     }
     async function open() {
         if(!panel)buildDialog();loadChat();

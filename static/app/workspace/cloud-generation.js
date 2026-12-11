@@ -50,7 +50,8 @@
         }
         function modelDisplayName(model, provider) {
             const labels = provider && provider.model_labels;
-            const name = labels && String(labels[model] || '').trim();
+            const auto = provider && provider.model_labels_auto;
+            const name = String((labels && labels[model]) || (auto && auto[model]) || '').trim();
             return name || model || '';
         }
         function cloudProviderOf(id) {

@@ -285,7 +285,7 @@
                         if (av && !av.isProviderAvailable(item.id)) return;
                         const chatModels = av ? av.filterModels('chat', item.id, item.chat_models) : item.chat_models.slice();
                         if (!chatModels.length) return;
-                        list.push({ id: item.id, name: item.name || item.id, models: chatModels, labels: item.model_labels || {}, primary: !!item.primary });
+                        list.push({ id: item.id, name: item.name || item.id, models: chatModels, labels: Object.assign({}, item.model_labels_auto || {}, item.model_labels || {}), primary: !!item.primary });
                     });
                     chatProviders = list;
                     try { localStorage.setItem('studio_chat_providers', JSON.stringify(list)); } catch (e) {}

@@ -1896,7 +1896,7 @@ const askText = StudioTextDialog.ask;
             list.innerHTML = models.map((model, index) => `
                 <div class="model-row">
                     <input value="${escapeAttr(model)}" placeholder="模型 ID" title="请求时使用的模型 ID" oninput="updateModel('${kind}', ${index}, this)">
-                    <input class="model-label" value="${escapeAttr(modelLabel(item, model))}" placeholder="显示名称" title="工具里显示的名称，留空则显示模型 ID" oninput="updateModelLabel('${kind}', ${index}, this.value)">
+                    <input class="model-label" value="${escapeAttr(modelLabel(item, model))}" placeholder="${escapeAttr(labelPlaceholderText(item, model))}" title="${escapeAttr(autoModelLabel(item, model) ? `留空自动使用：${autoModelLabel(item, model)}` : '工具里显示的名称，留空则显示模型 ID')}" oninput="updateModelLabel('${kind}', ${index}, this.value)">
                     <button class="icon-btn" type="button" onclick="removeModel('${kind}', ${index})" title="删除"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>
             `).join('');
@@ -2210,6 +2210,29 @@ const askText = StudioTextDialog.ask;
             const labels = item && item.model_labels;
             return labels && labels[model] ? labels[model] : '';
         }
+        // 后端按模型 ID 算好的可读名字（如 bt_gpt_image/gpt-image-2 → GPT Image 2），
+        // 留空显示名时用它，不用再手填。
+        function autoModelLabel(item, model){
+            const auto = item && item.model_labels_auto;
+            return String((auto && auto[String(model || '').trim()]) || '').trim();
+        }
+        function labelPlaceholderText(item, model){
+            const auto = autoModelLabel(item, model);
+            return auto ? `自动：${auto}` : '显示名称（留空用模型 ID）';
+        }
+        function refreshModelLabelPlaceholders(){
+            const item = provider();
+            if(!item) return;
+            document.querySelectorAll('.model-row').forEach(row => {
+                const modelInput = row.querySelector('input');
+                const labelInput = row.querySelector('.model-label');
+                if(!modelInput || !labelInput) return;
+                labelInput.placeholder = labelPlaceholderText(item, modelInput.value);
+                labelInput.title = autoModelLabel(item, modelInput.value)
+                    ? `留空自动使用：${autoModelLabel(item, modelInput.value)}`
+                    : '工具里显示的名称，留空则显示模型 ID';
+            });
+        }
         function rememberModelLabel(item, model, label){
             if(!item.model_labels || typeof item.model_labels !== 'object') item.model_labels = {};
             const name = String(label || '').trim().slice(0, 40);
@@ -2346,6 +2369,7 @@ const askText = StudioTextDialog.ask;
                 if(editVersion === providerEditVersion) {
                     providers = data.providers || providers;
                     clearCredentialInputs();
+                    refreshModelLabelPlaceholders();
                 }
                 selectedId = providers.some(item => item.id === selectedId) ? selectedId : '';
                 if(selectedId && !automatic && editVersion === providerEditVersion) renderEditor();
@@ -2429,7 +2453,7 @@ const askText = StudioTextDialog.ask;
                 prov.chat_models.forEach(m => {
                     const opt = document.createElement('option');
                     opt.value = m;
-                    opt.textContent = (prov.model_labels && prov.model_labels[m]) || m;
+                    opt.textContent = (prov.model_labels && prov.model_labels[m]) || (prov.model_labels_auto && prov.model_labels_auto[m]) || m;
                     opt.title = m;
                     modelSel.appendChild(opt);
                 });

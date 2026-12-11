@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from core.json_store import atomic_write_json
+from core.model_names import auto_labels
 from core.user_paths import user_data_dir
 from providers.catalog import MODELSCOPE_DEFAULT_LORAS
 
@@ -97,6 +98,12 @@ def public_provider(provider, *, read_key, visitor=False):
         "chat_models": provider["chat_models"],
         "video_models": provider.get("video_models") or [],
         "model_labels": provider.get("model_labels") or {},
+        # 自动显示名：设置页留空也能有可读名字，前端只在没有手填标签时才用
+        "model_labels_auto": auto_labels(
+            list(provider["image_models"] or [])
+            + list(provider["chat_models"] or [])
+            + list(provider.get("video_models") or [])
+        ),
         "ms_loras": provider.get("ms_loras") or [],
         "volc_project_name": provider.get("volc_project_name") or "",
         "volc_region": provider.get("volc_region") or "",

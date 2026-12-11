@@ -95,7 +95,7 @@
     function configuredChatModels() {
         return configuredProviders.filter(p => p.has_key && p.enabled !== false)
             .flatMap(p => [...new Set(p.chat_models || [])].map(model => ({provider: p.id, model,
-                label: `${p.model_labels?.[model] || model} · ${p.name || p.id}`, primary: p.primary})))
+                label: `${p.model_labels?.[model] || p.model_labels_auto?.[model] || model} · ${p.name || p.id}`, primary: p.primary})))
             .sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary)));
     }
     function selectedChatModel(node) {
