@@ -694,17 +694,17 @@
         /* 整块不参与 theme.js 的字号重排（data-fs-skip），改成跟着 --studio-text-scale 用 calc 走，
            这样字号仍是用户设定的大小，但重渲染后不会先小后大（那一下看着像 UI 缩放）。 */
         .model-order-section { --mo-fs: var(--studio-text-scale, 1); display:flex; flex-direction:column; gap:8px; margin-top:6px; }
-        .model-order-list { display:flex; flex-direction:column; gap:8px; }
+        .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:8px; align-items:start; }
         .model-order-section .side-section-title { font-size: calc(10px * var(--mo-fs, 1)); }
         .model-kind-card { border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; transition:border-color .15s ease; }
         .model-kind-card:hover, .model-kind-card.is-open { border-color: rgba(0,240,255,.35); }
         .model-kind-head { display:flex; align-items:center; gap:8px; padding:8px 12px; }
         .model-kind-name { flex:1; min-width:0; font-weight:700; font-size:calc(13px * var(--mo-fs, 1)); color:var(--text); }
-        .model-kind-body { display:grid; grid-template-columns:repeat(auto-fill,minmax(228px,1fr)); gap:2px 6px; padding:0 8px 8px; align-items:start; }
+        /* 类型卡片一行可放多张；卡片内模型仍单列竖排 */
+        .model-kind-body { display:flex; flex-direction:column; gap:2px; padding:0 8px 8px; }
         .model-order-row { display:flex; flex-direction:column; gap:3px; padding:3px 6px; border-radius:8px; min-width:0; }
         .model-order-row:hover { background: rgba(255,255,255,.03); }
-        /* 展开看 API 时占满整行，避免多列里挤成一条 */
-        .model-order-row.is-open { grid-column:1 / -1; background:rgba(0,240,255,.05); }
+        .model-order-row.is-open { background: rgba(0,240,255,.05); }
         .model-order-head { display:flex; align-items:center; gap:6px; }
         .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.45; font-size:calc(11px * var(--mo-fs, 1)); letter-spacing:-1px; cursor:grab; user-select:none; }
         .model-order-grip:hover { opacity:1; color:var(--accent,#00f0ff); }
@@ -803,7 +803,7 @@
                     <div class="model-order-section" data-fs-skip>
                         <div class="side-section-title">模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
-                        <div class="model-order-hint">按类型分成生图 / 视频 / 文本 / 3D 四张卡片，点标题展开。卡片内模型按网格排布，按住行拖到别的行上就能换先后；点模型名展开它的每条 API，再拖 API 或用「置顶」决定先走哪条。改完立即保存。</div>
+                        <div class="model-order-hint">生图 / 视频 / 文本 / 3D 四张类型卡片并排，点标题展开某类。卡片内按住模型行拖到别的行上就能换先后；点模型名展开它的每条 API，再拖 API 或用「置顶」决定先走哪条。改完立即保存。</div>
                     </div>
                     <div class="cli-quick-group translate-side-group" style="margin-top:4px;">
                         <div class="side-section-title">翻译设置</div>
