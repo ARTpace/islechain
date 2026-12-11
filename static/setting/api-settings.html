@@ -99,6 +99,18 @@
         .model-switch::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--ui-panel); transition:transform .18s ease; box-shadow:0 1px 2px rgba(0,0,0,.2); }
         .model-switch.on { background:var(--ui-accent); }
         .model-switch.on::after { transform:translateX(14px); }
+        /* 所属平台已关闭 / 未配置 Key：开关显示为灭，不跟随视觉上的「开」
+           studio-controls.css 用 html body + !important 统一了开关皮肤并认 [aria-checked=true]，
+           这里必须同样带 !important 且权重更高才能压住，否则灰态会被画成青色「开」 */
+        html body .model-order-row .model-switch.is-blocked {
+            background:var(--ui-soft, #3a3a38) !important;
+            border-color:var(--ui-line, #4a4a48) !important;
+            opacity:.45 !important; cursor:not-allowed !important;
+        }
+        html body .model-order-row .model-switch.is-blocked::after {
+            transform:translateX(0) !important;
+            background:var(--ui-muted, #9a9a94) !important;
+        }
         .provider-card-banner img { height:24px; width:auto; max-width:100%; object-fit:contain; display:block; }
         .provider-card-banner .ms-icon-dark { display:none; }
         body.studio-theme-dark .provider-card-banner .ms-icon-light,
@@ -2190,8 +2202,15 @@ const askText = StudioTextDialog.ask;
             const i = imageModelOrder.indexOf(m);
             const open = !!imageModelOpen[m.id];
             const meta = '<span class="model-order-meta">' + m.ready + '/' + m.count + ' API</span>';
-            const sw = '<span class="model-switch' + (m.enabled ? ' on' : '') + '" role="switch" aria-checked="' + (m.enabled ? 'true' : 'false') + '" data-switch="' + escapeAttr(m.id) + '" title="' + (m.enabled ? '关闭后不在生图菜单里出现' : '开启') + '"></span>';
-            let html = '<div class="model-order-row' + (open ? ' is-open' : '') + (m.enabled ? '' : ' is-off') + '" data-model="' + escapeAttr(m.id) + '" data-kind="' + m.kind + '" data-index="' + i + '">' +
+            // 平台关了/没配 Key 时，模型的所有渠道都是 off：此时模型开关要显示为灭，不能还是亮的
+            const blocked = m.channels.length > 0 && m.channels.every(function(ch){
+                return (ch.state || (ch.ready ? 'ok' : 'error')) === 'off';
+            });
+            const lit = m.enabled && !blocked;
+            const swTitle = blocked ? '所属 API 已关闭或未配置 Key，开启这条 API 后才能用'
+                : (m.enabled ? '关闭后不在菜单里出现' : '开启');
+            const sw = '<span class="model-switch' + (lit ? ' on' : '') + (blocked ? ' is-blocked' : '') + '" role="switch" aria-checked="' + (lit ? 'true' : 'false') + '" data-switch="' + escapeAttr(m.id) + '" title="' + swTitle + '"></span>';
+            let html = '<div class="model-order-row' + (open ? ' is-open' : '') + (lit ? '' : ' is-off') + '" data-model="' + escapeAttr(m.id) + '" data-kind="' + m.kind + '" data-index="' + i + '">' +
                 '<div class="model-order-head">' +
                     sw +
                     '<span class="model-order-grip" title="拖动调整顺序">⋮⋮</span>' +
@@ -2814,6 +2833,8 @@ const askText = StudioTextDialog.ask;
                 setStatus(tr('api.saved'));
                 // 广播变更，画布等其他 iframe 立即重新拉取最新平台/模型列表
                 try { new BroadcastChannel('studio-api').postMessage({ type:'providers-changed' }); } catch(e) {}
+                // 平台开关/Key 变了要重算下方模型卡片：渠道圆点(绿/灰/红)与「x/y API」都来自目录接口
+                if(typeof loadImageModelOrder === 'function') loadImageModelOrder();
                 return true;
             } catch(err) {
                 setStatus(err.message || tr('api.saveFailed'));
