@@ -50,7 +50,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda exc: errors.append(str(exc)))
 
     # 干净起点
-    api_prefs(page, {'order': [], 'pins': {}, 'routes': {}})
+    api_prefs(page, {'order': [], 'pins': {}, 'routes': {}, 'disabled': []})
     state = api_state(page)
     model = model_of(state, MODEL)
     check('目标模型有多条 API', model and model['channelCount'] >= 2, (model or {}).get('channelCount'))
@@ -88,7 +88,19 @@ with sync_playwright() as p:
     page.locator('.model-kind-card[data-kind="video"] .model-kind-head').click()
     page.wait_for_timeout(200)
 
-    row = page.locator('.model-order-row', has_text='GPT Image 2').first
+    # 模型开关：关掉第一个生图模型，写进 disabled，行变灰；再打开还原
+    first_sw = page.locator('.model-kind-card[data-kind="image"] .model-order-row').first.locator('.model-switch')
+    first_sw.click()
+    page.wait_for_timeout(900)
+    off_ids = api_state(page).get('disabled') or []
+    check('关掉模型写入 disabled', MODEL not in off_ids and len(off_ids) == 1, off_ids)
+    check('关掉后该行变灰',
+          page.locator('.model-kind-card[data-kind="image"] .model-order-row.is-off').count() == 1)
+    page.locator('.model-kind-card[data-kind="image"] .model-order-row').first.locator('.model-switch').click()
+    page.wait_for_timeout(900)
+    check('再点一下恢复启用', (api_state(page).get('disabled') or []) == [])
+
+    row = page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first
     row.locator('[data-toggle]').click()
     page.wait_for_timeout(300)
     ch_rows = page.evaluate(
@@ -115,45 +127,43 @@ with sync_playwright() as p:
     check('首选渠道跟着换', (model.get('preferred') or {}).get('providerId') == second_pid,
           (model.get('preferred') or {}).get('providerId'))
 
-    # 拖拽：把第 1 张卡片拖到第 3 张卡片上
-    drag_js = """([fromIdx, toIdx]) => {
-      const host = document.getElementById('imageModelOrderList');
-      const cards = Array.from(host.querySelectorAll('.model-order-row'));
-      const src = cards[fromIdx], dst = cards[toIdx];
-      const dt = new DataTransfer();
-      src.dispatchEvent(new DragEvent('dragstart', {bubbles: true, dataTransfer: dt}));
-      dst.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
-      dst.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
-      src.dispatchEvent(new DragEvent('dragend', {bubbles: true, dataTransfer: dt}));
-      return true;
-    }"""
+    # 拖拽：真实鼠标把第 1 行拖到第 3 行上
+    def mouse_drag(src_loc, dst_loc):
+        sb = src_loc.bounding_box()
+        db = dst_loc.bounding_box()
+        sx, sy = sb['x'] + sb['width'] / 2, sb['y'] + sb['height'] / 2
+        dx, dy = db['x'] + db['width'] / 2, db['y'] + db['height'] / 2
+        page.mouse.move(sx, sy)
+        page.mouse.down()
+        steps = 12
+        for i in range(1, steps + 1):
+            page.mouse.move(sx + (dx - sx) * i / steps, sy + (dy - sy) * i / steps)
+            page.wait_for_timeout(15)
+        ghost = page.locator('.drag-ghost').count()
+        page.mouse.up()
+        return ghost
+
     before = [m['id'] for m in api_state(page)['models']]
-    page.evaluate(drag_js, [0, 2])
+    rows = page.locator('.model-kind-card[data-kind="image"] .model-order-row')
+    grip = lambda i: rows.nth(i).locator('.model-order-head .model-order-grip')
+    ghost_count = mouse_drag(grip(0), grip(2))
+    check('拖动时出现跟随浮层', ghost_count == 1, ghost_count)
     page.wait_for_timeout(1200)
     after = api_state(page)['order']
     expect = before[:]
     expect.insert(2, expect.pop(0))
-    check('拖拽模型卡片可换序', after[:3] == expect[:3], after[:3])
+    check('拖拽模型行可换序', after[:3] == expect[:3], (after[:3], expect[:3]))
 
     # 拖拽 API 行：同模型内第 1 条拖到第 2 条
     page.reload(wait_until='domcontentloaded')
     page.wait_for_selector('.model-kind-card', timeout=20000)
     page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
     page.wait_for_selector('.model-order-row', timeout=10000)
-    page.locator('.model-order-row', has_text='GPT Image 2').first.locator('[data-toggle]').click()
+    page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
     ch_before = [r['providerId'] for r in model_of(api_state(page), MODEL)['routes']]
-    ch_drag_js = """() => {
-      const rows = Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'));
-      const src = rows[0], dst = rows[1];
-      const dt = new DataTransfer();
-      src.dispatchEvent(new DragEvent('dragstart', {bubbles: true, dataTransfer: dt}));
-      dst.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
-      dst.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
-      src.dispatchEvent(new DragEvent('dragend', {bubbles: true, dataTransfer: dt}));
-      return true;
-    }"""
-    page.evaluate(ch_drag_js)
+    ch_rows_loc = page.locator('.model-order-row.is-open .model-channel-row')
+    mouse_drag(ch_rows_loc.nth(0).locator('.model-order-grip'), ch_rows_loc.nth(1).locator('.model-order-grip'))
     page.wait_for_timeout(1200)
     ch_after = [r['providerId'] for r in model_of(api_state(page), MODEL)['routes']]
     check('拖拽 API 行可换序', ch_after[:2] == [ch_before[1], ch_before[0]], ch_after)
@@ -164,7 +174,7 @@ with sync_playwright() as p:
     page.wait_for_selector('.model-kind-card', timeout=20000)
     page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
     page.wait_for_selector('.model-order-row', timeout=10000)
-    row = page.locator('.model-order-row', has_text='GPT Image 2').first
+    row = page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first
     row.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
     page.locator('.model-order-row.is-open .model-channel-row').first.locator('[data-ch-pin]').click()
@@ -177,7 +187,7 @@ with sync_playwright() as p:
     page.wait_for_selector('.model-kind-card', timeout=20000)
     page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
     page.wait_for_selector('.model-order-row', timeout=10000)
-    row = page.locator('.model-order-row', has_text='GPT Image 2').first
+    row = page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first
     row.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
     names = page.evaluate(
@@ -191,9 +201,9 @@ with sync_playwright() as p:
     check('刷新后置顶星标保持', pinned_on and pinned_on[0] is True, pinned_on)
 
     # 干净收尾
-    api_prefs(page, {'order': [], 'pins': {}, 'routes': {}})
+    api_prefs(page, {'order': [], 'pins': {}, 'routes': {}, 'disabled': []})
     final = api_state(page)
-    check('复原成功', final['pins'] == {} and final['routes'] == {} and final['order'] == [])
+    check('复原成功', final['pins'] == {} and final['routes'] == {} and final['order'] == [] and final.get('disabled') == [])
     check('没有 JS 报错', not errors, errors[:2])
 
     # 收起态的整段截图（默认就是这个样子，尽量少占空间）

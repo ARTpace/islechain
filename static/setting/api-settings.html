@@ -719,9 +719,16 @@
         .model-channel-name { flex:0 0 auto; max-width:32%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
         .model-channel-sub { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); }
         .model-channel-row .model-order-text { font-size:11px; }
-        .model-order-row.is-dragging, .model-channel-row.is-dragging { opacity:.35; }
+        .model-order-row.is-dragging, .model-channel-row.is-dragging { opacity:.3; }
         .model-order-row.is-drop-target { background: rgba(0,240,255,.10); box-shadow: 0 0 0 1px rgba(0,240,255,.35) inset; }
         .model-channel-row.is-drop-target { background: rgba(0,240,255,.12); }
+        .model-order-row.is-off .model-order-name,
+        .model-order-row.is-off .model-order-meta,
+        .model-order-row.is-off .model-channel-name,
+        .model-order-row.is-off .model-channel-sub { opacity:.45; }
+        .model-order-row .model-switch { flex:0 0 auto; margin-right:2px; }
+        .drag-ghost { position:fixed; left:0; top:0; z-index:9999; pointer-events:none; box-sizing:border-box; opacity:.95; border-radius:10px; background:var(--panel); border:1px solid rgba(0,240,255,.55); box-shadow:0 14px 30px rgba(0,0,0,.5); will-change:transform; }
+        html.model-dragging, html.model-dragging body { cursor:grabbing !important; user-select:none; }
         .model-order-hint { font-size:11px; color:var(--muted); line-height:1.55; }
         .model-order-empty { font-size:12px; color:var(--muted); padding:6px 2px; }
         html.provider-home .model-order-section { grid-column: 1 / -1; }
@@ -2086,7 +2093,7 @@ const askText = StudioTextDialog.ask;
         }
         // ---- 生图模型顺序 + 每个模型内部的 API 顺序 ----
         let imageModelOrder = [];
-        let imageModelPrefs = { pins: {}, routes: {} };
+        let imageModelPrefs = { pins: {}, routes: {}, disabled: [] };
         let imageModelOpen = {};
         let imageModelSaving = false;
         let modelKindOpen = { image: false, video: false, chat: false, '3d': false };
@@ -2109,6 +2116,7 @@ const askText = StudioTextDialog.ask;
                     label: m.label || m.id,
                     kind: kind || m.kind || 'image',
                     pinned: m.pinned || '',
+                    enabled: m.enabled !== false,
                     ready: m.readyCount || 0,
                     count: m.channelCount || channels.length,
                     channels: channels
@@ -2139,7 +2147,7 @@ const askText = StudioTextDialog.ask;
             }else{
                 imageModelOrder = normalizeImageModels((data || {}).models, 'image');
             }
-            imageModelPrefs = { pins: (data || {}).pins || {}, routes: (data || {}).routes || {} };
+            imageModelPrefs = { pins: (data || {}).pins || {}, routes: (data || {}).routes || {}, disabled: (data || {}).disabled || [] };
             renderImageModelOrder();
         }
         function channelStateText(ch){
@@ -2182,9 +2190,11 @@ const askText = StudioTextDialog.ask;
             const i = imageModelOrder.indexOf(m);
             const open = !!imageModelOpen[m.id];
             const meta = '<span class="model-order-meta">' + m.ready + '/' + m.count + ' API</span>';
-            let html = '<div class="model-order-row' + (open ? ' is-open' : '') + '" data-model="' + escapeAttr(m.id) + '" data-kind="' + m.kind + '" data-index="' + i + '" draggable="true">' +
+            const sw = '<span class="model-switch' + (m.enabled ? ' on' : '') + '" role="switch" aria-checked="' + (m.enabled ? 'true' : 'false') + '" data-switch="' + escapeAttr(m.id) + '" title="' + (m.enabled ? '关闭后不在生图菜单里出现' : '开启') + '"></span>';
+            let html = '<div class="model-order-row' + (open ? ' is-open' : '') + (m.enabled ? '' : ' is-off') + '" data-model="' + escapeAttr(m.id) + '" data-kind="' + m.kind + '" data-index="' + i + '">' +
                 '<div class="model-order-head">' +
-                    '<span class="model-order-grip" title="拖拽调整顺序">⋮⋮</span>' +
+                    sw +
+                    '<span class="model-order-grip" title="拖动调整顺序">⋮⋮</span>' +
                     '<button class="model-order-toggle" type="button" data-toggle="' + escapeAttr(m.id) + '" title="展开/收起 API">' + (open ? '▾' : '▸') + '</button>' +
                     '<span class="model-order-name" title="' + escapeAttr(m.label) + '">' + escapeHtml(m.label) + '</span>' +
                     meta +
@@ -2195,8 +2205,8 @@ const askText = StudioTextDialog.ask;
                 const rows = m.channels.map(function(ch, ci){
                     const dot = '<span class="model-channel-dot' + (ch.ready ? '' : ' off') + '"></span>';
                     const pinned = m.pinned && m.pinned === ch.providerId;
-                    return '<div class="model-channel-row" data-ch-index="' + ci + '" data-model-id="' + escapeAttr(m.id) + '" draggable="true">' +
-                        '<span class="model-order-grip" title="拖拽调整这条 API 的顺序">⋮⋮</span>' +
+                    return '<div class="model-channel-row" data-ch-index="' + ci + '" data-model-id="' + escapeAttr(m.id) + '" data-channel="' + escapeAttr(ch.providerId) + '">' +
+                        '<span class="model-order-grip" title="拖动调整这条 API 的顺序">⋮⋮</span>' +
                         dot +
                         '<span class="model-channel-name" title="' + escapeAttr(ch.providerName + ' · ' + ch.upstreamModel) + '">' + escapeHtml(ch.providerName) + '</span>' +
                         '<span class="model-channel-sub">' + escapeHtml(ch.upstreamModel) + ' · ' + escapeHtml(channelStateText(ch)) + '</span>' +
@@ -2209,11 +2219,97 @@ const askText = StudioTextDialog.ask;
             }
             return html + '</div>';
         }
+      // ---- 拖拽调序：跟随指针的浮层 + 落点高亮 + 松手后行位滑动 ----
+      let dragState = null;
+      let ghostEl = null;
+      function captureRects(){
+          const map = {};
+          modelOrderHost().querySelectorAll('.model-order-row').forEach(function(row){
+              map['m:' + row.getAttribute('data-model')] = row.getBoundingClientRect();
+          });
+          modelOrderHost().querySelectorAll('.model-channel-row').forEach(function(row){
+              map['c:' + row.getAttribute('data-model-id') + ':' + row.getAttribute('data-channel')] = row.getBoundingClientRect();
+          });
+          return map;
+      }
+      function animateFrom(prev){
+          if(!prev) return;
+          function slide(el, key, duration){
+              const before = prev[key];
+              if(!before) return;
+              const dy = before.top - el.getBoundingClientRect().top;
+              if(Math.abs(dy) < 1) return;
+              if(typeof el.animate !== 'function') return;
+              el.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], {
+            duration: duration,
+            easing: 'cubic-bezier(.2,.8,.25,1)'
+              });
+          }
+          modelOrderHost().querySelectorAll('.model-order-row').forEach(function(row){
+              slide(row, 'm:' + row.getAttribute('data-model'), 220);
+          });
+          modelOrderHost().querySelectorAll('.model-channel-row').forEach(function(row){
+              slide(row, 'c:' + row.getAttribute('data-model-id') + ':' + row.getAttribute('data-channel'), 180);
+          });
+      }
+      function renderWithFlip(){
+          const prev = captureRects();
+          renderImageModelOrder();
+          animateFrom(prev);
+      }
+      function dropTargetAt(x, y){
+          const el = document.elementFromPoint(x, y);
+          if(!el || !modelOrderHost().contains(el)) return null;
+          if(dragState.kind === 'channel'){
+              const row = el.closest('.model-channel-row');
+              if(!row || row.getAttribute('data-model-id') !== dragState.modelId) return null;
+              return row;
+          }
+          return el.closest('.model-order-row');
+      }
+      function markTarget(row){
+          modelOrderHost().querySelectorAll('.is-drop-target').forEach(function(el){ if(el !== row) el.classList.remove('is-drop-target'); });
+          if(row && !row.classList.contains('is-dragging')) row.classList.add('is-drop-target');
+      }
+      function moveGhost(x, y){
+          if(!ghostEl) return;
+          ghostEl.style.transform = 'translate(' + (x - dragState.offX) + 'px,' + (y - dragState.offY) + 'px) rotate(1deg)';
+      }
+      function startGhost(x, y){
+          const row = dragState.row;
+          const rect = row.getBoundingClientRect();
+          dragState.offX = x - rect.left;
+          dragState.offY = y - rect.top;
+          dragState.width = rect.width;
+          ghostEl = row.cloneNode(true);
+          ghostEl.classList.add('drag-ghost');
+          ghostEl.style.width = rect.width + 'px';
+          ghostEl.style.left = '0px';
+          ghostEl.style.top = '0px';
+          document.body.appendChild(ghostEl);
+          row.classList.add('is-dragging');
+          document.documentElement.classList.add('model-dragging');
+          moveGhost(x, y);
+      }
+      function endGhost(){
+          if(ghostEl && ghostEl.parentNode) ghostEl.parentNode.removeChild(ghostEl);
+          ghostEl = null;
+          document.documentElement.classList.remove('model-dragging');
+          modelOrderHost().querySelectorAll('.is-dragging, .is-drop-target').forEach(function(el){
+              el.classList.remove('is-dragging', 'is-drop-target');
+          });
+      }
+        function modelOrderHost(){ return document.getElementById('imageModelOrderList'); }
         function bindImageModelOrder(){
             const host = document.getElementById('imageModelOrderList');
             if(!host || host.dataset.bound) return;
             host.dataset.bound = '1';
             host.addEventListener('click', function(ev){
+                const sw = ev.target.closest('[data-switch]');
+                if(sw){
+                    toggleImageModelEnabled(sw.getAttribute('data-switch'));
+                    return;
+                }
                 const kindBtn = ev.target.closest('[data-kind-toggle], .model-kind-name');
                 if(kindBtn){
                     const kind = kindBtn.getAttribute('data-kind-toggle') || kindBtn.closest('.model-kind-card').getAttribute('data-kind');
@@ -2246,68 +2342,55 @@ const askText = StudioTextDialog.ask;
                 }
             });
 
-            // ---- 拖拽调序（模型卡片之间、同一模型的 API 行之间） ----
-            let dragCtx = null;
-            function clearDragMarks(){
-                host.querySelectorAll('.is-dragging, .is-drop-target').forEach(function(el){
-                    el.classList.remove('is-dragging', 'is-drop-target');
-                });
-            }
-            host.addEventListener('dragstart', function(ev){
-                // 按钮上的拖拽不接管，避免点着按钮开始拖动
-                if(ev.target.closest('button')){ ev.preventDefault(); return; }
+            host.addEventListener('pointerdown', function(ev){
+                if(ev.button !== 0) return;
+                if(ev.target.closest('button, .model-switch')) return;
+                const row = ev.target.closest('.model-order-row');
+                if(!row) return;
                 const chRow = ev.target.closest('.model-channel-row');
-                const card = ev.target.closest('.model-order-row');
-                if(chRow && card){
-                    dragCtx = { kind: 'channel', modelId: card.getAttribute('data-model'), from: Number(chRow.dataset.chIndex) };
-                    chRow.classList.add('is-dragging');
-                    card.setAttribute('draggable', 'false');
-                }else if(card){
-                    dragCtx = { kind: 'model', from: Number(card.dataset.index) };
-                    card.classList.add('is-dragging');
-                }else{
-                    return;
-                }
-                try{
-                    ev.dataTransfer.effectAllowed = 'move';
-                    ev.dataTransfer.setData('text/plain', dragCtx.kind);
-                }catch(err){}
+                dragState = {
+                    kind: chRow ? 'channel' : 'model',
+                    row: chRow || row,
+                    modelId: row.getAttribute('data-model'),
+                    from: chRow ? Number(chRow.dataset.chIndex) : Number(row.dataset.index),
+                    startX: ev.clientX,
+                    startY: ev.clientY,
+                    active: false
+                };
             });
-            host.addEventListener('dragover', function(ev){
-                if(!dragCtx) return;
-                ev.preventDefault();
-                const target = dragCtx.kind === 'channel'
-                    ? ev.target.closest('.model-channel-row')
-                    : ev.target.closest('.model-order-row');
-                if(!target || target.classList.contains('is-dragging')){
-                    clearDragMarks();
-                    if(dragCtx) host.querySelector('.is-dragging')?.classList.add('is-dragging');
-                    return;
+            window.addEventListener('pointermove', function(ev){
+                if(!dragState) return;
+                if(!dragState.active){
+                    if(Math.abs(ev.clientX - dragState.startX) + Math.abs(ev.clientY - dragState.startY) < 5) return;
+                    dragState.active = true;
+                    startGhost(ev.clientX, ev.clientY);
                 }
-                if(dragCtx.kind === 'channel' && target.getAttribute('data-model-id') !== dragCtx.modelId) return;
-                host.querySelectorAll('.is-drop-target').forEach(function(el){ if(el !== target) el.classList.remove('is-drop-target'); });
-                target.classList.add('is-drop-target');
+                moveGhost(ev.clientX, ev.clientY);
+                markTarget(dropTargetAt(ev.clientX, ev.clientY));
             });
-            host.addEventListener('drop', function(ev){
-                if(!dragCtx) return;
-                ev.preventDefault();
-                const ctx = dragCtx;
-                const target = ctx.kind === 'channel'
-                    ? ev.target.closest('.model-channel-row')
-                    : ev.target.closest('.model-order-row');
-                clearDragMarks();
-                dragCtx = null;
+            window.addEventListener('pointerup', function(ev){
+                const state = dragState;
+                dragState = null;
+                if(!state) return;
+                if(!state.active) return;
+                const target = state.kind === 'channel'
+                    ? (function(){
+                        const el = document.elementFromPoint(ev.clientX, ev.clientY);
+                        const row = el && el.closest('.model-channel-row');
+                        return row && row.getAttribute('data-model-id') === state.modelId ? row : null;
+                    })()
+                    : (function(){
+                        const el = document.elementFromPoint(ev.clientX, ev.clientY);
+                        return el && el.closest('.model-order-row');
+                    })();
+                endGhost();
                 if(!target) return;
-                if(ctx.kind === 'model'){
-                    moveImageModel(ctx.from, Number(target.dataset.index));
-                }else if(target.getAttribute('data-model-id') === ctx.modelId){
-                    moveImageChannel(ctx.modelId, ctx.from, Number(target.dataset.chIndex));
-                }
+                if(state.kind === 'model') moveImageModel(state.from, Number(target.dataset.index));
+                else moveImageChannel(state.modelId, state.from, Number(target.dataset.chIndex));
             });
-            host.addEventListener('dragend', function(){
-                clearDragMarks();
-                host.querySelectorAll('.model-order-row').forEach(function(el){ el.setAttribute('draggable', 'true'); });
-                dragCtx = null;
+            window.addEventListener('pointercancel', function(){
+                dragState = null;
+                endGhost();
             });
         }
         function moveImageModel(from, to){
@@ -2318,7 +2401,7 @@ const askText = StudioTextDialog.ask;
             const next = imageModelOrder.slice();
             next.splice(to, 0, next.splice(from, 1)[0]);
             imageModelOrder = next;
-            renderImageModelOrder();
+            renderWithFlip();
             saveImageModelPrefs({ order: imageModelOrder.map(function(m){ return m.id; }) });
         }
         function moveImageChannel(modelId, from, to){
@@ -2336,8 +2419,20 @@ const askText = StudioTextDialog.ask;
             const routes = Object.assign({}, imageModelPrefs.routes);
             routes[modelId] = channels.map(function(ch){ return ch.providerId; });
             imageModelPrefs.routes = routes;
-            renderImageModelOrder();
+            renderWithFlip();
             saveImageModelPrefs({ pins: pins, routes: routes });
+        }
+        function toggleImageModelEnabled(modelId){
+            const model = imageModelOrder.find(function(m){ return m.id === modelId; });
+            if(!model) return;
+            const disabled = (imageModelPrefs.disabled || []).slice();
+            const idx = disabled.indexOf(modelId);
+            if(idx >= 0) disabled.splice(idx, 1);
+            else disabled.push(modelId);
+            imageModelPrefs.disabled = disabled;
+            model.enabled = disabled.indexOf(modelId) < 0;
+            renderImageModelOrder();
+            saveImageModelPrefs({ disabled: disabled });
         }
         function toggleImageModelPin(modelId, providerId){
             const pins = Object.assign({}, imageModelPrefs.pins);
@@ -2371,8 +2466,9 @@ const askText = StudioTextDialog.ask;
                     body: JSON.stringify(patch || {})
                 });
                 if(!res.ok) throw new Error('HTTP ' + res.status);
-                const data = await res.json();
-                applyImageModelCatalog(data);
+                await res.json();
+                // PUT 只回生图目录，这里重新拉一次全类型目录，别把视频/文本卡片刷空
+                await loadImageModelOrder();
                 if(status) status.textContent = '生图顺序已保存';
                 try{ const ch = new BroadcastChannel('studio-api'); ch.postMessage({ type:'image-model-order' }); ch.close(); }catch(err){}
             }catch(err){

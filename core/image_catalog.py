@@ -34,7 +34,7 @@ def channel_key(provider_id: str, model: str) -> str:
 
 
 def _empty_prefs() -> Dict[str, Any]:
-    return {"version": PREF_VERSION, "order": [], "pins": {}, "routes": {}}
+    return {"version": PREF_VERSION, "order": [], "pins": {}, "routes": {}, "disabled": []}
 
 
 def load_prefs(ctx) -> Dict[str, Any]:
@@ -63,10 +63,11 @@ def load_prefs(ctx) -> Dict[str, Any]:
             channels = [str(item).strip() for item in value if str(item or "").strip()]
             if channels:
                 routes[str(key).strip()] = channels[:20]
-    return {"version": PREF_VERSION, "order": order[:500], "pins": pins, "routes": routes}
+    disabled = [str(item) for item in (data.get("disabled") or []) if str(item or "").strip()]
+    return {"version": PREF_VERSION, "order": order[:500], "pins": pins, "routes": routes, "disabled": disabled[:500]}
 
 
-def save_prefs(ctx, order=None, pins=None, routes=None) -> Dict[str, Any]:
+def save_prefs(ctx, order=None, pins=None, routes=None, disabled=None) -> Dict[str, Any]:
     current = load_prefs(ctx)
     if order is not None:
         current["order"] = [str(item) for item in order if str(item or "").strip()][:500]
@@ -82,6 +83,8 @@ def save_prefs(ctx, order=None, pins=None, routes=None) -> Dict[str, Any]:
             for key, value in routes.items()
             if str(key or "").strip() and isinstance(value, list)
         }
+    if disabled is not None:
+        current["disabled"] = [str(item).strip() for item in disabled if str(item or "").strip()][:500]
     path = os.path.join(ctx.USER_DATA_DIR, PREF_FILE)
     ctx.atomic_write_json(path, current, ensure_ascii=False, indent=2)
     return current
@@ -138,6 +141,7 @@ def build_catalog(providers, snapshot=None, prefs=None, now: float = None, kind:
     by_id = {str(p.get("id") or ""): p for p in (providers or [])}
     groups = model_names.group_models(providers, kind)
     order_index = {str(key): index for index, key in enumerate(prefs.get("order") or [])}
+    disabled = set(prefs.get("disabled") or [])
 
     catalog = []
     for group in groups:
@@ -182,6 +186,7 @@ def build_catalog(providers, snapshot=None, prefs=None, now: float = None, kind:
             "readyCount": sum(1 for item in routes if item["ready"]),
             "channelCount": len(routes),
             "pinned": pinned,
+            "enabled": group["id"] not in disabled,
             "preferred": next((item for item in routes if item["ready"]), routes[0] if routes else None),
         })
 
@@ -203,6 +208,9 @@ def route_plan(model_key: str, providers, snapshot=None, prefs=None, limit: int 
     for group in build_catalog(providers, snapshot, prefs):
         if group["id"] != key:
             continue
+        if group.get("enabled") is False:
+            # 用户关掉的模型不允许被自动挑中
+            return []
         routes = [item for item in group["routes"] if item["providerId"]]
         routes.sort(key=lambda item: (0 if item["ready"] else 1, item["cooldown"],))
         return [

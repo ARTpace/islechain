@@ -2344,8 +2344,10 @@
                 { currentProvider: _cloudProviderId, currentModel: _cloudModel }
             );
             // 模型优先：同一个模型跨渠道只占一行，选了就交给后端自动挑渠道并在失败时跳过。
+            // 设置页里关掉的模型不进货架（enabled === false）
+            const usableCatalog = (_imageCatalog || []).filter(function (g) { return g && g.enabled !== false; });
             const modelSections = window.ModelPicker.modelGroups
-                ? window.ModelPicker.modelGroups(_imageCatalog, { currentKey: _cloudModelKey })
+                ? window.ModelPicker.modelGroups(usableCatalog, { currentKey: _cloudModelKey })
                 : [];
 
             window.ModelPicker.render(menu, {
