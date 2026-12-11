@@ -89,6 +89,48 @@ with sync_playwright() as p:
     check('首选渠道跟着换', (model.get('preferred') or {}).get('providerId') == second_pid,
           (model.get('preferred') or {}).get('providerId'))
 
+    # 拖拽：把第 1 张卡片拖到第 3 张卡片上
+    drag_js = """([fromIdx, toIdx]) => {
+      const host = document.getElementById('imageModelOrderList');
+      const cards = Array.from(host.querySelectorAll('.model-order-row'));
+      const src = cards[fromIdx], dst = cards[toIdx];
+      const dt = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', {bubbles: true, dataTransfer: dt}));
+      dst.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
+      dst.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+      src.dispatchEvent(new DragEvent('dragend', {bubbles: true, dataTransfer: dt}));
+      return true;
+    }"""
+    before = [m['id'] for m in api_state(page)['models']]
+    page.evaluate(drag_js, [0, 2])
+    page.wait_for_timeout(1200)
+    after = api_state(page)['order']
+    expect = before[:]
+    expect.insert(2, expect.pop(0))
+    check('拖拽模型卡片可换序', after[:3] == expect[:3], after[:3])
+
+    # 拖拽 API 行：同模型内第 1 条拖到第 2 条
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_selector('.model-order-row', timeout=20000)
+    page.locator('.model-order-row', has_text='GPT Image 2').first.locator('[data-toggle]').click()
+    page.wait_for_timeout(400)
+    ch_before = [r['providerId'] for r in model_of(api_state(page), MODEL)['routes']]
+    ch_drag_js = """() => {
+      const rows = Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'));
+      const src = rows[0], dst = rows[1];
+      const dt = new DataTransfer();
+      src.dispatchEvent(new DragEvent('dragstart', {bubbles: true, dataTransfer: dt}));
+      dst.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer: dt}));
+      dst.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+      src.dispatchEvent(new DragEvent('dragend', {bubbles: true, dataTransfer: dt}));
+      return true;
+    }"""
+    page.evaluate(ch_drag_js)
+    page.wait_for_timeout(1200)
+    ch_after = [r['providerId'] for r in model_of(api_state(page), MODEL)['routes']]
+    check('拖拽 API 行可换序', ch_after[:2] == [ch_before[1], ch_before[0]], ch_after)
+
+    top_pid = ch_after[0]
     # ★ 置顶回第一条
     page.reload(wait_until='domcontentloaded')
     page.wait_for_selector('.model-order-row', timeout=20000)
@@ -98,7 +140,7 @@ with sync_playwright() as p:
     page.locator('.model-order-row.is-open .model-channel-row').first.locator('[data-ch-pin]').click()
     page.wait_for_timeout(1200)
     state = api_state(page)
-    check('★ 置顶写入 pins', state['pins'].get(MODEL) == second_pid, state['pins'].get(MODEL))
+    check('★ 置顶写入 pins', state['pins'].get(MODEL) == top_pid, state['pins'].get(MODEL))
 
     # 刷新后顺序与置顶都还在
     page.reload(wait_until='domcontentloaded')
@@ -110,7 +152,7 @@ with sync_playwright() as p:
         "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'))"
         ".map(r => r.querySelector('.model-channel-name').textContent)")
     labels = {r['providerId']: r['providerName'] for r in model_of(api_state(page), MODEL)['routes']}
-    check('刷新后顺序保持', names and names[0] == labels[second_pid], names)
+    check('刷新后顺序保持', names and names[0] == labels[top_pid], names)
     pinned_on = page.evaluate(
         "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'))"
         ".map(r => !!r.querySelector('.model-order-text.is-on'))")

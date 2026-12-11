@@ -689,31 +689,37 @@
             .lan-client, .lan-address { padding:12px 10px; gap:8px; }
             #lanContent button { padding-inline:12px; }
         }
-        /* 生图模型顺序：首页侧栏里的一段，模型 ↑↓ + 展开后调每个模型的 API 顺序 */
+        /* 生图模型 API 顺序：一行一个模型卡片，展开调 API，支持拖拽与上移/下移 */
         .model-order-section { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
-        .model-order-list { display:flex; flex-direction:column; gap:6px; }
-        .model-order-row { display:flex; flex-direction:column; gap:6px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+        .model-order-list { display:flex; flex-direction:column; gap:8px; }
+        .model-order-row { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); transition:border-color .15s ease, opacity .15s ease; }
+        .model-order-row:hover { border-color: rgba(0,240,255,.35); }
+        .model-order-row.is-open { border-color: rgba(0,240,255,.45); }
         .model-order-head { display:flex; align-items:center; gap:8px; }
+        .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.5; font-size:11px; letter-spacing:-1px; cursor:grab; user-select:none; }
+        .model-order-grip:hover { opacity:1; color:var(--accent,#00f0ff); }
         .model-order-toggle { width:18px; height:18px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:11px; line-height:1; padding:0; }
         .model-order-toggle:hover { color:var(--accent,#00f0ff); }
-        .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13px; color:var(--text); }
+        .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:14px; color:var(--text); cursor:pointer; }
         .model-order-meta { font-size:11px; color:var(--muted); white-space:nowrap; }
-        .model-order-text { flex:0 0 auto; padding:2px 4px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; line-height:1.4; border-radius:4px; }
+        .model-order-text { flex:0 0 auto; padding:2px 6px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; line-height:1.5; border-radius:4px; }
         .model-order-text:hover:not(:disabled) { color: var(--accent,#00f0ff); background: rgba(0,240,255,.08); }
         .model-order-text:disabled { opacity:.35; cursor:default; }
         .model-order-text.is-on { color: var(--accent,#00f0ff); }
-        .model-order-channels { display:flex; flex-direction:column; gap:2px; padding-top:6px; border-top:1px dashed var(--line); max-width:620px; }
-        .model-channel-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:2px 0; }
+        .model-order-channels { display:flex; flex-direction:column; gap:2px; padding-top:6px; border-top:1px dashed var(--line); }
+        .model-channel-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:4px 6px; border-radius:8px; }
+        .model-channel-row:hover { background: rgba(255,255,255,.03); }
         .model-channel-dot { width:6px; height:6px; flex:0 0 auto; border-radius:50%; background:#3fbf6f; }
         .model-channel-dot.off { background:#e05a5a; }
         .model-channel-name { flex:0 0 auto; max-width:34%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
         .model-channel-sub { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); }
         .model-channel-row .model-order-text { font-size:11px; }
+        .model-order-row.is-dragging, .model-channel-row.is-dragging { opacity:.35; }
+        .model-order-row.is-drop-target { border-color: var(--accent,#00f0ff); box-shadow: 0 0 0 1px rgba(0,240,255,.35) inset; }
+        .model-channel-row.is-drop-target { background: rgba(0,240,255,.10); }
         .model-order-hint { font-size:11px; color:var(--muted); line-height:1.55; }
         .model-order-empty { font-size:12px; color:var(--muted); padding:6px 2px; }
         html.provider-home .model-order-section { grid-column: 1 / -1; }
-        html.provider-home .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:8px; align-items:start; }
-        html.provider-home .model-order-row.is-open { grid-column: 1 / -1; }
     </style>
     <style id="ui-responsive">
         /* === 统一响应式：与 studio-ui.css 断点对齐（≤640 移动 / ≤1024 平板） === */
@@ -779,7 +785,7 @@
                     <div class="model-order-section">
                         <div class="side-section-title">生图模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
-                        <div class="model-order-hint">模型行尾的「上移 / 下移」决定它在生图菜单里的先后；点模型名展开，用每条 API 后面的「置顶 / 上移 / 下移」决定这个模型先走哪条 API。改完立即保存。</div>
+                        <div class="model-order-hint">拖拽卡片左侧「⋮⋮」或直接拖动卡片，可调整模型在生图菜单里的先后；点模型名展开，再拖动每条 API 或用「置顶 / 上移 / 下移」决定这个模型先走哪条 API。改完立即保存。</div>
                     </div>
                     <div class="cli-quick-group translate-side-group" style="margin-top:4px;">
                         <div class="side-section-title">翻译设置</div>
@@ -2134,8 +2140,9 @@ const askText = StudioTextDialog.ask;
             host.innerHTML = imageModelOrder.map(function(m, i){
                 const open = !!imageModelOpen[m.id];
                 const meta = '<span class="model-order-meta">' + m.ready + '/' + m.count + ' API</span>';
-                let html = '<div class="model-order-row' + (open ? ' is-open' : '') + '" data-model="' + escapeAttr(m.id) + '">' +
+                let html = '<div class="model-order-row' + (open ? ' is-open' : '') + '" data-model="' + escapeAttr(m.id) + '" data-index="' + i + '" draggable="true">' +
                     '<div class="model-order-head">' +
+                        '<span class="model-order-grip" title="拖拽调整模型顺序">⋮⋮</span>' +
                         '<button class="model-order-toggle" type="button" data-toggle="' + escapeAttr(m.id) + '" title="展开/收起 API 顺序">' + (open ? '▾' : '▸') + '</button>' +
                         '<span class="model-order-name" title="' + escapeAttr(m.label) + '">' + escapeHtml(m.label) + '</span>' +
                         meta +
@@ -2146,7 +2153,8 @@ const askText = StudioTextDialog.ask;
                     const rows = m.channels.map(function(ch, ci){
                         const dot = '<span class="model-channel-dot' + (ch.ready ? '' : ' off') + '"></span>';
                         const pinned = m.pinned && m.pinned === ch.providerId;
-                        return '<div class="model-channel-row">' +
+                        return '<div class="model-channel-row" data-ch-index="' + ci + '" data-model-id="' + escapeAttr(m.id) + '" draggable="true">' +
+                            '<span class="model-order-grip" title="拖拽调整这条 API 的顺序">⋮⋮</span>' +
                             dot +
                             '<span class="model-channel-name" title="' + escapeAttr(ch.providerName + ' · ' + ch.upstreamModel) + '">' + escapeHtml(ch.providerName) + '</span>' +
                             '<span class="model-channel-sub">' + escapeHtml(ch.upstreamModel) + ' · ' + escapeHtml(channelStateText(ch)) + '</span>' +
@@ -2165,74 +2173,141 @@ const askText = StudioTextDialog.ask;
             if(!host || host.dataset.bound) return;
             host.dataset.bound = '1';
             host.addEventListener('click', function(ev){
-                const toggle = ev.target.closest('[data-toggle]');
+                const toggle = ev.target.closest('[data-toggle], .model-order-name');
                 if(toggle){
-                    const id = toggle.getAttribute('data-toggle');
-                    imageModelOpen[id] = !imageModelOpen[id];
-                    renderImageModelOrder();
+                    const id = toggle.getAttribute('data-toggle') || (toggle.closest('.model-order-row') || {}).getAttribute && toggle.closest('.model-order-row').getAttribute('data-model');
+                    if(id){
+                        imageModelOpen[id] = !imageModelOpen[id];
+                        renderImageModelOrder();
+                    }
                     return;
                 }
                 const move = ev.target.closest('[data-move]');
                 if(move && !move.disabled){
-                    const from = Number(move.dataset.index);
-                    const to = from + Number(move.dataset.move);
-                    if(from >= 0 && from < imageModelOrder.length && to >= 0 && to < imageModelOrder.length){
-                        const next = imageModelOrder.slice();
-                        next.splice(to, 0, next.splice(from, 1)[0]);
-                        imageModelOrder = next;
-                        renderImageModelOrder();
-                        saveImageModelPrefs({ order: imageModelOrder.map(function(m){ return m.id; }) });
-                    }
+                    moveImageModel(Number(move.dataset.index), Number(move.dataset.index) + Number(move.dataset.move));
                     return;
                 }
                 const chMove = ev.target.closest('[data-ch-move]');
                 if(chMove && !chMove.disabled){
-                    const modelId = chMove.getAttribute('data-model-id');
-                    const model = imageModelOrder.find(function(m){ return m.id === modelId; });
-                    if(!model) return;
-                    const from = Number(chMove.dataset.chIndex);
-                    const to = from + Number(chMove.dataset.chMove);
-                    if(!(from >= 0 && from < model.channels.length && to >= 0 && to < model.channels.length)) return;
-                    const channels = model.channels.slice();
-                    channels.splice(to, 0, channels.splice(from, 1)[0]);
-                    model.channels = channels;
-                    // 手动调序时取消该模型的置顶，否则被置顶的那条会一直压在最上面，看着像按钮失灵
-                    const pins = Object.assign({}, imageModelPrefs.pins);
-                    delete pins[modelId];
-                    model.pinned = '';
-                    imageModelPrefs.pins = pins;
-                    const routes = Object.assign({}, imageModelPrefs.routes);
-                    routes[modelId] = channels.map(function(ch){ return ch.providerId; });
-                    imageModelPrefs.routes = routes;
-                    renderImageModelOrder();
-                    saveImageModelPrefs({ pins: pins, routes: routes });
+                    moveImageChannel(chMove.getAttribute('data-model-id'), Number(chMove.dataset.chIndex), Number(chMove.dataset.chIndex) + Number(chMove.dataset.chMove));
                     return;
                 }
                 const pinBtn = ev.target.closest('[data-ch-pin]');
                 if(pinBtn){
-                    const modelId = pinBtn.getAttribute('data-ch-pin');
-                    const providerId = pinBtn.getAttribute('data-provider');
-                    const pins = Object.assign({}, imageModelPrefs.pins);
-                    if(pins[modelId] === providerId) delete pins[modelId];
-                    else pins[modelId] = providerId;
-                    imageModelPrefs.pins = pins;
-                    const model = imageModelOrder.find(function(m){ return m.id === modelId; });
-                    if(model) model.pinned = pins[modelId] || '';
-                    // 置顶直接落到本地顺序，界面立刻反映，服务端返回后再校准
-                    if(model && pins[modelId]){
-                        const idx = model.channels.findIndex(function(ch){ return ch.providerId === providerId; });
-                        if(idx > 0) model.channels = [model.channels[idx]].concat(model.channels.slice(0, idx), model.channels.slice(idx + 1));
-                        const routes = Object.assign({}, imageModelPrefs.routes);
-                        routes[modelId] = model.channels.map(function(ch){ return ch.providerId; });
-                        imageModelPrefs.routes = routes;
-                        renderImageModelOrder();
-                        saveImageModelPrefs({ pins: pins, routes: routes });
-                    }else{
-                        renderImageModelOrder();
-                        saveImageModelPrefs({ pins: pins });
-                    }
+                    toggleImageModelPin(pinBtn.getAttribute('data-ch-pin'), pinBtn.getAttribute('data-provider'));
                 }
             });
+
+            // ---- 拖拽调序（模型卡片之间、同一模型的 API 行之间） ----
+            let dragCtx = null;
+            function clearDragMarks(){
+                host.querySelectorAll('.is-dragging, .is-drop-target').forEach(function(el){
+                    el.classList.remove('is-dragging', 'is-drop-target');
+                });
+            }
+            host.addEventListener('dragstart', function(ev){
+                // 按钮上的拖拽不接管，避免点着按钮开始拖动
+                if(ev.target.closest('button')){ ev.preventDefault(); return; }
+                const chRow = ev.target.closest('.model-channel-row');
+                const card = ev.target.closest('.model-order-row');
+                if(chRow && card){
+                    dragCtx = { kind: 'channel', modelId: card.getAttribute('data-model'), from: Number(chRow.dataset.chIndex) };
+                    chRow.classList.add('is-dragging');
+                    card.setAttribute('draggable', 'false');
+                }else if(card){
+                    dragCtx = { kind: 'model', from: Number(card.dataset.index) };
+                    card.classList.add('is-dragging');
+                }else{
+                    return;
+                }
+                try{
+                    ev.dataTransfer.effectAllowed = 'move';
+                    ev.dataTransfer.setData('text/plain', dragCtx.kind);
+                }catch(err){}
+            });
+            host.addEventListener('dragover', function(ev){
+                if(!dragCtx) return;
+                ev.preventDefault();
+                const target = dragCtx.kind === 'channel'
+                    ? ev.target.closest('.model-channel-row')
+                    : ev.target.closest('.model-order-row');
+                if(!target || target.classList.contains('is-dragging')){
+                    clearDragMarks();
+                    if(dragCtx) host.querySelector('.is-dragging')?.classList.add('is-dragging');
+                    return;
+                }
+                if(dragCtx.kind === 'channel' && target.getAttribute('data-model-id') !== dragCtx.modelId) return;
+                host.querySelectorAll('.is-drop-target').forEach(function(el){ if(el !== target) el.classList.remove('is-drop-target'); });
+                target.classList.add('is-drop-target');
+            });
+            host.addEventListener('drop', function(ev){
+                if(!dragCtx) return;
+                ev.preventDefault();
+                const ctx = dragCtx;
+                const target = ctx.kind === 'channel'
+                    ? ev.target.closest('.model-channel-row')
+                    : ev.target.closest('.model-order-row');
+                clearDragMarks();
+                dragCtx = null;
+                if(!target) return;
+                if(ctx.kind === 'model'){
+                    moveImageModel(ctx.from, Number(target.dataset.index));
+                }else if(target.getAttribute('data-model-id') === ctx.modelId){
+                    moveImageChannel(ctx.modelId, ctx.from, Number(target.dataset.chIndex));
+                }
+            });
+            host.addEventListener('dragend', function(){
+                clearDragMarks();
+                host.querySelectorAll('.model-order-row').forEach(function(el){ el.setAttribute('draggable', 'true'); });
+                dragCtx = null;
+            });
+        }
+        function moveImageModel(from, to){
+            if(!(from >= 0 && from < imageModelOrder.length && to >= 0 && to < imageModelOrder.length) || from === to) return;
+            const next = imageModelOrder.slice();
+            next.splice(to, 0, next.splice(from, 1)[0]);
+            imageModelOrder = next;
+            renderImageModelOrder();
+            saveImageModelPrefs({ order: imageModelOrder.map(function(m){ return m.id; }) });
+        }
+        function moveImageChannel(modelId, from, to){
+            const model = imageModelOrder.find(function(m){ return m.id === modelId; });
+            if(!model) return;
+            if(!(from >= 0 && from < model.channels.length && to >= 0 && to < model.channels.length) || from === to) return;
+            const channels = model.channels.slice();
+            channels.splice(to, 0, channels.splice(from, 1)[0]);
+            model.channels = channels;
+            // 手动调序时取消该模型的置顶，否则被置顶的那条会一直压在最上面，看着像拖动失效
+            const pins = Object.assign({}, imageModelPrefs.pins);
+            delete pins[modelId];
+            model.pinned = '';
+            imageModelPrefs.pins = pins;
+            const routes = Object.assign({}, imageModelPrefs.routes);
+            routes[modelId] = channels.map(function(ch){ return ch.providerId; });
+            imageModelPrefs.routes = routes;
+            renderImageModelOrder();
+            saveImageModelPrefs({ pins: pins, routes: routes });
+        }
+        function toggleImageModelPin(modelId, providerId){
+            const pins = Object.assign({}, imageModelPrefs.pins);
+            if(pins[modelId] === providerId) delete pins[modelId];
+            else pins[modelId] = providerId;
+            imageModelPrefs.pins = pins;
+            const model = imageModelOrder.find(function(m){ return m.id === modelId; });
+            if(model) model.pinned = pins[modelId] || '';
+            // 置顶直接落到本地顺序，界面立刻反映，服务端返回后再校准
+            if(model && pins[modelId]){
+                const idx = model.channels.findIndex(function(ch){ return ch.providerId === providerId; });
+                if(idx > 0) model.channels = [model.channels[idx]].concat(model.channels.slice(0, idx), model.channels.slice(idx + 1));
+                const routes = Object.assign({}, imageModelPrefs.routes);
+                routes[modelId] = model.channels.map(function(ch){ return ch.providerId; });
+                imageModelPrefs.routes = routes;
+                renderImageModelOrder();
+                saveImageModelPrefs({ pins: pins, routes: routes });
+            }else{
+                renderImageModelOrder();
+                saveImageModelPrefs({ pins: pins });
+            }
         }
         async function saveImageModelPrefs(patch){
             if(imageModelSaving) return;
