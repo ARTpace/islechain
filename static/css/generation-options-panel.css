@@ -8,9 +8,9 @@
 #generationComposer .control-bar #randomPromptContainer button { min-width:38px; min-height:38px; font-size:13px; }
 #generationComposer .control-bar #mainGenBtn svg { width:16px; height:16px; }
 .generation-options-panel { position:fixed; z-index:1000; box-sizing:border-box; padding:18px; border:1px solid var(--ui-line,#383838); border-radius:18px; background:var(--ui-panel,#262626); color:inherit; box-shadow:0 12px 36px #0004; overflow:auto; }
-/* 模型下拉菜单与「参数」面板同一套视觉：同宽 520、同底色、同圆角、同内边距 */
+/* 模型下拉菜单与画布/对话页同一宽度（--mp-menu-width），不再单独 520 宽 */
 #unifiedModelMenu {
-    width:520px; min-width:0; max-width:min(520px,calc(100vw - 24px));
+    width:var(--mp-menu-width, 272px); min-width:0; max-width:min(92vw, 360px);
     box-sizing:border-box; padding:8px;
     border:1px solid var(--ui-line,#383838); border-radius:18px;
     background:var(--ui-panel,#262626); color:var(--ui-text,#f6f6f4);

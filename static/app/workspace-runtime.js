@@ -2104,7 +2104,9 @@
             if (menu.parentElement !== document.body) document.body.appendChild(menu);
             // 与参数面板共用锚定规则：按钮正上方、右边缘对齐，按钮搬家后自动跟随
             if (menu.classList.contains('force-open')) menu.style.display = 'block';
-            GenerationMenuPosition.place(menu, btn, {width:520,preferAbove:true,align:'end'});
+            // 宽度与画布/对话页同一份 --mp-menu-width，不再各宿主自己定 520
+            const menuW = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--mp-menu-width'), 10) || 272;
+            GenerationMenuPosition.place(menu, btn, {width:menuW,preferAbove:true,align:'end'});
             menu.style.zIndex = '1100';
         }
         let _comfyReachable = null;

@@ -574,6 +574,16 @@
         .reverse-result-text { font-size:14px; padding:12px 14px; }
         .reverse-progress-spinner { width:48px; height:48px; }
     }
+    /* 模型菜单宽度与画布/对话页统一：同一份 --mp-menu-width */
+    #modelMenu.anima-ctrl-menu {
+        width: var(--mp-menu-width, 272px) !important;
+        max-width: min(92vw, 360px) !important;
+        box-sizing: border-box;
+    }
+    #modelMenu .anima-ctrl-menu-item > span:first-child {
+        flex:1 1 auto; min-width:0;
+        overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    }
     </style>
     <style id="ui-responsive">
         /* 外壳响应式：防横向滚动 + 移动端流式容器/触摸目标 */

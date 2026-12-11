@@ -150,7 +150,7 @@ const loraState = LoraManager.state;
     }
     function alive(version,node){return panel&&revision===version&&owner?.id===node.id&&owner.canvasId===canvas.id;}
     function place(anchor){
-        if(!panel||panel.classList.contains('imagegen-floating'))return;const r=anchor.getBoundingClientRect(),width=Math.min(panel.classList.contains('imagegen-options-panel')?520:380,window.innerWidth-24);
+        if(!panel||panel.classList.contains('imagegen-floating'))return;const r=anchor.getBoundingClientRect(),isOpt=panel.classList.contains('imagegen-options-panel'),menuW=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--mp-menu-width'),10)||272,width=Math.min(isOpt?520:(panel.classList.contains('imagegen-model-dropdown')?menuW:380),window.innerWidth-24);
         panel.style.width=width+'px';panel.style.left=Math.max(12,Math.min(r.left,window.innerWidth-width-12))+'px';
         panel.style.top=Math.max(12,Math.min(r.bottom+8,window.innerHeight-Math.min(panel.offsetHeight,window.innerHeight-24)-12))+'px';
     }

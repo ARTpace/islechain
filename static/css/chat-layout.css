@@ -93,6 +93,21 @@ html body .anima-ctrl-menu {
     color:var(--ui-text) !important;
 }
 html body .sp-ai-drawer button { background:transparent; color:var(--ui-text); border-radius:10px; }
+/* 对话模型菜单与画布/工作台的模型菜单统一宽度（同一份 --mp-menu-width），
+   以前宽度随内容走，auto 这种短名字会缩成一条，长名字又被截断。 */
+html body #chatModelMenu {
+    width:var(--mp-menu-width, 272px) !important;
+    max-width:min(92vw, 360px) !important;
+    box-sizing:border-box !important;
+    padding:6px !important;
+}
+html body #chatModelMenu .anima-ctrl-menu-item > span:first-child {
+    flex:1 1 auto;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
 html body .sp-ai-drawer button span { color:var(--ui-muted); }
 html body .sp-ai-drawer button:hover,
 html body #chatModelMenu button.anima-ctrl-menu-item:hover,

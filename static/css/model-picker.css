@@ -7,7 +7,14 @@
  *   3) 分组标题 sticky 必须有**不透明**底色，否则滚动时内容会从底下透出来
  */
 
+/* 菜单宽度统一走这个变量：画布、文生图、对话页都用同一个值，
+ * 以前宽度跟着容器走（画布 500+、对话页只有 auto 那么窄），看起来像三套菜单。 */
+:root { --mp-menu-width: 272px; }
+
 .mp-menu {
+    width: var(--mp-menu-width);
+    max-width: min(92vw, 360px);
+    box-sizing: border-box;
     --mp-text: var(--ui-text, var(--text, #e8e8e4));
     --mp-muted: var(--ui-muted, var(--muted, #9a9a94));
     --mp-line: var(--ui-line, var(--line, rgba(255, 255, 255, .14)));

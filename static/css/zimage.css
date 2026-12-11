@@ -305,7 +305,7 @@
     html body .compact-toggle .anima-ctrl-menu.anima-ctrl-menu-grid { display:none!important; }
     .compact-toggle #unifiedModelMenu.force-open { display:block !important; }
     #engineSection, #modelSection, #cloudModelWrap { display:none !important; }
-    #unifiedModelMenu { width:min(520px, calc(100vw - 24px)); min-width:0; max-width:min(520px, calc(100vw - 24px)); overflow:auto; z-index:220; box-sizing:border-box; }
+    #unifiedModelMenu { width:min(var(--mp-menu-width, 272px), calc(100vw - 24px)); min-width:0; max-width:min(92vw, 360px); overflow:auto; z-index:220; box-sizing:border-box; }
     #unifiedModelBtn { width:168px; min-width:168px; max-width:168px; justify-content:space-between; box-sizing:border-box; }
     #unifiedModelText { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:left; }
     .compact-toggle #unifiedModelBtn { width:168px !important; min-width:168px !important; max-width:168px !important; }
