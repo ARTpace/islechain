@@ -2436,6 +2436,21 @@ const askText = StudioTextDialog.ask;
             renderImageModelOrder();
             saveImageModelPrefs({ disabled: disabled });
         }
+        // 模型顺序 / 开关 / 渠道变更后广播给其它已打开页面（画布、对话、在线页），让菜单实时刷新
+        function broadcastModelConfigChange(extra){
+            const payload = Object.assign({
+                type: 'providers-changed',
+                updated_at: new Date().toISOString(),
+                source: 'api-settings-prefs'
+            }, extra || {});
+            try{
+                const ch = new BroadcastChannel('studio-api');
+                // 两种事件都发：image-model-order 给只关心顺序的页面，providers-changed 走既有刷新链路
+                ch.postMessage(Object.assign({}, payload, { type: 'image-model-order' }));
+                ch.postMessage(payload);
+                ch.close();
+            }catch(err){}
+        }
         async function saveImageModelPrefs(patch){
             if(imageModelSaving) return;
             imageModelSaving = true;
@@ -2451,7 +2466,7 @@ const askText = StudioTextDialog.ask;
                 // PUT 只回生图目录，这里重新拉一次全类型目录，别把视频/文本卡片刷空
                 await loadImageModelOrder();
                 if(status) status.textContent = '生图顺序已保存';
-                try{ const ch = new BroadcastChannel('studio-api'); ch.postMessage({ type:'image-model-order' }); ch.close(); }catch(err){}
+                broadcastModelConfigChange();
             }catch(err){
                 if(status) status.textContent = '生图顺序保存失败';
                 console.warn('[image-models] 保存生图顺序失败', err);
