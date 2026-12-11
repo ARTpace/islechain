@@ -689,6 +689,19 @@
             .lan-client, .lan-address { padding:12px 10px; gap:8px; }
             #lanContent button { padding-inline:12px; }
         }
+        /* 生图模型顺序：首页侧栏里的一段，↑↓ 直接改生图菜单排序 */
+        .model-order-section { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+        .model-order-list { display:flex; flex-direction:column; gap:6px; }
+        .model-order-row { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+        .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13px; color:var(--text); }
+        .model-order-meta { font-size:11px; color:var(--muted); white-space:nowrap; }
+        .model-order-btn { width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--text); cursor:pointer; font-size:12px; line-height:1; }
+        .model-order-btn:hover:not(:disabled) { border-color: var(--accent,#00f0ff); color: var(--accent,#00f0ff); }
+        .model-order-btn:disabled { opacity:.3; cursor:default; }
+        .model-order-hint { font-size:11px; color:var(--muted); line-height:1.55; }
+        .model-order-empty { font-size:12px; color:var(--muted); padding:6px 2px; }
+        html.provider-home .model-order-section { grid-column: 1 / -1; }
+        html.provider-home .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:8px; }
     </style>
     <style id="ui-responsive">
         /* === 统一响应式：与 studio-ui.css 断点对齐（≤640 移动 / ≤1024 平板） === */
@@ -751,6 +764,11 @@
                     <div id="providerList" class="provider-list"></div>
                     <button class="add-btn" type="button" onclick="addProvider()"><i data-lucide="plus" class="w-4 h-4"></i><span data-i18n="api.addProvider">新增平台</span></button>
                     <button class="api-link-btn" type="button" onclick="openRecommendApi()"><i data-lucide="sparkles" class="w-4 h-4"></i><span data-i18n="api.recommendApi">推荐API</span></button>
+                    <div class="model-order-section">
+                        <div class="side-section-title">生图模型顺序</div>
+                        <div id="imageModelOrderList" class="model-order-list"></div>
+                        <div class="model-order-hint">↑↓ 调整模型在生图菜单里的先后，立即保存生效。同一个模型挂了多条 API 时，点生图菜单行尾的「n/m 渠道」再调通道顺序。</div>
+                    </div>
                     <div class="cli-quick-group translate-side-group" style="margin-top:4px;">
                         <div class="side-section-title">翻译设置</div>
                         <button class="cli-quick-btn" type="button" onclick="selectTranslate()" id="translateSideBtn"><i data-lucide="languages" class="w-3.5 h-3.5"></i><span>翻译配置</span></button>
@@ -2017,6 +2035,7 @@ const askText = StudioTextDialog.ask;
             toggleTranslateContent();
             updateTranslateSideBtn();
             updatePickerMode();
+            if(typeof bindImageModelOrder === 'function'){ bindImageModelOrder(); loadImageModelOrder(); }
         }
         function updatePickerMode(){
             const open = !!(selectedId || selectedTranslate || selectedLan || selectedRecommend);
@@ -2042,6 +2061,85 @@ const askText = StudioTextDialog.ask;
         function showProviderEditor(){
             showProviderHome();
         }
+        // ---- 生图模型顺序（模型级排序：决定生图菜单里模型出现的先后） ----
+        let imageModelOrder = [];
+        let imageModelOrderSaving = false;
+        function normalizeImageModels(models){
+            return (models || []).map(function(m){
+                return { id: m.id, label: m.label || m.id, channels: m.channelCount || 0, ready: m.readyCount || 0 };
+            });
+        }
+        async function loadImageModelOrder(){
+            const host = document.getElementById('imageModelOrderList');
+            if(host && !imageModelOrder.length) host.innerHTML = '<div class="model-order-empty">加载中…</div>';
+            try{
+                const res = await fetch('/api/image-models', { cache: 'no-store' });
+                if(!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                imageModelOrder = normalizeImageModels(data.models);
+                renderImageModelOrder();
+            }catch(err){
+                if(host) host.innerHTML = '<div class="model-order-empty">读取失败：' + escapeHtml(String(err && err.message || err)) + '</div>';
+            }
+        }
+        function renderImageModelOrder(){
+            const host = document.getElementById('imageModelOrderList');
+            if(!host) return;
+            if(!imageModelOrder.length){
+                host.innerHTML = '<div class="model-order-empty">还没有生图模型，先在上面的平台里填模型</div>';
+                return;
+            }
+            host.innerHTML = imageModelOrder.map(function(m, i){
+                const meta = m.channels > 1 ? '<span class="model-order-meta">' + m.ready + '/' + m.channels + ' 渠道</span>' : '';
+                return '<div class="model-order-row">' +
+                    '<span class="model-order-name" title="' + escapeAttr(m.label) + '">' + escapeHtml(m.label) + '</span>' +
+                    meta +
+                    '<button class="model-order-btn" type="button" data-move="-1" data-index="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="上移">↑</button>' +
+                    '<button class="model-order-btn" type="button" data-move="1" data-index="' + i + '"' + (i === imageModelOrder.length - 1 ? ' disabled' : '') + ' title="下移">↓</button>' +
+                '</div>';
+            }).join('');
+        }
+        function bindImageModelOrder(){
+            const host = document.getElementById('imageModelOrderList');
+            if(!host || host.dataset.bound) return;
+            host.dataset.bound = '1';
+            host.addEventListener('click', function(ev){
+                const btn = ev.target.closest('[data-move]');
+                if(!btn || btn.disabled) return;
+                const from = Number(btn.dataset.index);
+                const to = from + Number(btn.dataset.move);
+                if(!(from >= 0 && from < imageModelOrder.length && to >= 0 && to < imageModelOrder.length)) return;
+                const next = imageModelOrder.slice();
+                next.splice(to, 0, next.splice(from, 1)[0]);
+                imageModelOrder = next;
+                renderImageModelOrder();
+                saveImageModelOrder();
+            });
+        }
+        async function saveImageModelOrder(){
+            if(imageModelOrderSaving) return;
+            imageModelOrderSaving = true;
+            const status = document.getElementById('status');
+            try{
+                const res = await fetch('/api/image-models/prefs', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ order: imageModelOrder.map(function(m){ return m.id; }) })
+                });
+                if(!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                imageModelOrder = normalizeImageModels(data.models);
+                renderImageModelOrder();
+                if(status) status.textContent = '模型顺序已保存';
+                try{ const ch = new BroadcastChannel('studio-api'); ch.postMessage({ type:'image-model-order' }); ch.close(); }catch(err){}
+            }catch(err){
+                if(status) status.textContent = '模型顺序保存失败';
+                console.warn('[image-models] 保存模型顺序失败', err);
+            }finally{
+                imageModelOrderSaving = false;
+            }
+        }
+        window.loadImageModelOrder = loadImageModelOrder;
         window.showProviderEditor = showProviderEditor;
         window.applySettingsSection = function(section){
             window.__settingsSection = section || '';
