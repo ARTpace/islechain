@@ -18,6 +18,7 @@ router = APIRouter()
 class PrefsPayload(BaseModel):
     order: Optional[List[str]] = None
     pins: Optional[Dict[str, str]] = None
+    routes: Optional[Dict[str, List[str]]] = None
 
 
 async def _build(refresh: bool = False):
@@ -34,6 +35,7 @@ def _payload(models, prefs, snapshot):
         "models": models,
         "order": prefs.get("order") or [],
         "pins": prefs.get("pins") or {},
+        "routes": prefs.get("routes") or {},
         "checkedAt": (snapshot or {}).get("checked_at"),
         "maxAttempts": image_catalog.MAX_ATTEMPTS,
         "cooldownSeconds": image_catalog.COOLDOWN_SECONDS,
@@ -48,6 +50,6 @@ async def list_image_models(refresh: bool = False):
 
 @router.put("/api/image-models/prefs")
 async def save_image_model_prefs(payload: PrefsPayload):
-    prefs = image_catalog.save_prefs(_main, order=payload.order, pins=payload.pins)
+    prefs = image_catalog.save_prefs(_main, order=payload.order, pins=payload.pins, routes=payload.routes)
     models, prefs, snapshot = await _build(False)
     return _payload(models, prefs, snapshot)

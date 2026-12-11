@@ -212,6 +212,7 @@
         var onPick = typeof opts.onPick === 'function' ? opts.onPick : function () {};
         var onSettings = typeof opts.onSettings === 'function' ? opts.onSettings : null;
         var badgeOf = typeof opts.badgeOf === 'function' ? opts.badgeOf : null;
+        var onBadge = typeof opts.onBadge === 'function' ? opts.onBadge : null;
         // ComfyUI 没运行时，本地行一律置灰并标出来；点不进去，避免选了一个根本跑不了的模型。
         var comfyOffline = Boolean(opts.comfyOffline);
         var offlineText = opts.offlineText || 'ComfyUI 未运行';
@@ -314,10 +315,18 @@
             if (badgeOf) {
                 var text = badgeOf(row);
                 if (text) {
-                    var badge = document.createElement('span');
+                    // 徽章可以变成入口（比如「2/2 渠道」点开看渠道顺序），默认还是纯文本。
+                    var badge = document.createElement(onBadge ? 'button' : 'span');
                     badge.className = 'mp-badge';
+                    if (onBadge) {
+                        badge.type = 'button';
+                        badge.style.cursor = 'pointer';
+                        badge.title = text + ' · 点击调整渠道顺序';
+                        badge.onclick = function (ev) { ev.stopPropagation(); onBadge(row); };
+                    } else {
+                        badge.title = text;
+                    }
                     badge.textContent = text;
-                    badge.title = text;
                     node.append(badge);
                 }
             }

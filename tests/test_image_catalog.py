@@ -78,6 +78,23 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(catalog[0]["preferred"]["providerId"], "gpt-cli")
         self.assertEqual(catalog[0]["id"], "gpt-image-2")
 
+    def test_channel_order_pref_beats_provider_name(self):
+        prefs = {"order": [], "pins": {}, "routes": {"gpt-image-2": ["webapi", "gpt-cli"]}}
+        catalog = image_catalog.build_catalog(self.providers, prefs=prefs)
+        order = [route["providerId"] for route in catalog[0]["routes"]]
+        self.assertEqual(order[:2], ["webapi", "gpt-cli"])
+
+    def test_pin_beats_channel_order(self):
+        prefs = {"order": [], "pins": {"gpt-image-2": "gpt-cli"}, "routes": {"gpt-image-2": ["webapi", "gpt-cli"]}}
+        catalog = image_catalog.build_catalog(self.providers, prefs=prefs)
+        self.assertEqual(catalog[0]["routes"][0]["providerId"], "gpt-cli")
+
+    def test_route_order_persists_through_prefs_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            ctx = FakeCtx(root)
+            image_catalog.save_prefs(ctx, routes={"gpt-image-2": ["webapi", "gpt-cli"]})
+            self.assertEqual(image_catalog.load_prefs(ctx)["routes"]["gpt-image-2"], ["webapi", "gpt-cli"])
+
     def test_unknown_model_returns_empty_plan(self):
         self.assertEqual(image_catalog.route_plan("没有这个模型", self.providers), [])
 

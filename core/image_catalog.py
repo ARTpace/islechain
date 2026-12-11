@@ -34,7 +34,7 @@ def channel_key(provider_id: str, model: str) -> str:
 
 
 def _empty_prefs() -> Dict[str, Any]:
-    return {"version": PREF_VERSION, "order": [], "pins": {}}
+    return {"version": PREF_VERSION, "order": [], "pins": {}, "routes": {}}
 
 
 def load_prefs(ctx) -> Dict[str, Any]:
@@ -54,10 +54,19 @@ def load_prefs(ctx) -> Dict[str, Any]:
         for key, value in raw_pins.items():
             if str(key or "").strip() and str(value or "").strip():
                 pins[str(key).strip()] = str(value).strip()
-    return {"version": PREF_VERSION, "order": order[:500], "pins": pins}
+    routes = {}
+    raw_routes = data.get("routes")
+    if isinstance(raw_routes, dict):
+        for key, value in raw_routes.items():
+            if not str(key or "").strip() or not isinstance(value, list):
+                continue
+            channels = [str(item).strip() for item in value if str(item or "").strip()]
+            if channels:
+                routes[str(key).strip()] = channels[:20]
+    return {"version": PREF_VERSION, "order": order[:500], "pins": pins, "routes": routes}
 
 
-def save_prefs(ctx, order=None, pins=None) -> Dict[str, Any]:
+def save_prefs(ctx, order=None, pins=None, routes=None) -> Dict[str, Any]:
     current = load_prefs(ctx)
     if order is not None:
         current["order"] = [str(item) for item in order if str(item or "").strip()][:500]
@@ -66,6 +75,12 @@ def save_prefs(ctx, order=None, pins=None) -> Dict[str, Any]:
             str(key).strip(): str(value).strip()
             for key, value in pins.items()
             if str(key or "").strip() and str(value or "").strip()
+        }
+    if routes is not None:
+        current["routes"] = {
+            str(key).strip(): [str(item).strip() for item in value if str(item or "").strip()][:20]
+            for key, value in routes.items()
+            if str(key or "").strip() and isinstance(value, list)
         }
     path = os.path.join(ctx.USER_DATA_DIR, PREF_FILE)
     ctx.atomic_write_json(path, current, ensure_ascii=False, indent=2)
@@ -147,8 +162,13 @@ def build_catalog(providers, snapshot=None, prefs=None, now: float = None) -> Li
                 "cooldown": left,
             })
         pinned = str(pins.get(group["id"]) or "")
+        channel_order = {
+            str(pid): index
+            for index, pid in enumerate((prefs.get("routes") or {}).get(group["id"]) or [])
+        }
         routes.sort(key=lambda item: (
             0 if pinned and item["providerId"] == pinned else 1,
+            channel_order.get(item["providerId"], 999),
             0 if item["ready"] else 1,
             0 if not item["cooldown"] else 1,
             item["providerId"],

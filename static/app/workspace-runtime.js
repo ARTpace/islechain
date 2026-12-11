@@ -1936,6 +1936,8 @@
         // 模型优先：选中的模型键（跨渠道聚合），后端按它挑渠道并在失败时自动换下一条。
         let _cloudModelKey = '';
         let _imageCatalog = [];
+        let _imageCatalogPins = {};
+        let _imageCatalogRoutes = {};
         let _cloudAutoRatio = false;
         let _cloudQuality = localStorage.getItem('zimage_cloud_quality') || 'medium';
 
@@ -2352,6 +2354,9 @@
                 groups: modelSections.concat(groups),
                 features: { search: false, refresh: false, localTitle: 'COMFYUI' },
                 badgeOf: modelBadgeText,
+                onBadge: function (row) {
+                    if (row.modelKey) openChannelPanel(row.modelKey);
+                },
                 onPick: function (row, meta) {
                     if (row.kind === 'cloud') {
                         if (row.modelKey) { pickModelKey(row.modelKey); return; }
@@ -2365,6 +2370,7 @@
                     updateUnifiedModelLabel();
                 },
                 onSettings: _hostSettingsAllowed ? function (row) {
+                    if (row.modelKey) { openChannelPanel(row.modelKey); return; }
                     if (row.kind !== 'local') return;
                     pickLocalRow(row);
                     openModelPicker();
@@ -2421,17 +2427,200 @@
             closeUnifiedModelMenu();
         });
 
+        // ===== 渠道顺序面板：一个模型挂多条 API 时，调顺序/置顶都在这里 =====
+        let _channelPanel = null;
+
+        function closeChannelPanel() {
+            if (_channelPanel && _channelPanel.parentNode) _channelPanel.parentNode.removeChild(_channelPanel);
+            _channelPanel = null;
+        }
+
+        function renderChannelPanel(modelKey) {
+            const group = (_imageCatalog || []).find(function (g) { return g.id === modelKey; });
+            if (!group) return;
+            const list = group.routes || [];
+            const rows = list.map(function (route, index) {
+                const pinned = group.pinned === route.providerId;
+                const state = pinned ? '置顶' : (route.ready ? '可用' : (route.cooldown ? '冷却 ' + Math.ceil(route.cooldown) + 's' : (route.reason || '不可用')));
+                const color = pinned ? '#22d3ee' : (route.ready ? '#22c55e' : '#94a3b8');
+                return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.03);margin-bottom:6px">' +
+                    '<span style="width:18px;color:#64748b;font-size:11px">' + (index + 1) + '</span>' +
+                    '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+                        '<b style="font-weight:600">' + escMenuText(route.providerName) + '</b>' +
+                        '<span style="opacity:.5;font-size:11px;margin-left:6px">' + escMenuText(route.upstreamModel) + '</span>' +
+                    '</span>' +
+                    '<span style="font-size:11px;color:' + color + '">' + escMenuText(state) + '</span>' +
+                    '<button type="button" data-move="up" data-pid="' + escMenuText(route.providerId) + '" title="上移"' + (index === 0 ? ' disabled' : '') + ' style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;line-height:1;cursor:pointer;opacity:' + (index === 0 ? '.3' : '.8') + '">↑</button>' +
+                    '<button type="button" data-move="down" data-pid="' + escMenuText(route.providerId) + '" title="下移"' + (index === list.length - 1 ? ' disabled' : '') + ' style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;line-height:1;cursor:pointer;opacity:' + (index === list.length - 1 ? '.3' : '.8') + '">↓</button>' +
+                    '<button type="button" data-pin="1" data-pid="' + escMenuText(route.providerId) + '" title="' + (pinned ? '取消置顶' : '置顶这条') + '" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;line-height:1;cursor:pointer;color:' + (pinned ? '#22d3ee' : '#94a3b8') + '">★</button>' +
+                '</div>';
+            }).join('');
+            const html = '<div style="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center" data-panel-backdrop="1" data-model-key="' + escMenuText(modelKey) + '">' +
+                '<div style="width:420px;max-width:92vw;border-radius:16px;background:#111823;border:1px solid rgba(255,255,255,.08);box-shadow:0 24px 60px rgba(0,0,0,.5);padding:16px 16px 12px;color:#e2e8f0">' +
+                    '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">' +
+                        '<b style="font-size:14px">' + escMenuText(group.label) + '</b>' +
+                        '<span style="font-size:11px;opacity:.5">' + (group.readyCount || 0) + '/' + (group.channelCount || 0) + ' 可用</span>' +
+                        '<button type="button" data-close="1" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:auto;border:0;border-radius:6px;background:transparent;color:inherit;font-size:16px;line-height:1;cursor:pointer;opacity:.6">×</button>' +
+                    '</div>' +
+                    '<div style="font-size:11px;opacity:.5;margin-bottom:10px">生图先试第 1 条，失败自动换下一条；★ 置顶的永远排第一</div>' +
+                    rows +
+                    '<div style="font-size:11px;opacity:.4;margin-top:6px">冷却中的渠道仍会作为兜底尝试，不会永久拉黑</div>' +
+                '</div></div>';
+            if (_channelPanel) { _channelPanel.innerHTML = html; return; }
+            const host = document.createElement('div');
+            host.innerHTML = html;
+            _channelPanel = host.firstElementChild;
+            document.body.appendChild(_channelPanel);
+            _channelPanel.addEventListener('click', function (ev) {
+                if (ev.target.dataset.close || ev.target.dataset.panelBackdrop) { closeChannelPanel(); return; }
+                const pid = ev.target.dataset.pid;
+                if (!pid) return;
+                try {
+                    if (ev.target.dataset.move) moveChannel(modelKey, pid, ev.target.dataset.move === 'up' ? -1 : 1);
+                    else if (ev.target.dataset.pin) pinChannel(modelKey, pid);
+                } catch (e) {
+                    console.error('[image-channel-panel] 操作失败', e);
+                }
+            });
+        }
+
+        function openChannelPanel(modelKey) {
+            closeUnifiedModelMenu();
+            renderChannelPanel(modelKey);
+        }
+        window.openChannelPanel = openChannelPanel;
+
+        async function saveImagePrefs(patch) {
+            const res = await fetch('/api/image-models/prefs', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(patch)
+            });
+            if (!res.ok) throw new Error('保存渠道顺序失败');
+            const data = await res.json();
+            _imageCatalog = data.models || [];
+            _imageCatalogPins = data.pins || {};
+            _imageCatalogRoutes = data.routes || {};
+            return data;
+        }
+
+        async function moveChannel(modelKey, providerId, delta) {
+            const group = (_imageCatalog || []).find(function (g) { return g.id === modelKey; });
+            if (!group) return;
+            const order = (group.routes || []).map(function (route) { return route.providerId; });
+            const from = order.indexOf(providerId);
+            const to = from + delta;
+            if (from < 0 || to < 0 || to >= order.length) return;
+            order.splice(to, 0, order.splice(from, 1)[0]);
+            const nextRoutes = Object.assign({}, (_imageCatalogRoutes || {}));
+            nextRoutes[modelKey] = order;
+            try {
+                await saveImagePrefs({ routes: nextRoutes });
+                renderChannelPanel(modelKey);
+                updateUnifiedModelLabel();
+            } catch (e) {
+                if (typeof UIKit !== 'undefined') UIKit.toast(String(e.message || '调顺序失败'), { type: 'error' });
+            }
+        }
+        window.moveChannel = moveChannel;
+
+        async function pinChannel(modelKey, providerId) {
+            const nextPins = Object.assign({}, (_imageCatalogPins || {}));
+            if (nextPins[modelKey] === providerId) delete nextPins[modelKey];
+            else nextPins[modelKey] = providerId;
+            try {
+                await saveImagePrefs({ pins: nextPins });
+                renderChannelPanel(modelKey);
+                updateUnifiedModelLabel();
+            } catch (e) {
+                console.error('[image-channel-pin]', e);
+                if (typeof UIKit !== 'undefined') UIKit.toast(String(e.message || '置顶失败'), { type: 'error' });
+            }
+        }
+        window.pinChannel = pinChannel;
+
+        function currentModelGroup() {
+            if (!_cloudModelKey) return null;
+            return (_imageCatalog || []).find(function (g) { return g.id === _cloudModelKey; }) || null;
+        }
+
+        // 当前模型挂了多条渠道时，渠道菜单顶部直接给出「首选/置顶」，点一下就把这条排到最前。
+        function cloudChannelSectionHtml() {
+            const group = currentModelGroup();
+            const routes = (group && group.routes) || [];
+            if (!group || routes.length < 2) return '';
+            return '<div class="anima-ctrl-menu-item" style="opacity:.55;cursor:default;font-size:11px;padding-top:2px;padding-bottom:2px"><span>' + escMenuText(group.label) + ' 的渠道（点一条置顶）</span></div>' +
+                routes.map(function (route) {
+                    const pinned = group.pinned === route.providerId;
+                    const note = pinned ? '置顶' : (route.ready ? '可用' : (route.cooldown ? '冷却 ' + Math.ceil(route.cooldown) + 's' : (route.reason || '不可用')));
+                    return '<div onclick="cloudPinChannel(\'' + String(route.providerId).replace(/'/g, "\\'") + '\')" data-channel="' + escMenuText(route.providerId) + '"' +
+                        ' title="' + escMenuText(route.providerName + ' · ' + route.upstreamModel + ' · ' + note) + '"' +
+                        ' class="anima-ctrl-menu-item ' + (pinned ? 'active' : '') + '" style="' + (route.ready ? '' : 'opacity:.6') + '">' +
+                        '<i data-lucide="' + (pinned ? 'pin' : 'git-branch') + '" class="w-3 h-3"></i>' +
+                        '<span>' + escMenuText(route.providerName) + '</span>' +
+                        '<span class="mp-badge" style="margin-left:auto">' + escMenuText(note) + '</span>' +
+                        '<span class="chk" style="opacity:' + (pinned ? 1 : 0) + '">✓</span></div>';
+                }).join('');
+        }
+
         function cloudBuildProviderMenu() {
-            const menu = document.getElementById('cloudProviderMenu');
-            if (!menu) return;
-            menu.innerHTML = _cloudProviders.map(function (p) {
+            // 同一个页面里对话区和画布区各有一份渠道菜单（id 相同），只更新第一份会出现
+            // 「看得见的那份没有渠道置顶」这种鬼现象，所以两份一起刷。
+            const menus = Array.from(document.querySelectorAll('#cloudProviderMenu'));
+            if (!menus.length) return;
+            const channels = cloudChannelSectionHtml();
+            const html = (channels ? channels + '<div style="height:1px;background:var(--border);margin:4px 0;opacity:.5"></div>' : '') + _cloudProviders.map(function (p) {
                 return '<div onclick="cloudSetProvider(\'' + p.id + '\')" data-provider="' + p.id + '" class="anima-ctrl-menu-item ' + (p.id === _cloudProviderId ? 'active' : '') + '">' +
                     '<i data-lucide="cloud" class="w-3 h-3"></i>' +
                     '<span>' + (p.name || p.id) + (p.has_key ? ' ✓' : '') + '</span>' +
                     '<span class="chk" style="opacity:' + (p.id === _cloudProviderId ? 1 : 0) + '">✓</span></div>';
             }).join('');
+            menus.forEach(function (menu) { menu.innerHTML = html; });
             if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
         }
+
+        // 置顶/取消置顶某条渠道；同一条再点一次就是取消。
+        async function cloudPinChannel(providerId) {
+            const group = currentModelGroup();
+            if (!group) return;
+            const nextPins = Object.assign({}, (_imageCatalogPins || {}));
+            if (nextPins[group.id] === providerId) delete nextPins[group.id];
+            else nextPins[group.id] = providerId;
+            try {
+                const res = await fetch('/api/image-models/prefs', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pins: nextPins })
+                });
+                if (!res.ok) throw new Error('保存渠道顺序失败');
+                const data = await res.json();
+                _imageCatalog = data.models || [];
+                _imageCatalogPins = data.pins || {};
+                const updated = currentModelGroup();
+                const route = updated && updated.preferred;
+                if (route) {
+                    _cloudProviderId = route.providerId;
+                    _cloudModel = route.upstreamModel;
+                    try {
+                        localStorage.setItem('zimage_cloud_provider', _cloudProviderId);
+                        localStorage.setItem('zimage_cloud_model', _cloudModel);
+                    } catch (e) {}
+                    const pt = document.getElementById('cloudProviderText');
+                    const picked = _cloudProviders.find(function (x) { return x.id === _cloudProviderId; });
+                    if (pt) pt.textContent = (picked && (picked.name || picked.id)) || _cloudProviderId;
+                    cloudRefreshModels();
+                }
+                cloudBuildProviderMenu();
+                updateUnifiedModelLabel();
+                if (typeof UIKit !== 'undefined') UIKit.toast(nextPins[group.id] ? '已置顶 ' + providerId : '已取消置顶', { type: 'success' });
+                const menu = document.getElementById('cloudProviderMenu');
+                if (menu) { menu.classList.remove('is-open'); if (menu.style.display) menu.style.display = ''; }
+            } catch (e) {
+                console.error('[image-channel-pin]', e);
+                if (typeof UIKit !== 'undefined') UIKit.toast(String(e.message || '置顶失败'), { type: 'error' });
+            }
+        }
+        window.cloudPinChannel = cloudPinChannel;
 
         function cloudBuildModelMenu() {
             const menu = document.getElementById('cloudModelMenu');
@@ -2639,6 +2828,8 @@
                 if (!res.ok) return;
                 const data = await res.json();
                 _imageCatalog = data.models || [];
+                _imageCatalogPins = data.pins || {};
+                _imageCatalogRoutes = data.routes || {};
                 cloudBuildProviderMenu();
                 if (document.getElementById('unifiedModelMenu')?.classList.contains('force-open')) renderUnifiedModelMenu();
             } catch (e) { console.warn('加载生图模型目录失败', e); }
