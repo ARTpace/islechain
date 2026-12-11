@@ -1,6 +1,6 @@
-"""浏览器验收：API 设置首页的「生图模型顺序」配置区。
+"""浏览器验收：API 设置首页「生图模型与 API 顺序」。
 
-流程：进设置首页 → 看到模型顺序列表 → 点第一行 ↓ → 顺序落盘 → 刷新页面顺序保持 → 复原。
+覆盖：模型展开 → 看到该模型下的每条 API → ↑↓ 调 API 顺序并落盘 → ★ 置顶 → 刷新保持 → 复原。
 """
 import json
 import pathlib
@@ -9,9 +9,11 @@ from playwright.sync_api import sync_playwright
 
 BASE = 'http://127.0.0.1:7000'
 TOKEN = '8bd6c9fc-84e9-4f63-aab8-6fed6fee4cbe'
-URL = BASE + '/static/setting/api-settings.html?v=model-order-v1'
+URL = BASE + '/static/setting/api-settings.html?v=model-channel-order-v1'
 OUT = pathlib.Path(r'H:\AI-Tools\islechain\.cache\ui-check')
 OUT.mkdir(parents=True, exist_ok=True)
+
+MODEL = 'gpt-image-2'
 
 problems = []
 
@@ -23,68 +25,101 @@ def check(name, cond, detail=''):
 
 
 def api_state(page):
-    resp = page.request.get(BASE + '/api/image-models')
-    return resp.json()
+    return page.request.get(BASE + '/api/image-models').json()
 
 
-def api_set_order(page, order):
+def api_prefs(page, payload):
     return page.request.put(
         BASE + '/api/image-models/prefs',
-        data=json.dumps({'order': order}),
+        data=json.dumps(payload),
         headers={'Content-Type': 'application/json'},
     )
 
 
+def model_of(state, mid):
+    return next((m for m in state['models'] if m['id'] == mid), None)
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True)
-    ctx = browser.new_context(viewport={'width': 1440, 'height': 950}, locale='zh-CN')
+    ctx = browser.new_context(viewport={'width': 1440, 'height': 980}, locale='zh-CN')
     ctx.add_init_script("try { localStorage.setItem('xy_onboarding_v1','1'); } catch (e) {}")
     ctx.add_cookies([{'name': 'xy_auth_token', 'value': TOKEN, 'url': BASE}])
     page = ctx.new_page()
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
 
-    # 干净起点：清空自定义排序
-    api_set_order(page, [])
-    catalog = api_state(page)
-    ids = [m['id'] for m in catalog['models']]
-    check('目录里有多个生图模型', len(ids) >= 3, ids)
-    first_id, second_id = ids[0], ids[1]
+    # 干净起点
+    api_prefs(page, {'order': [], 'pins': {}, 'routes': {}})
+    state = api_state(page)
+    model = model_of(state, MODEL)
+    check('目标模型有多条 API', model and model['channelCount'] >= 2, (model or {}).get('channelCount'))
+    providers = [r['providerId'] for r in model['routes']]
+    first_pid, second_pid = providers[0], providers[1]
 
     page.goto(URL, wait_until='domcontentloaded', timeout=45000)
     page.wait_for_selector('.provider-card', timeout=25000)
     page.wait_for_selector('.model-order-row', timeout=15000)
-    page.wait_for_timeout(600)
+    page.wait_for_timeout(500)
 
-    rows = page.evaluate("() => Array.from(document.querySelectorAll('.model-order-row')).map(r => ({"
-                         "name: (r.querySelector('.model-order-name')||{}).textContent,"
-                         "meta: (r.querySelector('.model-order-meta')||{}).textContent || '',"
-                         "up: !!r.querySelector('[data-move=\"-1\"]:not([disabled])'),"
-                         "down: !!r.querySelector('[data-move=\"1\"]:not([disabled])')}))")
-    check('设置首页出现模型顺序列表', len(rows) == len(ids), (len(rows), len(ids)))
-    check('第一行没有上移按钮', rows and rows[0]['up'] is False)
-    check('最后一行没有下移按钮', rows and rows[-1]['down'] is False)
-    check('多渠道模型显示渠道数', any('渠道' in r['meta'] for r in rows),
-          [r['meta'] for r in rows if r['meta']][:3])
+    row = page.locator('.model-order-row', has_text='GPT Image 2').first
+    row.locator('[data-toggle]').click()
+    page.wait_for_timeout(300)
+    ch_rows = page.evaluate(
+        "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row')).map(r => ({"
+        "name: (r.querySelector('.model-channel-name')||{}).textContent,"
+        "sub: (r.querySelector('.model-channel-sub')||{}).textContent,"
+        "pin: !!r.querySelector('.model-order-btn.is-on')}))")
+    check('展开后列出该模型的每条 API', len(ch_rows) == model['channelCount'], len(ch_rows))
+    check('每条 API 带上游模型和可用状态',
+          all('·' in str(r['sub']) for r in ch_rows), [r['sub'] for r in ch_rows])
 
-    shot = OUT / 'api-model-order.png'
+    shot = OUT / 'api-model-channel-order.png'
     page.screenshot(path=str(shot), full_page=False)
 
-    page.locator('.model-order-row').first.locator('[data-move="1"]').click()
+    # ↑↓ 调 API 顺序
+    page.locator('.model-order-row.is-open .model-channel-row').first.locator('[data-ch-move="1"]').click()
     page.wait_for_timeout(1200)
-    order = api_state(page)['order']
-    check('点 ↓ 后顺序写进后端', order[:2] == [second_id, first_id], order)
+    state = api_state(page)
+    model = model_of(state, MODEL)
+    order_now = [r['providerId'] for r in model['routes']]
+    check('点 ↓ 后该模型的 API 顺序翻转', order_now[:2] == [second_pid, first_pid], order_now)
+    check('routes 已写入偏好', state['routes'].get(MODEL, [])[:2] == [second_pid, first_pid],
+          state['routes'].get(MODEL))
+    check('首选渠道跟着换', (model.get('preferred') or {}).get('providerId') == second_pid,
+          (model.get('preferred') or {}).get('providerId'))
 
+    # ★ 置顶回第一条
     page.reload(wait_until='domcontentloaded')
     page.wait_for_selector('.model-order-row', timeout=20000)
-    page.wait_for_timeout(800)
-    names_after = page.evaluate("() => Array.from(document.querySelectorAll('.model-order-name')).map(n => n.textContent)")
-    labels = {m['id']: m['label'] for m in api_state(page)['models']}
-    check('刷新后顺序保持', names_after[:2] == [labels[second_id], labels[first_id]], names_after[:2])
+    row = page.locator('.model-order-row', has_text='GPT Image 2').first
+    row.locator('[data-toggle]').click()
+    page.wait_for_timeout(400)
+    page.locator('.model-order-row.is-open .model-channel-row').first.locator('[data-ch-pin]').click()
+    page.wait_for_timeout(1200)
+    state = api_state(page)
+    check('★ 置顶写入 pins', state['pins'].get(MODEL) == second_pid, state['pins'].get(MODEL))
 
-    # 复原
-    api_set_order(page, [])
-    check('复原成功', api_state(page)['order'] == [])
+    # 刷新后顺序与置顶都还在
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_selector('.model-order-row', timeout=20000)
+    row = page.locator('.model-order-row', has_text='GPT Image 2').first
+    row.locator('[data-toggle]').click()
+    page.wait_for_timeout(400)
+    names = page.evaluate(
+        "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'))"
+        ".map(r => r.querySelector('.model-channel-name').textContent)")
+    labels = {r['providerId']: r['providerName'] for r in model_of(api_state(page), MODEL)['routes']}
+    check('刷新后顺序保持', names and names[0] == labels[second_pid], names)
+    pinned_on = page.evaluate(
+        "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'))"
+        ".map(r => !!r.querySelector('.model-order-btn.is-on'))")
+    check('刷新后置顶星标保持', pinned_on and pinned_on[0] is True, pinned_on)
+
+    # 干净收尾
+    api_prefs(page, {'order': [], 'pins': {}, 'routes': {}})
+    final = api_state(page)
+    check('复原成功', final['pins'] == {} and final['routes'] == {} and final['order'] == [])
     check('没有 JS 报错', not errors, errors[:2])
     print('shot:', shot)
     browser.close()
