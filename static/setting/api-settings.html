@@ -700,10 +700,11 @@
         .model-kind-card:hover, .model-kind-card.is-open { border-color: rgba(0,240,255,.35); }
         .model-kind-head { display:flex; align-items:center; gap:8px; padding:8px 12px; }
         .model-kind-name { flex:1; min-width:0; font-weight:700; font-size:calc(13px * var(--mo-fs, 1)); color:var(--text); }
-        .model-kind-body { display:flex; flex-direction:column; gap:2px; padding:0 8px 8px; }
-        .model-order-row { display:flex; flex-direction:column; gap:3px; padding:3px 6px; border-radius:8px; }
+        .model-kind-body { display:grid; grid-template-columns:repeat(auto-fill,minmax(228px,1fr)); gap:2px 6px; padding:0 8px 8px; align-items:start; }
+        .model-order-row { display:flex; flex-direction:column; gap:3px; padding:3px 6px; border-radius:8px; min-width:0; }
         .model-order-row:hover { background: rgba(255,255,255,.03); }
-        .model-order-row.is-open { background: rgba(0,240,255,.05); }
+        /* 展开看 API 时占满整行，避免多列里挤成一条 */
+        .model-order-row.is-open { grid-column:1 / -1; background:rgba(0,240,255,.05); }
         .model-order-head { display:flex; align-items:center; gap:6px; }
         .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.45; font-size:calc(11px * var(--mo-fs, 1)); letter-spacing:-1px; cursor:grab; user-select:none; }
         .model-order-grip:hover { opacity:1; color:var(--accent,#00f0ff); }
@@ -802,7 +803,7 @@
                     <div class="model-order-section" data-fs-skip>
                         <div class="side-section-title">模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
-                        <div class="model-order-hint">按类型分成生图 / 视频 / 文本 / 3D 四张卡片，点标题展开。拖动卡片内的模型行可调它在这个类型里的先后；点模型名展开，再拖每条 API 或用「置顶 / 上移 / 下移」决定先走哪条。改完立即保存。</div>
+                        <div class="model-order-hint">按类型分成生图 / 视频 / 文本 / 3D 四张卡片，点标题展开。卡片内模型按网格排布，按住行拖到别的行上就能换先后；点模型名展开它的每条 API，再拖 API 或用「置顶」决定先走哪条。改完立即保存。</div>
                     </div>
                     <div class="cli-quick-group translate-side-group" style="margin-top:4px;">
                         <div class="side-section-title">翻译设置</div>
@@ -2203,8 +2204,6 @@ const askText = StudioTextDialog.ask;
                     '<button class="model-order-toggle" type="button" data-toggle="' + escapeAttr(m.id) + '" title="展开/收起 API">' + (open ? '▾' : '▸') + '</button>' +
                     '<span class="model-order-name" title="' + escapeAttr(m.label) + '">' + escapeHtml(m.label) + '</span>' +
                     meta +
-                    '<button class="model-order-text" type="button" data-move="-1" data-index="' + i + '">上移</button>' +
-                    '<button class="model-order-text" type="button" data-move="1" data-index="' + i + '">下移</button>' +
                 '</div>';
             if(open){
                 const rows = m.channels.map(function(ch, ci){
@@ -2216,8 +2215,6 @@ const askText = StudioTextDialog.ask;
                         '<span class="model-channel-name" title="' + escapeAttr(ch.providerName + ' · ' + ch.upstreamModel) + '">' + escapeHtml(ch.providerName) + '</span>' +
                         '<span class="model-channel-sub">' + escapeHtml(ch.upstreamModel) + ' · ' + escapeHtml(channelStateText(ch)) + '</span>' +
                         '<button class="model-order-text' + (pinned ? ' is-on' : '') + '" type="button" data-ch-pin="' + escapeAttr(m.id) + '" data-provider="' + escapeAttr(ch.providerId) + '">' + (pinned ? '已置顶' : '置顶') + '</button>' +
-                        '<button class="model-order-text" type="button" data-ch-move="-1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === 0 ? ' disabled' : '') + '>上移</button>' +
-                        '<button class="model-order-text" type="button" data-ch-move="1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === m.channels.length - 1 ? ' disabled' : '') + '>下移</button>' +
                     '</div>';
                 }).join('');
                 html += '<div class="model-order-channels">' + (rows || '<div class="model-order-empty">这个模型只有一条 API</div>') + '</div>';
@@ -2246,9 +2243,10 @@ const askText = StudioTextDialog.ask;
               // 页面整体缩放时 rect 是缩放后尺寸，translate 要按同比例补偿，否则滑动距离会偏大
               const s = (el.offsetHeight && rect.height) ? (rect.height / el.offsetHeight) : 1;
               const dy = (before.top - rect.top) / (s > 0.2 && s < 5 ? s : 1);
-              if(Math.abs(dy) < 1) return;
+              const dx = (before.left - rect.left) / (s > 0.2 && s < 5 ? s : 1);
+              if(Math.abs(dy) < 1 && Math.abs(dx) < 1) return;
               if(typeof el.animate !== 'function') return;
-              el.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], {
+              el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], {
                   duration: duration,
                   easing: 'cubic-bezier(.2,.8,.25,1)'
               });
@@ -2343,16 +2341,6 @@ const askText = StudioTextDialog.ask;
                         imageModelOpen[id] = !imageModelOpen[id];
                         renderImageModelOrder();
                     }
-                    return;
-                }
-                const move = ev.target.closest('[data-move]');
-                if(move && !move.disabled){
-                    moveImageModel(Number(move.dataset.index), Number(move.dataset.index) + Number(move.dataset.move));
-                    return;
-                }
-                const chMove = ev.target.closest('[data-ch-move]');
-                if(chMove && !chMove.disabled){
-                    moveImageChannel(chMove.getAttribute('data-model-id'), Number(chMove.dataset.chIndex), Number(chMove.dataset.chIndex) + Number(chMove.dataset.chMove));
                     return;
                 }
                 const pinBtn = ev.target.closest('[data-ch-pin]');

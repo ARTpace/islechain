@@ -118,13 +118,26 @@ with sync_playwright() as p:
     shot = OUT / 'api-model-channel-order.png'
     page.screenshot(path=str(shot), full_page=False)
 
-    # ↑↓ 调 API 顺序
-    page.locator('.model-order-row.is-open .model-channel-row').first.locator('[data-ch-move="1"]').click()
+    # 拖 API 行调顺序（UI 里已去掉「上移/下移」按钮，只能拖）
+    def _drag(src_loc, dst_loc):
+        sb = src_loc.bounding_box()
+        db = dst_loc.bounding_box()
+        sx, sy = sb['x'] + sb['width'] / 2, sb['y'] + sb['height'] / 2
+        dx, dy = db['x'] + db['width'] / 2, db['y'] + db['height'] / 2
+        page.mouse.move(sx, sy)
+        page.mouse.down()
+        for i in range(1, 13):
+            page.mouse.move(sx + (dx - sx) * i / 12, sy + (dy - sy) * i / 12)
+            page.wait_for_timeout(15)
+        page.mouse.up()
+
+    ch_loc0 = page.locator('.model-order-row.is-open .model-channel-row')
+    _drag(ch_loc0.nth(0).locator('.model-order-grip'), ch_loc0.nth(1).locator('.model-order-grip'))
     page.wait_for_timeout(1200)
     state = api_state(page)
     model = model_of(state, MODEL)
     order_now = [r['providerId'] for r in model['routes']]
-    check('点 ↓ 后该模型的 API 顺序翻转', order_now[:2] == [second_pid, first_pid], order_now)
+    check('拖 API 行后该模型的 API 顺序翻转', order_now[:2] == [second_pid, first_pid], order_now)
     check('routes 已写入偏好', state['routes'].get(MODEL, [])[:2] == [second_pid, first_pid],
           state['routes'].get(MODEL))
     check('首选渠道跟着换', (model.get('preferred') or {}).get('providerId') == second_pid,
