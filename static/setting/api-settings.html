@@ -2748,11 +2748,14 @@ const askText = StudioTextDialog.ask;
             if(prev && prev !== value && item.model_labels) delete item.model_labels[prev];
             rememberModelLabel(item, value, labelInput ? labelInput.value : modelLabel(item, value));
             if(kind === 'image') renderMsLoras();
+            // 模型 ID 改了要落盘：以前这里只改内存，刷新页面新加的模型就没了
+            scheduleProviderSave();
         }
         function updateModelLabel(kind, index, value){
             const item = provider();
             const model = String((item[modelKey(kind)] || [])[index] || '').trim();
             rememberModelLabel(item, model, value);
+            scheduleProviderSave();
         }
         function removeModel(kind, index){
             const item = provider();
