@@ -315,24 +315,7 @@
                 node.append(tier);
             }
 
-            if (badgeOf) {
-                var text = badgeOf(row);
-                if (text) {
-                    // 徽章可以变成入口（比如「2/2 渠道」点开看渠道顺序），默认还是纯文本。
-                    var badge = document.createElement(onBadge ? 'button' : 'span');
-                    badge.className = 'mp-badge';
-                    if (onBadge) {
-                        badge.type = 'button';
-                        badge.style.cursor = 'pointer';
-                        badge.title = text + ' · 点击调整渠道顺序';
-                        badge.onclick = function (ev) { ev.stopPropagation(); onBadge(row); };
-                    } else {
-                        badge.title = text;
-                    }
-                    badge.textContent = text;
-                    node.append(badge);
-                }
-            }
+            // 渠道文字徽章（「2/2 渠道」）和齿轮设置按钮只属于设置页，业务页菜单不显示
 
             if (offline) {
                 var off = document.createElement('span');
@@ -340,20 +323,6 @@
                 off.textContent = offlineText;
                 off.title = '本地模型需要 ComfyUI 在线才能使用';
                 node.append(off);
-            }
-
-            if (onSettings) {
-                var gear = document.createElement('button');
-                gear.type = 'button';
-                gear.className = 'mp-settings';
-                gear.title = '模型设置';
-                gear.setAttribute('aria-label', row.label + ' 的模型设置');
-                gear.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
-                gear.onclick = function (ev) {
-                    ev.stopPropagation();
-                    onSettings(row);
-                };
-                node.append(gear);
             }
 
             var check = document.createElement('span');
