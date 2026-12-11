@@ -373,10 +373,11 @@
         }
         html.provider-home .layout, html.in-settings.provider-home .layout { grid-template-columns:minmax(0,1fr); }
         html.provider-home .layout > main { display:none !important; }
-        html.provider-home .sidebar, html.in-settings.provider-home .sidebar { height:100%; overflow:auto; background:transparent; border:0; padding:0 2px 8px; box-shadow:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; align-content:start; }
+        /* 首页平台卡片：紧凑档位（原来 112px 高的方块太占地方，压到 66px 单行信息） */
+        html.provider-home .sidebar, html.in-settings.provider-home .sidebar { height:100%; overflow:auto; background:transparent; border:0; padding:0 2px 8px; box-shadow:none; display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; align-content:start; }
         html.provider-home .side-section-title, html.provider-home .provider-list, html.provider-home .cli-quick-group { grid-column:1 / -1; }
-        html.provider-home .provider-list, html.provider-home .cli-quick-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; border:0; margin:0; padding:0; }
-        html.provider-home .provider-card, html.provider-home .add-btn, html.provider-home .api-link-btn, html.provider-home .cli-quick-btn { min-height:112px; border:1px solid var(--line); background:var(--panel); border-radius:16px; padding:16px 18px; align-items:center; justify-content:flex-start; text-align:left; }
+        html.provider-home .provider-list, html.provider-home .cli-quick-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; border:0; margin:0; padding:0; }
+        html.provider-home .provider-card, html.provider-home .add-btn, html.provider-home .api-link-btn, html.provider-home .cli-quick-btn { min-height:66px; border:1px solid var(--line); background:var(--panel); border-radius:11px; padding:9px 11px; align-items:center; justify-content:flex-start; text-align:left; gap:9px; }
         html.provider-home .provider-card:hover, html.provider-home .add-btn:hover, html.provider-home .api-link-btn:hover, html.provider-home .cli-quick-btn:hover { border-color:var(--accent,#00f0ff); transform:translateY(-1px); }
         html.provider-home .add-btn, html.provider-home .api-link-btn,
         html.studio-theme-dark.provider-home .api-link-btn,
