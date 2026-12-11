@@ -908,7 +908,7 @@
     /* ---------- Provider 加载 / 渲染 ---------- */
     async function loadProviders(){
         try {
-            const res = await fetch('/api/providers');
+            const res = await fetch('/api/providers?view=runtime');
             if (!res.ok) return;
             const data = await res.json();
             allProviders = data.providers || [];
@@ -1099,7 +1099,7 @@
         try {
             let models = [];
             try {
-                const res = await fetch(`/api/providers/models?provider_id=${encodeURIComponent(selectedProviderId)}`);
+                const res = await fetch(`/api/providers/models?view=runtime&provider_id=${encodeURIComponent(selectedProviderId)}`);
                 const data = await res.json();
                 if (data.image_models && data.image_models.length > 0) models = data.image_models;
             } catch(e) {}
@@ -1513,7 +1513,7 @@
         // 首次打开时拉取 provider 列表
         if (!_reverseProvidersLoaded) {
             _reverseProvidersLoaded = true;
-            fetch('/api/providers').then(function(r){return r.json();}).then(function(d){
+            fetch('/api/providers?view=runtime').then(function(r){return r.json();}).then(function(d){
                 var sel = document.getElementById('reverseVisionProvider');
                 if (!sel) return;
                 sel.innerHTML = '<option value="">自动选择</option>';

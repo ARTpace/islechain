@@ -5,7 +5,7 @@ export async function json(url, options) {
   return data;
 }
 export async function catalog() {
-  const results=await Promise.allSettled([json('/api/providers'),json('/api/workflows/builtin')]);
+  const results=await Promise.allSettled([json('/api/providers?view=runtime'),json('/api/workflows/builtin')]);
   if(results.every(r=>r.status==='rejected'))throw new Error('工具模型加载失败');
   const providers=results[0].status==='fulfilled'?results[0].value.providers||[]:[];
   const workflows=results[1].status==='fulfilled'?results[1].value.workflows||[]:[];

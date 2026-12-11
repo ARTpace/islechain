@@ -277,7 +277,7 @@ window.openPersonaPortraits = async ({persona, api, icons, onSave}) => {
         restoreHistory();
     });
     try {
-        const data = await api('/api/providers');
+        const data = await api('/api/providers?view=runtime');
         if (!dialog.isConnected) return;
         const options = (data.providers || []).filter(provider => provider.enabled !== false)
             .flatMap(provider => (provider.image_models || []).map(name =>

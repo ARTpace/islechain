@@ -569,7 +569,7 @@ let replaceLayerId = '';
 async function loadModelMenu() {
   const menu = document.getElementById('model-menu');
   const [providersData, workflowData] = await Promise.all([
-    fetch('/api/providers').then((response) => response.json()),
+    fetch('/api/providers?view=runtime').then((response) => response.json()),
     fetch('/api/workflows/builtin').then((response) => response.json())
   ]);
   const providers = (providersData.providers || []).filter((item) => item.enabled !== false && item.image_models && item.image_models.length);

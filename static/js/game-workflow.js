@@ -533,7 +533,7 @@
         const p = project();
         if (!p || p.archived || p.canvasId !== canvas?.id) return;
         // /api/config 的渠道没有 has_key；复用 API 配置页的公开列表，不读取密钥。
-        providerRequest ||= fetch('/api/providers').then(async response => {
+        providerRequest ||= fetch('/api/providers?view=runtime').then(async response => {
             if (!response.ok) throw new Error('API 配置读取失败，请刷新后重试');
             return (await response.json()).providers || [];
         });

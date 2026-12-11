@@ -599,7 +599,7 @@
     // 首次打开时拉取 provider 列表
     if (!_reverseProvidersLoaded) {
       _reverseProvidersLoaded = true;
-      fetch('/api/providers').then(function (r) { return r.json(); }).then(function (d) {
+      fetch('/api/providers?view=runtime').then(function (r) { return r.json(); }).then(function (d) {
         var sel = $('reverseVisionProvider');
         if (!sel) return;
         sel.innerHTML = '<option value="">自动选择</option>';

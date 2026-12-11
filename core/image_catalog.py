@@ -238,3 +238,84 @@ def find_group(catalog, model_key: str):
         if group.get("id") == key:
             return group
     return None
+
+
+RUNNING_KINDS = ("image", "video", "chat", "translate")
+
+
+def runtime_order(providers, prefs=None, kind: str = "image") -> List[Dict[str, Any]]:
+    """扁平渠道顺序：模型按用户设置排，模型内渠道按用户设置排。
+
+    只把「用户开着的模型」返回，前端菜单直接照这个顺序渲染即可，
+    不需要自己再猜 order/disabled/routes 三份偏好。
+    """
+    ordered = []
+    for index, group in enumerate(build_catalog(providers, None, prefs, kind=kind)):
+        if group.get("enabled") is False:
+            continue
+        for route_index, route in enumerate(group.get("routes") or []):
+            ordered.append({
+                "model": group["id"],
+                "label": group["label"],
+                "kind": kind,
+                "modelIndex": index,
+                "routeIndex": route_index,
+                "providerId": route.get("providerId") or "",
+                "providerName": route.get("providerName") or "",
+                "upstreamModel": route.get("upstreamModel") or "",
+                "channelLabel": route.get("label") or "",
+            })
+    return ordered
+
+
+def apply_runtime_order(providers, prefs=None, kinds=("image", "video", "chat")):
+    """把用户的模型顺序/开关/渠道顺序落到「运行时平台视图」。
+
+    设置页读的是原始 /api/providers（要能看到被关掉的模型才好重新打开），
+    而画布、对话、生成工作台等读 /api/config，这里给它们的是一份已排序、
+    已剔除关闭模型的副本。返回 (providers, orders)。
+    """
+    field_of = {"image": "image_models", "video": "video_models", "chat": "chat_models"}
+    orders = {}
+    ranks = {}
+    for kind in kinds:
+        ordered = runtime_order(providers, prefs, kind)
+        orders[kind] = ordered
+        rank = {}
+        for item in ordered:
+            key = (item["providerId"], item["upstreamModel"])
+            rank.setdefault(key, (item["modelIndex"], item["routeIndex"]))
+        ranks[kind] = rank
+
+    result = []
+    for provider in providers or []:
+        pid = str(provider.get("id") or "")
+        copy = dict(provider)
+        for kind in kinds:
+            field = field_of[kind]
+            models = []
+            for model in provider.get(field) or []:
+                model = str(model or "").strip()
+                if not model:
+                    continue
+                if (pid, model) in ranks[kind]:
+                    models.append(model)
+            seen = set()
+            unique = []
+            for model in models:
+                if model not in seen:
+                    seen.add(model)
+                    unique.append(model)
+            unique.sort(key=lambda item: ranks[kind].get((pid, item), (10_000, 10_000)))
+            copy[field] = unique
+        result.append(copy)
+
+    # 平台用「生图排名」统一排序：一份平台数组要同时服务三类菜单，
+    # 按生图（最常用）的模型排名排平台，各平台内的模型顺序再按各自 kind 排。
+    primary = kinds[0] if kinds else "image"
+    field_primary = field_of.get(primary, "image_models")
+    result.sort(key=lambda provider: min(
+        [ranks[primary].get((str(provider.get("id") or ""), str(model)), (10_000, 10_000))[0]
+         for model in provider.get(field_primary) or []] or [10_000],
+    ))
+    return result, orders

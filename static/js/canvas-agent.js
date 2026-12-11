@@ -1378,7 +1378,7 @@
         renderReferences();syncComposer();notice('正在加载模型与工具…');
         refreshSkills().catch(error=>notice(error.message));
         try{
-            const [providers]=await Promise.all([fetch('/api/providers').then(response=>{if(!response.ok)throw new Error('模型配置读取失败');return response.json();}),refresh()]);
+            const [providers]=await Promise.all([fetch('/api/providers?view=runtime').then(response=>{if(!response.ok)throw new Error('模型配置读取失败');return response.json();}),refresh()]);
             models=buildModels(providers.providers || []);
             if(selectedModelIndex()<0 && models.length)chat.model=JSON.stringify([models[0].provider,models[0].model]);
             renderModelMenu();renderMessages();
@@ -1388,7 +1388,7 @@
     // 检测在后台完成 / 强制显示变更后，已打开的面板要跟着刷新
     if(!nodeId && window.ModelAvailability)window.ModelAvailability.subscribe(async()=>{
         try{
-            const data=await fetch('/api/providers').then(r=>r.json());
+            const data=await fetch('/api/providers?view=runtime').then(r=>r.json());
             models=buildModels(data.providers||[]);
             if(panel&&!panel.hidden)renderModelMenu();
             updateModelLabel();
@@ -1399,7 +1399,7 @@
             if(!panel) buildDialog();
             loadChat();
             if(!models.length) {
-                const response = await fetch('/api/providers', {signal:delegation.signal});
+                const response = await fetch('/api/providers?view=runtime', {signal:delegation.signal});
                 if(!response.ok) throw new Error('模型配置读取失败');
                 models = buildModels((await response.json()).providers || []);
             }

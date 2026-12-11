@@ -2844,7 +2844,7 @@
                 if (Array.isArray(cached) && cached.length) applyCloudProviders(cached, false);
             } catch (e) {}
             try {
-                const res = await fetch('/api/providers');
+                const res = await fetch('/api/providers?view=runtime');
                 if (!res.ok) return;
                 const data = await res.json();
                 const all = data.providers || [];

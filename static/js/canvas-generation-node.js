@@ -137,7 +137,7 @@ const loraState = LoraManager.state;
     }
     async function loadCatalog(){
         if(catalog)return catalog;
-        if(!catalogPromise)catalogPromise=Promise.allSettled([json('/api/providers'),json('/api/workflows/builtin')]).then(([p,w])=>{
+        if(!catalogPromise)catalogPromise=Promise.allSettled([json('/api/providers?view=runtime'),json('/api/workflows/builtin')]).then(([p,w])=>{
             if(p.status==='rejected'&&w.status==='rejected')throw new Error('模型列表加载失败，请重试');
             catalog={providers:p.status==='fulfilled'?(p.value.providers||[]).filter(p=>p.enabled!==false):[],workflows:w.status==='fulfilled'?(w.value.workflows||[]).filter(w=>w.name.startsWith('text2image/')):[],partial:p.status==='rejected'||w.status==='rejected'};return catalog;
         }).finally(()=>{catalogPromise=null;});return catalogPromise;

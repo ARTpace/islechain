@@ -1222,7 +1222,7 @@ async function performLoadAll(){
     const [assetData, promptData, providerData, canvasAssetData] = await Promise.all([
         apiJson('/api/asset-library').catch(() => ({library:{libraries:[]}})),
         apiJson('/api/prompt-libraries'),
-        apiJson('/api/providers').catch(() => ({providers:[]})),
+        apiJson('/api/providers?view=runtime').catch(() => ({providers:[]})),
         apiJson('/api/canvas-assets').catch(() => ({categories:[], canvases:[], items:[]})),
         loadSharedFolders()
     ]);

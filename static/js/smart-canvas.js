@@ -7381,7 +7381,7 @@ let smartBlenderProviders = null;
 function loadSmartBlenderProviders(){
     if(smartBlenderProviders !== null) return;
     smartBlenderProviders = [];
-    fetch('/api/providers').then(res => res.json()).then(data => {
+    fetch('/api/providers?view=runtime').then(res => res.json()).then(data => {
         smartBlenderProviders = (data.providers || [])
             .filter(item => item.enabled !== false && (item.chat_models || []).length)
             .map(item => ({id: item.id, name: item.name || item.id, models: item.chat_models || []}));

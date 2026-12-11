@@ -3,6 +3,7 @@ import json
 import os
 import re
 from typing import List
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -29,7 +30,8 @@ from providers.catalog import (
 )
 from providers.config import ProviderConfigError, ProviderStore, normalize_provider, provider_key_env, public_provider, validate_provider_ids
 from core.provider_credentials import CredentialStoreError
-from providers.schemas import ApiProviderPayload, TestConnectionPayload
+from core import image_catalog
+from providers.schemas import ApiProviderPatch, ApiProviderPayload, TestConnectionPayload
 from providers.upstream import fetch_models_from_upstream, group_models
 from tools.api_compat import api_root, is_cloudflare, models_endpoint, sanitize_api_key
 
@@ -91,17 +93,44 @@ async def ai_config():
             all_api_providers.append(visible_provider(normalize_provider(p)))
     except (OSError, ProviderConfigError, CredentialStoreError):
         raise HTTPException(status_code=503, detail="API 平台配置或凭据无法读取，请保留原文件后恢复") from None
+
+    # 「模型与 API 顺序」是全局口径：这里把同一份偏好落到运行时的平台/模型清单上，
+    # 画布、对话、生成工作台等页面读 /api/config 就自动跟随用户排的顺序和开关。
+    chat_providers = all_chat_providers
+    model_order = {}
+    try:
+        prefs = image_catalog.load_prefs(_main)
+        if prefs.get("order") or prefs.get("disabled") or prefs.get("routes"):
+            ordered_providers, model_order = image_catalog.apply_runtime_order(all_api_providers, prefs)
+            all_api_providers = ordered_providers
+            by_id = {str(p.get("id") or ""): p for p in all_api_providers}
+            rebuilt = []
+            for item in all_chat_providers:
+                provider = by_id.get(str(item.get("id") or "")) or {}
+                models = list(provider.get("chat_models") or [])
+                if models:
+                    rebuilt.append({**item, "chat_models": models})
+                elif not prefs.get("order") and not prefs.get("disabled"):
+                    rebuilt.append(item)
+            chat_providers = rebuilt
+    except Exception:
+        model_order = {}
+
+    flat_image = [item["label"] for item in model_order.get("image") or []]
+    flat_chat = [item["label"] for item in model_order.get("chat") or []]
+
     return {
         "base_url": _main.AI_BASE_URL,
         "chat_model": preferred_chat_model,
         "image_model": _main.IMAGE_MODEL,
-        "chat_models": _main.CHAT_MODELS,
-        "image_models": _main.IMAGE_MODELS,
+        "chat_models": flat_chat or _main.CHAT_MODELS,
+        "image_models": flat_image or _main.IMAGE_MODELS,
         "has_api_key": bool(_main.AI_API_KEY),
         "ms_chat_models": _main.MODELSCOPE_CHAT_MODELS,
         "has_ms_key": bool(_main.MODELSCOPE_API_KEY),
-        "chat_providers": all_chat_providers,
+        "chat_providers": chat_providers,
         "api_providers": all_api_providers,
+        "model_order": model_order,
     }
 
 
@@ -145,8 +174,26 @@ def payload_api_key(payload):
 
 
 @router.get("/api/providers/models")
-async def provider_models(provider_id: str = ""):
+async def provider_models(provider_id: str = "", view: str = ""):
     """Fetch available models for a specific provider."""
+    payload = await _provider_models_payload(provider_id)
+    if str(view or "").strip().lower() == "runtime":
+        try:
+            prefs = image_catalog.load_prefs(_main)
+            if prefs.get("order") or prefs.get("disabled") or prefs.get("routes"):
+                providers, _orders = image_catalog.apply_runtime_order(
+                    [{"id": provider_id, **(payload or {})}], prefs
+                )
+                merged = providers[0] if providers else {}
+                for field in ("image_models", "video_models", "chat_models"):
+                    if field in (payload or {}):
+                        payload[field] = merged.get(field) or []
+        except Exception:
+            pass
+    return payload
+
+
+async def _provider_models_payload(provider_id: str = "") -> dict:
     if not provider_id:
         return {"provider_id": provider_id, "image_models": _main.IMAGE_MODELS, "chat_models": _main.CHAT_MODELS, "video_models": []}
 
@@ -193,29 +240,90 @@ async def get_global_token():
 
 
 @router.get("/api/providers")
-async def api_providers():
-    """获取 API 提供商列表"""
+async def api_providers(view: str = ""):
+    """获取 API 提供商列表
+
+    view=runtime 时按「模型与 API 顺序」的设置返回：模型顺序跟随用户排序、
+    被关掉的模型不出现。设置页要能重新打开关闭的模型，所以默认仍返回原始清单。
+    """
     try:
-        return {"providers": [visible_provider(p) for p in provider_store().load()]}
+        providers = [visible_provider(p) for p in provider_store().load()]
     except (OSError, ProviderConfigError, CredentialStoreError):
         raise HTTPException(status_code=503, detail="API 平台配置或凭据无法读取，请保留原文件后恢复") from None
+    if str(view or "").strip().lower() == "runtime":
+        try:
+            prefs = image_catalog.load_prefs(_main)
+            if prefs.get("order") or prefs.get("disabled") or prefs.get("routes"):
+                providers, _orders = image_catalog.apply_runtime_order(providers, prefs)
+        except Exception:
+            pass
+    return {"providers": providers}
 
 
 @router.put("/api/providers")
 async def save_providers(payload: List[ApiProviderPayload]):
     """保存 API 提供商列表"""
+    return _save_providers([item.model_dump() for item in payload])
+
+
+@router.patch("/api/providers/{provider_id}")
+async def upsert_provider(provider_id: str, payload: ApiProviderPatch):
+    if not _main.get_username_by_token(""):
+        raise HTTPException(401, "请先登录")
+    if not _main.is_admin_by_token(""):
+        raise HTTPException(403, "仅管理员可修改 API 平台配置")
+    updates = payload.model_dump(exclude_unset=True)
+    if "id" in updates or not updates:
+        raise HTTPException(400, "请在路径指定平台 ID，并提供要修改的字段")
+    revoke_before_save = {}
+    try:
+        previous = {row["id"]: row for row in provider_store().load()}
+        old = previous.get(provider_id, {})
+        if "base_url" in updates:
+            address = updates["base_url"].strip()
+            try:
+                parsed = urlsplit(address)
+                valid = (parsed.scheme in {"http", "https"} and parsed.hostname and not parsed.username
+                         and not parsed.password and not parsed.query and not parsed.fragment)
+            except ValueError:
+                valid = False
+            if not valid:
+                raise HTTPException(400, "请求地址应为不含凭据的 HTTP(S) URL")
+            if old and api_root(old.get("base_url", "")) != api_root(address):
+                credential_fields = {"runninghub": {"rh_free_key": "RUNNINGHUB_API_KEY", "rh_wallet_key": "RUNNINGHUB_WALLET_API_KEY"},
+                                     "volcengine": {"volc_ak": "VOLCENGINE_AK", "volc_sk": "VOLCENGINE_SK"}}.get(provider_id, {})
+                credential_fields = {"api_key": provider_key_env(provider_id), **credential_fields}
+                for field, key in credential_fields.items():
+                    if _main.read_api_env_value(key):
+                        if updates.get(field) is None:
+                            raise HTTPException(400, "请求地址已变更，请重新提供或清除该平台的凭据")
+                        revoke_before_save[key] = ""
+    except (OSError, ProviderConfigError, CredentialStoreError):
+        raise HTTPException(503, "API 平台配置或凭据无法读取") from None
+
+    if not old and (not updates.get("name", "").strip() or not updates.get("base_url", "").strip()):
+        raise HTTPException(400, "新增平台需要名称和请求地址")
+    previous[provider_id] = {**old, **updates, "id": provider_id}
+    if updates.get("primary"):
+        for row in previous.values():
+            row["primary"] = row["id"] == provider_id
+    result = _save_providers(list(previous.values()), revoke_before_save=revoke_before_save)
+    return {"provider": next(row for row in result["providers"] if row["id"] == provider_id)}
+
+
+def _save_providers(payload, *, revoke_before_save=None):
     providers = []
     credential_updates = {}
     env_updates = {}
 
-    raw_primary_flags = [bool(getattr(item, "primary", False)) for item in payload]
+    raw_primary_flags = [bool(item.get("primary")) for item in payload]
     try:
         existing = {p.get("id"): p for p in provider_store().load()}
     except (OSError, ProviderConfigError):
         raise HTTPException(status_code=503, detail="API 平台配置无法读取，请保留原文件后恢复") from None
 
     for item in payload:
-        provider = normalize_provider(item.dict(exclude={"api_key", "rh_free_key", "rh_wallet_key", "volc_ak", "volc_sk"}))
+        provider = normalize_provider(item)
         old = existing.get(provider["id"]) or {}
         for key in ("ms_loras", "rh_apps", "rh_workflows", "image_generation_endpoint", "image_edit_endpoint", "model_capabilities"):
             if key in old and not provider.get(key):
@@ -230,18 +338,18 @@ async def save_providers(payload: List[ApiProviderPayload]):
 
         providers.append(provider)
 
-        if item.api_key is not None:
-            credential_updates[provider_key_env(provider["id"])] = item.api_key.strip()
+        if item.get("api_key") is not None:
+            credential_updates[provider_key_env(provider["id"])] = item["api_key"].strip()
         if provider["id"] == "runninghub":
-            if item.rh_free_key is not None:
-                credential_updates["RUNNINGHUB_API_KEY"] = item.rh_free_key.strip()
-            if item.rh_wallet_key is not None:
-                credential_updates["RUNNINGHUB_WALLET_API_KEY"] = item.rh_wallet_key.strip()
+            if item.get("rh_free_key") is not None:
+                credential_updates["RUNNINGHUB_API_KEY"] = item["rh_free_key"].strip()
+            if item.get("rh_wallet_key") is not None:
+                credential_updates["RUNNINGHUB_WALLET_API_KEY"] = item["rh_wallet_key"].strip()
         elif provider["id"] == "volcengine":
-            if item.volc_ak is not None:
-                credential_updates["VOLCENGINE_AK"] = item.volc_ak.strip()
-            if item.volc_sk is not None:
-                credential_updates["VOLCENGINE_SK"] = item.volc_sk.strip()
+            if item.get("volc_ak") is not None:
+                credential_updates["VOLCENGINE_AK"] = item["volc_ak"].strip()
+            if item.get("volc_sk") is not None:
+                credential_updates["VOLCENGINE_SK"] = item["volc_sk"].strip()
 
         if provider["id"] == "comfly":
             env_updates["COMFLY_BASE_URL"] = provider["base_url"]
@@ -262,6 +370,13 @@ async def save_providers(payload: List[ApiProviderPayload]):
         winner = primary_indices[-1]
         for i, p in enumerate(providers):
             p["primary"] = (i == winner)
+
+    if revoke_before_save:
+        # An interrupted endpoint change must not send an old credential to the new endpoint.
+        try:
+            _main.save_api_credentials(revoke_before_save)
+        except (OSError, ValueError):
+            raise HTTPException(503, "旧 API 凭据无法清除，未修改请求地址") from None
 
     try:
         provider_store().save(providers)
