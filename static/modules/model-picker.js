@@ -483,6 +483,29 @@
         { l: '2:3', w: 2, h: 3 }, { l: '21:9', w: 21, h: 9 }
     ];
 
+    // 统一目录：全站模型清单都从后端目录拿（模型优先、按「模型与 API 顺序」排好、
+    // 关掉的模型不出现）。各处只传 kind，不再自己拼平台×模型。
+    var catalogCache = {};
+    function loadCatalog(kind) {
+        var k = kind || 'image';
+        if (catalogCache[k]) return Promise.resolve(catalogCache[k]);
+        var url = '/api/image-models' + (k === 'image' ? '' : '?kind=' + encodeURIComponent(k));
+        catalogCache[k] = fetch(url, { cache: 'no-store' })
+            .then(function (res) { return res.ok ? res.json() : { models: [] }; })
+            .then(function (data) {
+                var models = (data && data.models) || [];
+                catalogCache[k] = models;
+                return models;
+            })
+            .catch(function () { catalogCache[k] = []; return []; });
+        return catalogCache[k];
+    }
+    function catalogSections(kind, options) {
+        return loadCatalog(kind).then(function (models) {
+            return modelGroups((models || []).filter(function (g) { return g && g.enabled !== false; }), options || {});
+        });
+    }
+
     window.ModelPicker = {
         tierOfWorkflow: tierOfWorkflow,
         tierOfItem: tierOfItem,
@@ -492,6 +515,8 @@
         localRows: localRows,
         cloudGroups: cloudGroups,
         modelGroups: modelGroups,
+        loadCatalog: loadCatalog,
+        catalogSections: catalogSections,
         findRow: findRow,
         render: render
     };

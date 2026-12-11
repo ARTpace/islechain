@@ -990,6 +990,52 @@
         try { localStorage.setItem('online_provider', id); } catch(e) {}
     }
 
+    // 目录里一行就带着「该模型的优先渠道」：点模型即同时切换平台，不需要再选一次。
+    function setCatalogModel(providerId, model, label){
+        selectedProviderId = providerId;
+        providerMode = getProviderProtocol(providerId);
+        currentProtocol = providerMode;
+        const prov = allProviders.find(p => p.id === providerId);
+        const ptxt = document.getElementById('providerText');
+        const picn = document.getElementById('providerIcon');
+        if(ptxt && prov) ptxt.textContent = prov.name || prov.id;
+        if(picn){ picn.setAttribute('data-lucide', prov?.protocol === 'openai' ? 'cloud' : 'monitor'); if(window.lucide) window.lucide.createIcons({nameAttr:'data-lucide'}); }
+        selectedModel = model;
+        const mtxt = document.getElementById('modelText');
+        if(mtxt) mtxt.textContent = label || model;
+        document.querySelectorAll('#modelMenu .anima-ctrl-menu-item').forEach(function(it) {
+            var isActive = it.dataset.model === model;
+            it.classList.toggle('active', isActive);
+            var c = it.querySelector('.chk');
+            if(c) c.style.setProperty('opacity', isActive ? '1' : '0');
+        });
+        document.getElementById('modelMenu')?.classList.remove('open');
+        try { localStorage.setItem('online_provider', providerId); localStorage.setItem('online_model', model || ''); } catch(e) {}
+        if(typeof updateAdaptivePanel === 'function') updateAdaptivePanel();
+    }
+    let catalogModelRows = [];
+    async function loadModelCatalog(){
+        try{
+            const res = await fetch('/api/image-models', { cache:'no-store' });
+            if(!res.ok) return;
+            const data = await res.json();
+            const seen = {};
+            catalogModelRows = [];
+            (data.models || []).forEach(function(g){
+                if(!g || g.enabled === false) return;
+                const route = g.preferred || (g.routes || []).filter(function(r){ return r.ready; })[0] || (g.routes || [])[0];
+                if(!route || !route.providerId || !route.upstreamModel) return;
+                if(seen[g.id]) return;
+                seen[g.id] = 1;
+                catalogModelRows.push({ id:g.id, label:g.label || g.id, providerId:route.providerId, model:route.upstreamModel });
+            });
+            buildModelMenu();
+            const cur = catalogModelRows.find(function(r){ return r.model === selectedModel; });
+            const mtxt = document.getElementById('modelText');
+            if(cur && mtxt) mtxt.textContent = cur.label || cur.model;
+        }catch(e){ console.warn('加载模型目录失败', e); }
+    }
+
     function setModel(m){
         selectedModel = m;
         const sel = document.getElementById('modelSelect');
@@ -1069,6 +1115,18 @@
     function buildModelMenu(){
         const menu = document.getElementById('modelMenu');
         if(!menu) return;
+        // 统一目录：一个模型一行（跨平台合并），顺序与「模型与 API 顺序」一致
+        if(catalogModelRows.length){
+            menu.innerHTML = catalogModelRows.map(row => `
+                <div onclick="setCatalogModel('${row.providerId}','${row.model}','${(row.label||'').replace(/'/g,"\\'")}')" data-model="${escapeHtml(row.model)}" class="anima-ctrl-menu-item ${row.model === selectedModel ? 'active' : ''}">
+                    <i data-lucide="cpu" class="w-3 h-3"></i>
+                    <span>${escapeHtml(row.label || row.model)}</span>
+                    <span class="chk" style="opacity:${row.model === selectedModel ? 1 : 0}">✓</span>
+                </div>
+            `).join('');
+            if(window.lucide) window.lucide.createIcons();
+            return;
+        }
         const prov = allProviders.find(p => p.id === selectedProviderId);
         const av = window.ModelAvailability;
         const models = av ? av.filterModels('image', selectedProviderId, prov?.image_models || []) : (prov?.image_models || []);
@@ -1090,7 +1148,7 @@
     }
     // 检测在后台异步完成：快照到达 / 强制显示变更后，菜单要跟着刷新
     if (window.ModelAvailability && window.ModelAvailability.subscribe) {
-        window.ModelAvailability.subscribe(() => { loadProviders(); _refreshMenus(); });
+        window.ModelAvailability.subscribe(() => { loadProviders(); loadModelCatalog(); _refreshMenus(); });
     }
 
     async function refreshProviderModels(){
@@ -1136,7 +1194,8 @@
         }
         // 同步模型按钮文字和菜单激活态
         var mtxt = document.getElementById('modelText');
-        if(mtxt) mtxt.textContent = selectedModel || '模型';
+        var labelRow = catalogModelRows.find(function(r){ return r.model === selectedModel; });
+        if(mtxt) mtxt.textContent = (labelRow && (labelRow.label || labelRow.model)) || selectedModel || '模型';
         // 用 setTimeout 确保 menu 已渲染再构建
         if (typeof buildModelMenu === 'function') {
             setTimeout(buildModelMenu, 0);
@@ -1163,6 +1222,7 @@
             currentProtocol = providerMode;
             updateAdaptivePanel();
             await refreshProviderModels();
+            await loadModelCatalog();
             _refreshMenus();
             // 初始同步按钮文字
             const prov = allProviders.find(p => p.id === selectedProviderId);
@@ -1171,7 +1231,8 @@
             if(ptxt && prov) ptxt.textContent = prov.name || prov.id;
             if(picn){ picn.setAttribute('data-lucide', prov?.protocol === 'openai' ? 'cloud' : 'monitor'); if(window.lucide) window.lucide.createIcons({nameAttr:'data-lucide'}); }
             const mtxt = document.getElementById('modelText');
-            if(mtxt && selectedModel) mtxt.textContent = selectedModel;
+            const initRow = catalogModelRows.find(function(r){ return r.model === selectedModel; });
+            if(mtxt && selectedModel) mtxt.textContent = (initRow && (initRow.label || initRow.model)) || selectedModel;
             // 初始化默认菜单激活态
             setResolution(resolution);
             setCount(outputCount);

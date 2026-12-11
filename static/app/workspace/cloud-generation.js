@@ -1,6 +1,7 @@
         /* ==================== 在线API 引擎（cloud） ==================== */
         let _cloudProviders = [];
         let _cloudCatalog = [];
+let _imageCatalogModels = [];
         let _cloudProviderId = '';
         let _cloudModels = [];
         let _cloudModel = '';
@@ -379,11 +380,21 @@
                 }),
                 { currentProvider: _cloudProviderId, currentModel: _cloudModel, flat: true }
             );
+            // 统一目录：一个模型一行（跨平台合并），目录未就绪才退回扁平平台清单
+            const modelSections = (_imageCatalogModels || []).length && window.ModelPicker.modelGroups
+                ? window.ModelPicker.modelGroups(_imageCatalogModels.filter(function (g) { return g && g.enabled !== false; }), {})
+                : [];
+            modelSections.forEach(function (sec) {
+                (sec.rows || []).forEach(function (row) {
+                    row.active = (row.provider === _cloudProviderId && row.model === _cloudModel);
+                });
+            });
+            const cloudSections = modelSections.length ? modelSections : groups;
 
             window.ModelPicker.render(menu, {
                 host: 'studio',
                 rows: rows,
-                groups: groups,
+                groups: cloudSections,
                 features: { search: false, refresh: false, localTitle: 'COMFYUI' },
                 badgeOf: modelBadgeText,
                 onPick: function (row, meta) {
@@ -409,6 +420,7 @@
             const open = menu.classList.contains('force-open');
             if (typeof closeAllMenus === 'function') closeAllMenus();
             if (open) { closeUnifiedModelMenu(); return; }
+            cloudLoadImageCatalog();
             renderUnifiedModelMenu();
             menu.classList.add('force-open');
             menu.classList.add('is-open');
@@ -681,6 +693,17 @@
                 console.error('[cloud] 加载平台失败:', e);
             }
         }
+        // 统一模型目录：菜单以它为准（模型优先、跨平台合并、按「模型与 API 顺序」排）
+        async function cloudLoadImageCatalog() {
+            try {
+                const res = await fetch('/api/image-models', { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                _imageCatalogModels = data.models || [];
+                const menu = document.getElementById('unifiedModelMenu');
+                if (menu && (menu.classList.contains('force-open') || menu.classList.contains('is-open'))) renderUnifiedModelMenu();
+            } catch (e) { console.warn('[cloud] 加载模型目录失败', e); }
+        }
         try {
             const ch = new BroadcastChannel('studio-api');
             ch.onmessage = function () { cloudLoadProviders(); };
@@ -698,6 +721,7 @@
             const _cgc = document.getElementById('cloudGenControls');
             if (_cgc) _cgc.innerHTML = cloudGenControlsHtml();
             await cloudLoadProviders();
+            cloudLoadImageCatalog();
             const p = _cloudProviders.find(function (x) { return x.id === _cloudProviderId; });
             const t = document.getElementById('cloudProviderText');
             if (t && p) t.textContent = p.name || p.id;
@@ -901,6 +925,7 @@
             switchEngine('cloud');
         } else {
             cloudLoadProviders();
+            cloudLoadImageCatalog();
             updateUnifiedModelLabel();
         }
 

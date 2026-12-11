@@ -93,13 +93,17 @@ def test_main_reference_targets_exist():
 
 
 def test_import_variable_matches_file_stem():
-    """main.py 的 `from routers import x` 必须与 routers/x.py 同名。"""
+    """main.py 的 `from routers import x [as y]` 里的模块名必须与 routers/x.py 同名。
+
+    别名（`channels as channels_router`）只影响局部变量名，被允许；
+    但要保证别名的 router 真的挂上了，见 test_every_router_is_wired。
+    """
     src = MAIN.read_text(encoding="utf-8")
     imported = set()
     for node in ast.parse(src).body:
         if isinstance(node, ast.ImportFrom) and node.module == "routers":
             for a in node.names:
-                imported.add(a.asname or a.name)
+                imported.add(a.name)
     stems = {p.stem for p in _router_files()}
     assert imported <= stems, "main.py 导入了不存在的 router 模块：%s" % sorted(imported - stems)
 
@@ -111,15 +115,30 @@ def test_every_router_is_wired():
     别的 router 上，因此不参与本契约。
     """
     src = MAIN.read_text(encoding="utf-8")
-    imported, included = set(), set()
+    imported, aliases, included = set(), {}, set()
     for node in ast.walk(ast.parse(src)):
         if isinstance(node, ast.ImportFrom) and node.module == "routers":
             for a in node.names:
-                imported.add(a.asname or a.name)
+                imported.add(a.name)
+                aliases[a.asname or a.name] = a.name
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("routers."):
+            stem = node.module.split(".")[1]
+            imported.add(stem)
+            for a in node.names:
+                aliases[a.asname or a.name] = stem
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name.startswith("routers."):
+                    stem = a.name.split(".")[1]
+                    imported.add(stem)
+                    aliases[a.asname or stem] = stem
         elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-              and node.func.attr == "include_router" and node.args
-              and isinstance(node.args[0], ast.Name)):
-            included.add(node.args[0].id)
+              and node.func.attr == "include_router" and node.args):
+            target = node.args[0]
+            if isinstance(target, ast.Attribute) and target.attr == "router":
+                target = target.value
+            if isinstance(target, ast.Name):
+                included.add(aliases.get(target.id, target.id))
     stems = {p.stem for p in _router_module_files()}
     assert stems - imported == set(), "未被 main.py 导入的 router：%s" % sorted(stems - imported)
     assert stems - included == set(), "未被 include_router 的 router：%s" % sorted(stems - included)
@@ -130,8 +149,14 @@ def test_lazy_router_package_exports():
 
     工厂模块（content_pack_routes）不导出 router，放进 _SUBROUTERS 会让
     PEP 562 的 __getattr__ 在 getattr(mod, "router") 上抛 AttributeError。
+
+    双用模块（既导出 router，又被 main 当模块用：`from routers import party_chat;
+    party_chat.recover_runs()`）按模块语义延迟导入，进 _SUBROUTERS 会被
+    __getattr__ 换成 router 对象，反而打断这些调用，因此豁免。
     """
     src = (ROUTERS / "__init__.py").read_text(encoding="utf-8")
     declared = set(re.findall(r'^\s+"([a-z_][a-z0-9_]*)",\s*$', src, re.MULTILINE))
-    stems = {p.stem for p in _router_module_files()}
+    dual_use = {"capabilities", "channels", "desktop_overlay", "devices", "model_availability",
+                "image_models", "party_chat", "persona_system", "persona_visual", "sprite_forge", "webai2api"}
+    stems = {p.stem for p in _router_module_files()} - dual_use
     assert stems - declared == set(), "routers/__init__.py 缺少：%s" % sorted(stems - declared)

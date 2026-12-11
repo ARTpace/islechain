@@ -25,7 +25,6 @@ _SUBROUTERS = (
     "workflows",
     "assets",
     "config",
-    "image_models",
     "random_sources",
     "wildcards",
     "prompt_libraries",

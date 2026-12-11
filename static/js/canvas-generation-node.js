@@ -137,9 +137,9 @@ const loraState = LoraManager.state;
     }
     async function loadCatalog(){
         if(catalog)return catalog;
-        if(!catalogPromise)catalogPromise=Promise.allSettled([json('/api/providers?view=runtime'),json('/api/workflows/builtin')]).then(([p,w])=>{
+        if(!catalogPromise)catalogPromise=Promise.allSettled([json('/api/providers?view=runtime'),json('/api/workflows/builtin'),json('/api/image-models')]).then(([p,w,c])=>{
             if(p.status==='rejected'&&w.status==='rejected')throw new Error('模型列表加载失败，请重试');
-            catalog={providers:p.status==='fulfilled'?(p.value.providers||[]).filter(p=>p.enabled!==false):[],workflows:w.status==='fulfilled'?(w.value.workflows||[]).filter(w=>w.name.startsWith('text2image/')):[],partial:p.status==='rejected'||w.status==='rejected'};return catalog;
+            catalog={providers:p.status==='fulfilled'?(p.value.providers||[]).filter(p=>p.enabled!==false):[],models:c.status==='fulfilled'?((c.value.models||[]).filter(g=>g&&g.enabled!==false)):[],workflows:w.status==='fulfilled'?(w.value.workflows||[]).filter(w=>w.name.startsWith('text2image/')):[],partial:p.status==='rejected'||w.status==='rejected'};return catalog;
         }).finally(()=>{catalogPromise=null;});return catalogPromise;
     }
     function closePanel(){
@@ -297,13 +297,19 @@ const loraState = LoraManager.state;
         // 与文生图页共用同一份 ComfyUI 可用性状态：没运行时本地模型置灰、只留当前正在用的那个。
         const comfyOffline=Boolean(window.ComfyStatus&&window.ComfyStatus.offline());
         const localRows=visibleRows(window.ModelPicker.localRows(data.workflows,{currentWorkflow:s.workflow}));
+        // 统一目录：一个模型一行（跨平台合并），渠道由「模型与 API 顺序」决定；目录缺失才退回平台清单
+        const modelSections=window.ModelPicker.modelGroups?window.ModelPicker.modelGroups(data.models||[],{}):[];
+        modelSections.forEach(sec=>sec.rows.forEach(row=>{
+            row.active=(row.provider===s.cloud.provider&&row.model===s.cloud.model);
+        }));
+        const cloudSections=modelSections.length?modelSections:window.ModelPicker.cloudGroups(providers,{currentProvider:s.cloud.provider,currentModel:s.cloud.model,flat:true});
         window.ModelPicker.render(container,{
             host:'canvas',
             rows:comfyOffline?window.ComfyStatus.keepLocalRow(localRows,s.workflow):localRows,
             comfyOffline:comfyOffline,
-            groups:window.ModelPicker.cloudGroups(providers,{currentProvider:s.cloud.provider,currentModel:s.cloud.model,flat:true}),
+            groups:cloudSections,
             features:{search:true,refresh:true,searchPlaceholder:'搜索本地或在线模型',localTitle:'本地 ComfyUI'},
-            badgeOf:row=>row.kind==='cloud'?modelBadge(row.model,data.providers.find(p=>p.id===row.provider)||null):'',
+            badgeOf:row=>row.kind==='cloud'?(row.channels?row.readyChannels+'/'+row.channels+' 渠道':modelBadge(row.model,data.providers.find(p=>p.id===row.provider)||null)):'',
             onPick:pick,
             onRefresh:async()=>{
                 catalog=null;
