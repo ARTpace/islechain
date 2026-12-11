@@ -38,13 +38,14 @@ _PROCESS = None
 _PROXY_CLIENT = None
 _CONTROL_CLIENT = None
 _CONTROL_CLIENT_TOKEN = None
+_LAST_OK = None       # {"at": ts, "data": {...}} 最近一次探测成功，用于抑制假掉线
 # 嵌入页有多个消费者（首屏鉴权、仪表盘、控制面）同时轮询 /admin/status，
 # 而 islechain 事件循环会被宿主负载偶发卡住 7~17s。短 TTL 让并发请求复用结果。
 _STATUS_CACHE = {"at": 0.0, "body": None, "status": 200}
 _STATUS_TTL = 3.0
 # 常驻守护：网关掉线（崩溃、被杀、机器重启后没起）时自动拉起，
 # 让它像 ComfyUI 一样始终挂在后台。用户主动点「停止」则暂停守护。
-_GUARD = {"enabled": True, "fails": 0, "last_start": 0.0, "starting": False}
+_GUARD = {"enabled": True, "fails": 0, "hung": 0, "last_start": 0.0, "starting": False}
 _START_LOCK = None
 
 
@@ -131,14 +132,61 @@ async def _probe():
         return False, {"error": str(exc)}
 
 
+async def _probe_deep(timeout=25.0):
+    """慢速探测：只在怀疑网关卡住时用，避免把「正在忙、只是慢」误判成挂死。"""
+    cfg = _config()
+
+    def _build():
+        headers = {"Authorization": f"Bearer {cfg['token']}"} if cfg["token"] else {}
+        return httpx.AsyncClient(timeout=timeout, trust_env=False, headers=headers)
+
+    try:
+        client = await asyncio.to_thread(_build)   # 建 client 会阻塞事件循环，放到线程里
+        try:
+            resp = await client.get(cfg["base"] + "/admin/status")
+            return resp.status_code == 200
+        finally:
+            await client.aclose()
+    except Exception:
+        return False
+
+
+def _last_log_error(max_lines=60):
+    """取网关日志里最后一条 [ERRO]，让前端能看到掉线的真实原因。"""
+    try:
+        if not LOG_FILE.is_file():
+            return None
+        size = LOG_FILE.stat().st_size
+        with open(LOG_FILE, "rb") as fh:
+            if size > 60_000:
+                fh.seek(size - 60_000)
+            text = fh.read().decode("utf-8", errors="replace")
+        for line in reversed(text.splitlines()[-max_lines:]):
+            if "[ERRO]" in line:
+                return line.strip()
+    except Exception:
+        return None
+    return None
+
+
 @router.get("/status")
 async def status():
+    global _LAST_OK
     cfg = _config()
     reachable, data = await _probe()
     pid = await asyncio.to_thread(_port_pid, cfg["port"])
+    stale = False
+    if reachable:
+        _LAST_OK = {"at": time.time(), "data": data if isinstance(data, dict) else {}}
+    elif pid is not None and _LAST_OK and time.time() - _LAST_OK["at"] < 90:
+        # 网关正在跑重任务，/admin/status 偶尔超过 8 秒没回；90 秒内有成功记录
+        # 就不对外报"断线"，避免前端红一下又绿一下的假掉线。
+        reachable, stale = True, True
+        data = _LAST_OK["data"]
     result = {
         "running": reachable or pid is not None,
         "reachable": reachable,
+        "stale": stale,
         "pid": pid,
         "port": cfg["port"],
         "base_url": cfg["base"],
@@ -150,6 +198,13 @@ async def status():
                 result[key] = data[key]
     elif isinstance(data, dict):
         result["error"] = data.get("error")
+    result["guard"] = {
+        "enabled": _GUARD["enabled"], "fails": _GUARD["fails"],
+        "hung": _GUARD["hung"], "lastStart": _GUARD["last_start"],
+    }
+    if not reachable:
+        # 掉线时把日志里最后一条错误带出来，前端不用翻日志就知道为什么
+        result["lastLogError"] = await asyncio.to_thread(_last_log_error)
     return result
 
 
@@ -397,18 +452,44 @@ async def _guard_tick():
     ok, _ = await _probe()
     if ok:
         _GUARD["fails"] = 0
+        _GUARD["hung"] = 0
         return
     pid = await asyncio.to_thread(_port_pid, cfg["port"])
     if pid is not None:
-        # 端口已在监听但 HTTP 还没通：正在启动或卡住，先观察不插手
+        # 端口还在监听但 HTTP 一直不通：可能是网关卡住（事件循环被浏览器任务堵死）。
+        # 连续 12 次（约 120s）后用 25s 慢探测再确认一次，确认真挂了才强杀重拉，
+        # 避免把"正在忙、只是慢"的网关误杀。
         _GUARD["fails"] = 0
-        return
-    _GUARD["fails"] += 1
-    # 连续两次（约 40s）都没人监听才拉起，避开重启瞬间的竞态
-    if _GUARD["fails"] < 2:
-        return
-    if time.time() - _GUARD["last_start"] < 60:
-        return
+        _GUARD["hung"] += 1
+        if _GUARD["hung"] < 12:
+            return
+        if await _probe_deep():
+            _GUARD["hung"] = 0
+            return
+        print(f"[webai2api] 端口 {cfg['port']} 有进程但 2 分钟无响应，判定挂死，强制重启")
+        _GUARD["hung"] = 0
+        _GUARD["last_start"] = 0.0          # 允许立刻重新拉起
+        await asyncio.to_thread(_kill_port, cfg["port"])
+        await asyncio.sleep(1)
+    else:
+        _GUARD["hung"] = 0
+        _GUARD["fails"] += 1
+        # 连续两次（约 20s）都没人监听才拉起，避开重启瞬间的竞态
+        if _GUARD["fails"] < 2:
+            return
+        # Supervisor 还活着（子服务在自愈/在报配置错误）时先别叠一个，
+        # 否则每次失败都多一个 supervisor，node 进程越堆越多。
+        if _PROCESS is not None and _PROCESS.poll() is None:
+            if time.time() - _GUARD["last_start"] < 180:
+                return
+            print("[webai2api] Supervisor 180s 未能起服务，回收后重拉")
+            try:
+                _PROCESS.terminate()
+            except Exception:
+                pass
+            _GUARD["last_start"] = 0.0
+        if time.time() - _GUARD["last_start"] < 60:
+            return
     _GUARD["starting"] = True
     _GUARD["fails"] = 0
     try:

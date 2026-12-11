@@ -1224,8 +1224,14 @@ class SettingsUI {
             const data = await resp.json();
             dot.className = data.reachable ? 'ok' : (data.running ? '' : 'bad');
             text.textContent = data.reachable
-                ? ('运行中 · ' + data.port + (data.pid ? ' · PID ' + data.pid : ''))
-                : (data.running ? '进程存在 · 未响应' : '未运行');
+                ? ('运行中 · ' + data.port + (data.pid ? ' · PID ' + data.pid : '') + (data.stale ? ' · 忙' : ''))
+                : (data.running ? '进程存在 · 未响应，守护自愈中' : '未运行');
+            // 掉线原因挂在 tooltip 上，不用翻日志
+            if (data.lastLogError) {
+                text.title = data.lastLogError;
+            } else {
+                text.removeAttribute('title');
+            }
             // 网关恢复（守护自动拉起 / 重启完成）后，把停在错误页的内层页面救回来
             if (data.reachable && this._webaiReachable === false) this.recoverWebAIFrame();
             this._webaiReachable = !!data.reachable;
