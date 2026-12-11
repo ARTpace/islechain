@@ -690,35 +690,38 @@
             #lanContent button { padding-inline:12px; }
         }
         /* 模型 API 顺序：按类型分卡片（生图/视频/文本/3D），默认收起，行高压缩 */
-        .model-order-section { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+        /* 整块不参与 theme.js 的字号重排（data-fs-skip），改成跟着 --studio-text-scale 用 calc 走，
+           这样字号仍是用户设定的大小，但重渲染后不会先小后大（那一下看着像 UI 缩放）。 */
+        .model-order-section { --mo-fs: var(--studio-text-scale, 1); display:flex; flex-direction:column; gap:8px; margin-top:6px; }
         .model-order-list { display:flex; flex-direction:column; gap:8px; }
+        .model-order-section .side-section-title { font-size: calc(10px * var(--mo-fs, 1)); }
         .model-kind-card { border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; transition:border-color .15s ease; }
         .model-kind-card:hover, .model-kind-card.is-open { border-color: rgba(0,240,255,.35); }
         .model-kind-head { display:flex; align-items:center; gap:8px; padding:8px 12px; }
-        .model-kind-name { flex:1; min-width:0; font-weight:700; font-size:13px; color:var(--text); }
+        .model-kind-name { flex:1; min-width:0; font-weight:700; font-size:calc(13px * var(--mo-fs, 1)); color:var(--text); }
         .model-kind-body { display:flex; flex-direction:column; gap:2px; padding:0 8px 8px; }
         .model-order-row { display:flex; flex-direction:column; gap:3px; padding:3px 6px; border-radius:8px; }
         .model-order-row:hover { background: rgba(255,255,255,.03); }
         .model-order-row.is-open { background: rgba(0,240,255,.05); }
         .model-order-head { display:flex; align-items:center; gap:6px; }
-        .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.45; font-size:11px; letter-spacing:-1px; cursor:grab; user-select:none; }
+        .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.45; font-size:calc(11px * var(--mo-fs, 1)); letter-spacing:-1px; cursor:grab; user-select:none; }
         .model-order-grip:hover { opacity:1; color:var(--accent,#00f0ff); }
-        .model-order-toggle { width:18px; height:18px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:11px; line-height:1; padding:0; }
+        .model-order-toggle { width:18px; height:18px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:calc(11px * var(--mo-fs, 1)); line-height:1; padding:0; }
         .model-order-toggle:hover { color:var(--accent,#00f0ff); }
-        .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13px; color:var(--text); cursor:pointer; }
-        .model-order-meta { font-size:11px; color:var(--muted); white-space:nowrap; }
-        .model-order-text { flex:0 0 auto; padding:1px 6px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; line-height:1.5; border-radius:4px; }
+        .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:calc(13px * var(--mo-fs, 1)); color:var(--text); cursor:pointer; }
+        .model-order-meta { font-size:calc(11px * var(--mo-fs, 1)); color:var(--muted); white-space:nowrap; }
+        .model-order-text { flex:0 0 auto; padding:1px 6px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:calc(12px * var(--mo-fs, 1)); line-height:1.5; border-radius:4px; }
         .model-order-text:hover:not(:disabled) { color: var(--accent,#00f0ff); background: rgba(0,240,255,.08); }
         .model-order-text:disabled { opacity:.35; cursor:default; }
         .model-order-text.is-on { color: var(--accent,#00f0ff); }
         .model-order-channels { display:flex; flex-direction:column; gap:1px; padding:4px 0 2px 18px; border-top:1px dashed var(--line); }
-        .model-channel-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:3px 4px; border-radius:6px; }
+        .model-channel-row { display:flex; align-items:center; gap:8px; font-size:calc(12px * var(--mo-fs, 1)); padding:3px 4px; border-radius:6px; }
         .model-channel-row:hover { background: rgba(255,255,255,.04); }
         .model-channel-dot { width:6px; height:6px; flex:0 0 auto; border-radius:50%; background:#3fbf6f; }
         .model-channel-dot.off { background:#e05a5a; }
         .model-channel-name { flex:0 0 auto; max-width:32%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
-        .model-channel-sub { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); }
-        .model-channel-row .model-order-text { font-size:11px; }
+        .model-channel-sub { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:calc(11px * var(--mo-fs, 1)); color:var(--muted); }
+        .model-channel-row .model-order-text { font-size:calc(11px * var(--mo-fs, 1)); }
         .model-order-row.is-dragging, .model-channel-row.is-dragging { opacity:.3; }
         .model-order-row.is-drop-target { background: rgba(0,240,255,.10); box-shadow: 0 0 0 1px rgba(0,240,255,.35) inset; }
         .model-channel-row.is-drop-target { background: rgba(0,240,255,.12); }
@@ -729,8 +732,8 @@
         .model-order-row .model-switch { flex:0 0 auto; margin-right:2px; }
         .drag-ghost { position:fixed; left:0; top:0; z-index:9999; pointer-events:none; box-sizing:border-box; opacity:.96; border-radius:8px; background:var(--panel); border:0; box-shadow:0 0 0 1px rgba(0,240,255,.55), 0 14px 30px rgba(0,0,0,.5); will-change:left, top; }
         html.model-dragging, html.model-dragging body { cursor:grabbing !important; user-select:none; }
-        .model-order-hint { font-size:11px; color:var(--muted); line-height:1.55; }
-        .model-order-empty { font-size:12px; color:var(--muted); padding:6px 2px; }
+        .model-order-hint { font-size:calc(11px * var(--mo-fs, 1)); color:var(--muted); line-height:1.55; }
+        .model-order-empty { font-size:calc(12px * var(--mo-fs, 1)); color:var(--muted); padding:6px 2px; }
         html.provider-home .model-order-section { grid-column: 1 / -1; }
     </style>
     <style id="ui-responsive">
@@ -794,7 +797,8 @@
                     <div id="providerList" class="provider-list"></div>
                     <button class="add-btn" type="button" onclick="addProvider()"><i data-lucide="plus" class="w-4 h-4"></i><span data-i18n="api.addProvider">新增平台</span></button>
                     <button class="api-link-btn" type="button" onclick="openRecommendApi()"><i data-lucide="sparkles" class="w-4 h-4"></i><span data-i18n="api.recommendApi">推荐API</span></button>
-                    <div class="model-order-section">
+                    <!-- data-fs-skip：这块每次拖动/展开都会整段重渲染，若参与全局字号重排会在渲染后 160ms 突然变大（观感像 UI 缩放），故固定版式不参与。 -->
+                    <div class="model-order-section" data-fs-skip>
                         <div class="side-section-title">模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
                         <div class="model-order-hint">按类型分成生图 / 视频 / 文本 / 3D 四张卡片，点标题展开。拖动卡片内的模型行可调它在这个类型里的先后；点模型名展开，再拖每条 API 或用「置顶 / 上移 / 下移」决定先走哪条。改完立即保存。</div>
