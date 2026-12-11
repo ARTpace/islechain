@@ -89,11 +89,14 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
 
     # 模型开关：关掉第一个生图模型，写进 disabled，行变灰；再打开还原
-    first_sw = page.locator('.model-kind-card[data-kind="image"] .model-order-row').first.locator('.model-switch')
+    # 首行是哪个模型取决于渠道健康排序，不写死：直接取首行自己的 data-model 来断言
+    first_row = page.locator('.model-kind-card[data-kind="image"] .model-order-row').first
+    first_row_id = first_row.get_attribute('data-model')
+    first_sw = first_row.locator('.model-switch')
     first_sw.click()
     page.wait_for_timeout(900)
     off_ids = api_state(page).get('disabled') or []
-    check('关掉模型写入 disabled', MODEL not in off_ids and len(off_ids) == 1, off_ids)
+    check('关掉模型写入 disabled', off_ids == [first_row_id], (off_ids, first_row_id))
     check('关掉后该行变灰',
           page.locator('.model-kind-card[data-kind="image"] .model-order-row.is-off').count() == 1)
     page.locator('.model-kind-card[data-kind="image"] .model-order-row').first.locator('.model-switch').click()

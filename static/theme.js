@@ -23,7 +23,7 @@
 })();
 (function () {
     var s = document.createElement('script');
-    s.src = '/static/js/theme.js?v=ee7b6d4980c2d564';
+    s.src = '/static/js/theme.js?v=caa6d414f33949bd';
     s.async = false;
     document.head.appendChild(s);
 })();

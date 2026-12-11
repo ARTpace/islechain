@@ -397,6 +397,55 @@
         return value;
     }
 
+    function styleTextTarget(node, scale){
+        const px = originalFontPx(node);
+        if(px == null) return;
+        const factor = textFactorFor(px, scale);
+        if(Math.abs(factor - 1) < 0.001){
+            node.style.removeProperty('font-size');
+            delete node.dataset.fsFactor;
+            if(node.dataset.fsLine){ node.style.removeProperty('line-height'); delete node.dataset.fsLine; }
+            return;
+        }
+        const next = px * factor;
+        /* 行高锁成实测的原行盒高度：不锁的话 `line-height: normal` 会跟着字号一起长，
+         * 标题、卡片、按钮就会被撑高——调字号不该改变界面尺寸。
+         * 用 important 是因为不少界面把字号写死在 CSS !important 里，内联普通声明压不过。 */
+        const line = measuredLineBox(node);
+        node.style.setProperty('font-size', next.toFixed(2) + 'px', 'important');
+        node.dataset.fsFactor = factor.toFixed(3);
+        if(line > 0){
+            const locked = line >= next * 1.06 ? line : next * 1.1;
+            node.style.setProperty('line-height', locked.toFixed(2) + 'px', 'important');
+            node.dataset.fsLine = '1';
+        }
+    }
+
+    function collectTextTargets(root){
+        const targets = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, null);
+        let el = walker.currentNode;
+        while(el){
+            const skippable = TEXT_SKIP_TAGS.indexOf(el.tagName) >= 0 || el.closest(TEXT_SKIP_SELECTOR);
+            if(!skippable && hasOwnText(el)) targets.push(el);
+            el = walker.nextNode();
+        }
+        return targets;
+    }
+
+    /* 只给新插入的节点补字号：列表整段 innerHTML 重渲染后，新节点没有内联字号，
+     * 若等 180ms 的防抖再统一刷，用户会看到文字先小后大跳一下（观感像界面被缩放）。
+     * 这里在 MutationObserver 回调里同步补上，下一帧之前就是最终尺寸。 */
+    function applyTextSizeToAdded(nodes){
+        const scale = TEXT_SIZES[currentTextSize()];
+        if(Math.abs(scale - 1) < 0.001 || !document.body) return;
+        for(const node of nodes){
+            if(!node || node.nodeType !== 1 || !node.isConnected) continue;
+            if(node.closest(TEXT_SKIP_SELECTOR)) continue;
+            collectTextTargets(node).forEach(el => styleTextTarget(el, scale));
+        }
+    }
+
     function applyTextSize(mode){
         const key = normalizeTextSize(mode);
         const scale = TEXT_SIZES[key];
@@ -408,44 +457,9 @@
 
         const body = document.body;
         if(!body) return;
-        const targets = [];
-        const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT, null);
-        let el = walker.currentNode;
-        while(el){
-            const skippable = TEXT_SKIP_TAGS.indexOf(el.tagName) >= 0 || el.closest(TEXT_SKIP_SELECTOR);
-            if(!skippable && hasOwnText(el)) targets.push(el);
-            el = walker.nextNode();
-        }
+        const targets = collectTextTargets(body);
         if(!targets.length) return;
-
-        const plan = [];
-        targets.forEach(node => {
-            const px = originalFontPx(node);
-            if(px == null) return;
-            plan.push({ node, px, factor: textFactorFor(px, scale) });
-        });
-
-        plan.forEach(item => {
-            const { node, px, factor } = item;
-            if(Math.abs(factor - 1) < 0.001){
-                node.style.removeProperty('font-size');
-                delete node.dataset.fsFactor;
-                if(node.dataset.fsLine){ node.style.removeProperty('line-height'); delete node.dataset.fsLine; }
-                return;
-            }
-            const next = px * factor;
-            /* 行高锁成实测的原行盒高度：不锁的话 `line-height: normal` 会跟着字号一起长，
-             * 标题、卡片、按钮就会被撑高——调字号不该改变界面尺寸。
-             * 用 important 是因为不少界面把字号写死在 CSS !important 里，内联普通声明压不过。 */
-            const line = measuredLineBox(node);
-            node.style.setProperty('font-size', next.toFixed(2) + 'px', 'important');
-            node.dataset.fsFactor = factor.toFixed(3);
-            if(line > 0){
-                const locked = line >= next * 1.06 ? line : next * 1.1;
-                node.style.setProperty('line-height', locked.toFixed(2) + 'px', 'important');
-                node.dataset.fsLine = '1';
-            }
-        });
+        targets.forEach(node => styleTextTarget(node, scale));
     }
 
     function scheduleTextSize(mode){
@@ -456,16 +470,21 @@
     function watchTextNodes(){
         if(textObserver || typeof MutationObserver !== 'function' || !document.body) return;
         textObserver = new MutationObserver(records => {
+            const added = [];
             for(const record of records){
                 if(record.type === 'childList' && (record.addedNodes.length || record.removedNodes.length)){
-                    scheduleTextSize();
-                    return;
+                    for(const node of record.addedNodes){
+                        if(node.nodeType === 1) added.push(node);
+                    }
+                    continue;
                 }
                 if(record.type === 'characterData'){
                     scheduleTextSize();
                     return;
                 }
             }
+            if(added.length) applyTextSizeToAdded(added);
+            if(added.length || records.some(r => r.type === 'childList' && r.removedNodes.length)) scheduleTextSize();
         });
         textObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
     }
