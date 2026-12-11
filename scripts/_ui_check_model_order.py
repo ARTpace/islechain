@@ -59,8 +59,34 @@ with sync_playwright() as p:
 
     page.goto(URL, wait_until='domcontentloaded', timeout=45000)
     page.wait_for_selector('.provider-card', timeout=25000)
-    page.wait_for_selector('.model-order-row', timeout=15000)
-    page.wait_for_timeout(500)
+    page.wait_for_selector('.model-kind-card', timeout=15000)
+    page.wait_for_timeout(600)
+
+    kinds = page.evaluate(
+        "() => Array.from(document.querySelectorAll('.model-kind-card')).map(c => ({"
+        "kind: c.dataset.kind,"
+        "name: (c.querySelector('.model-kind-name')||{}).textContent,"
+        "meta: (c.querySelector('.model-order-meta')||{}).textContent,"
+        "open: c.classList.contains('is-open'),"
+        "rows: c.querySelectorAll('.model-order-row').length}))")
+    check('四类卡片都在（生图/视频/文本/3D）',
+          [k['kind'] for k in kinds] == ['image', 'video', 'chat', '3d'], [k['kind'] for k in kinds])
+    check('生图默认收起，四类卡片都是收起态',
+          not any(k['open'] for k in kinds), [(k['kind'], k['open']) for k in kinds])
+
+    # 展开生图卡片
+    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
+    page.wait_for_timeout(300)
+    image_rows = page.locator('.model-kind-card[data-kind="image"] .model-order-row').count()
+    check('生图卡片展开后有模型行', image_rows >= 3, image_rows)
+
+    # 展开视频卡片看是否有内容
+    page.locator('.model-kind-card[data-kind="video"] .model-kind-head').click()
+    page.wait_for_timeout(300)
+    video_rows = page.locator('.model-kind-card[data-kind="video"] .model-order-row').count()
+    check('视频卡片展开后有模型', video_rows >= 1, video_rows)
+    page.locator('.model-kind-card[data-kind="video"] .model-kind-head').click()
+    page.wait_for_timeout(200)
 
     row = page.locator('.model-order-row', has_text='GPT Image 2').first
     row.locator('[data-toggle]').click()
@@ -111,7 +137,9 @@ with sync_playwright() as p:
 
     # 拖拽 API 行：同模型内第 1 条拖到第 2 条
     page.reload(wait_until='domcontentloaded')
-    page.wait_for_selector('.model-order-row', timeout=20000)
+    page.wait_for_selector('.model-kind-card', timeout=20000)
+    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
+    page.wait_for_selector('.model-order-row', timeout=10000)
     page.locator('.model-order-row', has_text='GPT Image 2').first.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
     ch_before = [r['providerId'] for r in model_of(api_state(page), MODEL)['routes']]
@@ -133,7 +161,9 @@ with sync_playwright() as p:
     top_pid = ch_after[0]
     # ★ 置顶回第一条
     page.reload(wait_until='domcontentloaded')
-    page.wait_for_selector('.model-order-row', timeout=20000)
+    page.wait_for_selector('.model-kind-card', timeout=20000)
+    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
+    page.wait_for_selector('.model-order-row', timeout=10000)
     row = page.locator('.model-order-row', has_text='GPT Image 2').first
     row.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
@@ -144,7 +174,9 @@ with sync_playwright() as p:
 
     # 刷新后顺序与置顶都还在
     page.reload(wait_until='domcontentloaded')
-    page.wait_for_selector('.model-order-row', timeout=20000)
+    page.wait_for_selector('.model-kind-card', timeout=20000)
+    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
+    page.wait_for_selector('.model-order-row', timeout=10000)
     row = page.locator('.model-order-row', has_text='GPT Image 2').first
     row.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
@@ -163,7 +195,15 @@ with sync_playwright() as p:
     final = api_state(page)
     check('复原成功', final['pins'] == {} and final['routes'] == {} and final['order'] == [])
     check('没有 JS 报错', not errors, errors[:2])
+
+    # 收起态的整段截图（默认就是这个样子，尽量少占空间）
+    page.reload(wait_until='domcontentloaded')
+    page.wait_for_selector('.model-kind-card', timeout=20000)
+    page.wait_for_timeout(600)
+    collapsed = OUT / 'api-model-kinds-collapsed.png'
+    page.screenshot(path=str(collapsed), full_page=False)
     print('shot:', shot)
+    print('shot:', collapsed)
     browser.close()
 
 print('\n问题:', problems if problems else '无')

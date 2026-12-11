@@ -689,34 +689,39 @@
             .lan-client, .lan-address { padding:12px 10px; gap:8px; }
             #lanContent button { padding-inline:12px; }
         }
-        /* 生图模型 API 顺序：一行一个模型卡片，展开调 API，支持拖拽与上移/下移 */
+        /* 模型 API 顺序：按类型分卡片（生图/视频/文本/3D），默认收起，行高压缩 */
         .model-order-section { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
         .model-order-list { display:flex; flex-direction:column; gap:8px; }
-        .model-order-row { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--panel); transition:border-color .15s ease, opacity .15s ease; }
-        .model-order-row:hover { border-color: rgba(0,240,255,.35); }
-        .model-order-row.is-open { border-color: rgba(0,240,255,.45); }
-        .model-order-head { display:flex; align-items:center; gap:8px; }
-        .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.5; font-size:11px; letter-spacing:-1px; cursor:grab; user-select:none; }
+        .model-kind-card { border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; transition:border-color .15s ease; }
+        .model-kind-card:hover, .model-kind-card.is-open { border-color: rgba(0,240,255,.35); }
+        .model-kind-head { display:flex; align-items:center; gap:8px; padding:8px 12px; }
+        .model-kind-name { flex:1; min-width:0; font-weight:700; font-size:13px; color:var(--text); }
+        .model-kind-body { display:flex; flex-direction:column; gap:2px; padding:0 8px 8px; }
+        .model-order-row { display:flex; flex-direction:column; gap:3px; padding:3px 6px; border-radius:8px; }
+        .model-order-row:hover { background: rgba(255,255,255,.03); }
+        .model-order-row.is-open { background: rgba(0,240,255,.05); }
+        .model-order-head { display:flex; align-items:center; gap:6px; }
+        .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.45; font-size:11px; letter-spacing:-1px; cursor:grab; user-select:none; }
         .model-order-grip:hover { opacity:1; color:var(--accent,#00f0ff); }
         .model-order-toggle { width:18px; height:18px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:11px; line-height:1; padding:0; }
         .model-order-toggle:hover { color:var(--accent,#00f0ff); }
-        .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:14px; color:var(--text); cursor:pointer; }
+        .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13px; color:var(--text); cursor:pointer; }
         .model-order-meta { font-size:11px; color:var(--muted); white-space:nowrap; }
-        .model-order-text { flex:0 0 auto; padding:2px 6px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; line-height:1.5; border-radius:4px; }
+        .model-order-text { flex:0 0 auto; padding:1px 6px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; line-height:1.5; border-radius:4px; }
         .model-order-text:hover:not(:disabled) { color: var(--accent,#00f0ff); background: rgba(0,240,255,.08); }
         .model-order-text:disabled { opacity:.35; cursor:default; }
         .model-order-text.is-on { color: var(--accent,#00f0ff); }
-        .model-order-channels { display:flex; flex-direction:column; gap:2px; padding-top:6px; border-top:1px dashed var(--line); }
-        .model-channel-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:4px 6px; border-radius:8px; }
-        .model-channel-row:hover { background: rgba(255,255,255,.03); }
+        .model-order-channels { display:flex; flex-direction:column; gap:1px; padding:4px 0 2px 18px; border-top:1px dashed var(--line); }
+        .model-channel-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:3px 4px; border-radius:6px; }
+        .model-channel-row:hover { background: rgba(255,255,255,.04); }
         .model-channel-dot { width:6px; height:6px; flex:0 0 auto; border-radius:50%; background:#3fbf6f; }
         .model-channel-dot.off { background:#e05a5a; }
-        .model-channel-name { flex:0 0 auto; max-width:34%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
+        .model-channel-name { flex:0 0 auto; max-width:32%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
         .model-channel-sub { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); }
         .model-channel-row .model-order-text { font-size:11px; }
         .model-order-row.is-dragging, .model-channel-row.is-dragging { opacity:.35; }
-        .model-order-row.is-drop-target { border-color: var(--accent,#00f0ff); box-shadow: 0 0 0 1px rgba(0,240,255,.35) inset; }
-        .model-channel-row.is-drop-target { background: rgba(0,240,255,.10); }
+        .model-order-row.is-drop-target { background: rgba(0,240,255,.10); box-shadow: 0 0 0 1px rgba(0,240,255,.35) inset; }
+        .model-channel-row.is-drop-target { background: rgba(0,240,255,.12); }
         .model-order-hint { font-size:11px; color:var(--muted); line-height:1.55; }
         .model-order-empty { font-size:12px; color:var(--muted); padding:6px 2px; }
         html.provider-home .model-order-section { grid-column: 1 / -1; }
@@ -783,9 +788,9 @@
                     <button class="add-btn" type="button" onclick="addProvider()"><i data-lucide="plus" class="w-4 h-4"></i><span data-i18n="api.addProvider">新增平台</span></button>
                     <button class="api-link-btn" type="button" onclick="openRecommendApi()"><i data-lucide="sparkles" class="w-4 h-4"></i><span data-i18n="api.recommendApi">推荐API</span></button>
                     <div class="model-order-section">
-                        <div class="side-section-title">生图模型与 API 顺序</div>
+                        <div class="side-section-title">模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
-                        <div class="model-order-hint">拖拽卡片左侧「⋮⋮」或直接拖动卡片，可调整模型在生图菜单里的先后；点模型名展开，再拖动每条 API 或用「置顶 / 上移 / 下移」决定这个模型先走哪条 API。改完立即保存。</div>
+                        <div class="model-order-hint">按类型分成生图 / 视频 / 文本 / 3D 四张卡片，点标题展开。拖动卡片内的模型行可调它在这个类型里的先后；点模型名展开，再拖每条 API 或用「置顶 / 上移 / 下移」决定先走哪条。改完立即保存。</div>
                     </div>
                     <div class="cli-quick-group translate-side-group" style="margin-top:4px;">
                         <div class="side-section-title">翻译设置</div>
@@ -2084,7 +2089,10 @@ const askText = StudioTextDialog.ask;
         let imageModelPrefs = { pins: {}, routes: {} };
         let imageModelOpen = {};
         let imageModelSaving = false;
-        function normalizeImageModels(models){
+        let modelKindOpen = { image: false, video: false, chat: false, '3d': false };
+        const MODEL_KIND_ORDER = ['image', 'video', 'chat', '3d'];
+        const MODEL_KIND_LABELS = { image: '生图模型', video: '视频模型', chat: '文本模型', '3d': '3D 模型' };
+        function normalizeImageModels(models, kind){
             return (models || []).map(function(m){
                 const channels = (m.routes || []).map(function(r){
                     return {
@@ -2099,6 +2107,7 @@ const askText = StudioTextDialog.ask;
                 return {
                     id: m.id,
                     label: m.label || m.id,
+                    kind: kind || m.kind || 'image',
                     pinned: m.pinned || '',
                     ready: m.readyCount || 0,
                     count: m.channelCount || channels.length,
@@ -2110,7 +2119,7 @@ const askText = StudioTextDialog.ask;
             const host = document.getElementById('imageModelOrderList');
             if(host && !imageModelOrder.length) host.innerHTML = '<div class="model-order-empty">加载中…</div>';
             try{
-                const res = await fetch('/api/image-models', { cache: 'no-store' });
+                const res = await fetch('/api/model-catalog', { cache: 'no-store' });
                 if(!res.ok) throw new Error('HTTP ' + res.status);
                 const data = await res.json();
                 applyImageModelCatalog(data);
@@ -2119,7 +2128,17 @@ const askText = StudioTextDialog.ask;
             }
         }
         function applyImageModelCatalog(data){
-            imageModelOrder = normalizeImageModels((data || {}).models);
+            const kinds = (data || {}).kinds;
+            if(Array.isArray(kinds)){
+                const flat = [];
+                MODEL_KIND_ORDER.forEach(function(kind){
+                    const bucket = kinds.find(function(item){ return item.kind === kind; }) || { models: [] };
+                    flat.push.apply(flat, normalizeImageModels(bucket.models, kind));
+                });
+                imageModelOrder = flat;
+            }else{
+                imageModelOrder = normalizeImageModels((data || {}).models, 'image');
+            }
             imageModelPrefs = { pins: (data || {}).pins || {}, routes: (data || {}).routes || {} };
             renderImageModelOrder();
         }
@@ -2134,45 +2153,74 @@ const askText = StudioTextDialog.ask;
             const host = document.getElementById('imageModelOrderList');
             if(!host) return;
             if(!imageModelOrder.length){
-                host.innerHTML = '<div class="model-order-empty">还没有生图模型，先在上面的平台里填模型</div>';
+                host.innerHTML = '<div class="model-order-empty">还没有模型，先在上面的平台里填模型</div>';
                 return;
             }
-            host.innerHTML = imageModelOrder.map(function(m, i){
-                const open = !!imageModelOpen[m.id];
-                const meta = '<span class="model-order-meta">' + m.ready + '/' + m.count + ' API</span>';
-                let html = '<div class="model-order-row' + (open ? ' is-open' : '') + '" data-model="' + escapeAttr(m.id) + '" data-index="' + i + '" draggable="true">' +
-                    '<div class="model-order-head">' +
-                        '<span class="model-order-grip" title="拖拽调整模型顺序">⋮⋮</span>' +
-                        '<button class="model-order-toggle" type="button" data-toggle="' + escapeAttr(m.id) + '" title="展开/收起 API 顺序">' + (open ? '▾' : '▸') + '</button>' +
-                        '<span class="model-order-name" title="' + escapeAttr(m.label) + '">' + escapeHtml(m.label) + '</span>' +
-                        meta +
-                        '<button class="model-order-text" type="button" data-move="-1" data-index="' + i + '"' + (i === 0 ? ' disabled' : '') + '>上移</button>' +
-                        '<button class="model-order-text" type="button" data-move="1" data-index="' + i + '"' + (i === imageModelOrder.length - 1 ? ' disabled' : '') + '>下移</button>' +
+            host.innerHTML = MODEL_KIND_ORDER.map(function(kind){
+                const models = imageModelOrder.filter(function(m){ return m.kind === kind; });
+                const openKind = !!modelKindOpen[kind];
+                const apiCount = models.reduce(function(sum, m){ return sum + m.count; }, 0);
+                const label = MODEL_KIND_LABELS[kind] || kind;
+                const summary = models.length ? (models.length + ' 个模型 · ' + apiCount + ' 条 API') : '暂无';
+                let html = '<div class="model-kind-card' + (openKind ? ' is-open' : '') + '" data-kind="' + kind + '">' +
+                    '<div class="model-kind-head">' +
+                        '<button class="model-order-toggle" type="button" data-kind-toggle="' + kind + '">' + (openKind ? '▾' : '▸') + '</button>' +
+                        '<span class="model-kind-name">' + escapeHtml(label) + '</span>' +
+                        '<span class="model-order-meta">' + summary + '</span>' +
                     '</div>';
-                if(open){
-                    const rows = m.channels.map(function(ch, ci){
-                        const dot = '<span class="model-channel-dot' + (ch.ready ? '' : ' off') + '"></span>';
-                        const pinned = m.pinned && m.pinned === ch.providerId;
-                        return '<div class="model-channel-row" data-ch-index="' + ci + '" data-model-id="' + escapeAttr(m.id) + '" draggable="true">' +
-                            '<span class="model-order-grip" title="拖拽调整这条 API 的顺序">⋮⋮</span>' +
-                            dot +
-                            '<span class="model-channel-name" title="' + escapeAttr(ch.providerName + ' · ' + ch.upstreamModel) + '">' + escapeHtml(ch.providerName) + '</span>' +
-                            '<span class="model-channel-sub">' + escapeHtml(ch.upstreamModel) + ' · ' + escapeHtml(channelStateText(ch)) + '</span>' +
-                            '<button class="model-order-text' + (pinned ? ' is-on' : '') + '" type="button" data-ch-pin="' + escapeAttr(m.id) + '" data-provider="' + escapeAttr(ch.providerId) + '">' + (pinned ? '已置顶' : '置顶') + '</button>' +
-                            '<button class="model-order-text" type="button" data-ch-move="-1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === 0 ? ' disabled' : '') + '>上移</button>' +
-                            '<button class="model-order-text" type="button" data-ch-move="1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === m.channels.length - 1 ? ' disabled' : '') + '>下移</button>' +
-                        '</div>';
-                    }).join('');
-                    html += '<div class="model-order-channels">' + (rows || '<div class="model-order-empty">这个模型只有一条 API</div>') + '</div>';
+                if(openKind){
+                    if(!models.length){
+                        html += '<div class="model-kind-body"><div class="model-order-empty">还没有' + escapeHtml(label) + '，接入后自动出现</div></div>';
+                    }else{
+                        html += '<div class="model-kind-body">' + models.map(renderImageModelRow).join('') + '</div>';
+                    }
                 }
                 return html + '</div>';
             }).join('');
+        }
+        function renderImageModelRow(m){
+            const i = imageModelOrder.indexOf(m);
+            const open = !!imageModelOpen[m.id];
+            const meta = '<span class="model-order-meta">' + m.ready + '/' + m.count + ' API</span>';
+            let html = '<div class="model-order-row' + (open ? ' is-open' : '') + '" data-model="' + escapeAttr(m.id) + '" data-kind="' + m.kind + '" data-index="' + i + '" draggable="true">' +
+                '<div class="model-order-head">' +
+                    '<span class="model-order-grip" title="拖拽调整顺序">⋮⋮</span>' +
+                    '<button class="model-order-toggle" type="button" data-toggle="' + escapeAttr(m.id) + '" title="展开/收起 API">' + (open ? '▾' : '▸') + '</button>' +
+                    '<span class="model-order-name" title="' + escapeAttr(m.label) + '">' + escapeHtml(m.label) + '</span>' +
+                    meta +
+                    '<button class="model-order-text" type="button" data-move="-1" data-index="' + i + '">上移</button>' +
+                    '<button class="model-order-text" type="button" data-move="1" data-index="' + i + '">下移</button>' +
+                '</div>';
+            if(open){
+                const rows = m.channels.map(function(ch, ci){
+                    const dot = '<span class="model-channel-dot' + (ch.ready ? '' : ' off') + '"></span>';
+                    const pinned = m.pinned && m.pinned === ch.providerId;
+                    return '<div class="model-channel-row" data-ch-index="' + ci + '" data-model-id="' + escapeAttr(m.id) + '" draggable="true">' +
+                        '<span class="model-order-grip" title="拖拽调整这条 API 的顺序">⋮⋮</span>' +
+                        dot +
+                        '<span class="model-channel-name" title="' + escapeAttr(ch.providerName + ' · ' + ch.upstreamModel) + '">' + escapeHtml(ch.providerName) + '</span>' +
+                        '<span class="model-channel-sub">' + escapeHtml(ch.upstreamModel) + ' · ' + escapeHtml(channelStateText(ch)) + '</span>' +
+                        '<button class="model-order-text' + (pinned ? ' is-on' : '') + '" type="button" data-ch-pin="' + escapeAttr(m.id) + '" data-provider="' + escapeAttr(ch.providerId) + '">' + (pinned ? '已置顶' : '置顶') + '</button>' +
+                        '<button class="model-order-text" type="button" data-ch-move="-1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === 0 ? ' disabled' : '') + '>上移</button>' +
+                        '<button class="model-order-text" type="button" data-ch-move="1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === m.channels.length - 1 ? ' disabled' : '') + '>下移</button>' +
+                    '</div>';
+                }).join('');
+                html += '<div class="model-order-channels">' + (rows || '<div class="model-order-empty">这个模型只有一条 API</div>') + '</div>';
+            }
+            return html + '</div>';
         }
         function bindImageModelOrder(){
             const host = document.getElementById('imageModelOrderList');
             if(!host || host.dataset.bound) return;
             host.dataset.bound = '1';
             host.addEventListener('click', function(ev){
+                const kindBtn = ev.target.closest('[data-kind-toggle], .model-kind-name');
+                if(kindBtn){
+                    const kind = kindBtn.getAttribute('data-kind-toggle') || kindBtn.closest('.model-kind-card').getAttribute('data-kind');
+                    modelKindOpen[kind] = !modelKindOpen[kind];
+                    renderImageModelOrder();
+                    return;
+                }
                 const toggle = ev.target.closest('[data-toggle], .model-order-name');
                 if(toggle){
                     const id = toggle.getAttribute('data-toggle') || (toggle.closest('.model-order-row') || {}).getAttribute && toggle.closest('.model-order-row').getAttribute('data-model');
@@ -2263,7 +2311,10 @@ const askText = StudioTextDialog.ask;
             });
         }
         function moveImageModel(from, to){
-            if(!(from >= 0 && from < imageModelOrder.length && to >= 0 && to < imageModelOrder.length) || from === to) return;
+            const source = imageModelOrder[from];
+            const target = imageModelOrder[to];
+            // 只在同一类型内换序：跨类型会打乱分组，直接忽略
+            if(!source || !target || source.kind !== target.kind || from === to) return;
             const next = imageModelOrder.slice();
             next.splice(to, 0, next.splice(from, 1)[0]);
             imageModelOrder = next;

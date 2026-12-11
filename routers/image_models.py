@@ -21,13 +21,13 @@ class PrefsPayload(BaseModel):
     routes: Optional[Dict[str, List[str]]] = None
 
 
-async def _build(refresh: bool = False):
+async def _build(refresh: bool = False, kind: str = "image"):
     if refresh:
         model_availability.invalidate()
     providers = [_main.public_provider(item) for item in _main.load_api_providers()]
     snapshot = await model_availability.get_snapshot(_main, force=refresh)
     prefs = image_catalog.load_prefs(_main)
-    return image_catalog.build_catalog(providers, snapshot, prefs), prefs, snapshot
+    return image_catalog.build_catalog(providers, snapshot, prefs, kind=kind), prefs, snapshot
 
 
 def _payload(models, prefs, snapshot):
@@ -43,9 +43,24 @@ def _payload(models, prefs, snapshot):
 
 
 @router.get("/api/image-models")
-async def list_image_models(refresh: bool = False):
-    models, prefs, snapshot = await _build(refresh)
+async def list_image_models(refresh: bool = False, kind: str = "image"):
+    models, prefs, snapshot = await _build(refresh, kind)
     return _payload(models, prefs, snapshot)
+
+
+@router.get("/api/model-catalog")
+async def list_model_catalog(refresh: bool = False):
+    """一次返回生图 / 视频 / 文本三类模型分组，设置页按类型卡片展示。"""
+    kinds = []
+    prefs = None
+    snapshot = None
+    for kind, label in (("image", "生图模型"), ("video", "视频模型"), ("chat", "文本模型")):
+        models, prefs, snapshot = await _build(refresh and not kinds, kind)
+        kinds.append({"kind": kind, "label": label, "models": models})
+    payload = _payload([], prefs or {}, snapshot or {})
+    payload.pop("models", None)
+    payload["kinds"] = kinds
+    return payload
 
 
 @router.put("/api/image-models/prefs")

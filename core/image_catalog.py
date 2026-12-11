@@ -107,7 +107,7 @@ def reset_cooldowns() -> None:
     _cooldown.clear()
 
 
-def _channel_health(provider, snapshot, model, now):
+def _channel_health(provider, snapshot, model, now, kind: str = "image"):
     """返回 (ready, reason)。缺失的可用性条目一律当作未知放行，绝不误杀。"""
     pid = str(provider.get("id") or "")
     protocol = str(provider.get("protocol") or "openai").lower()
@@ -116,7 +116,7 @@ def _channel_health(provider, snapshot, model, now):
     if provider.get("has_key") is False and protocol not in KEYLESS_PROTOCOLS:
         return False, "未配置 API Key"
     snapshot = snapshot or {}
-    key = f"image:{pid}/{model}"
+    key = f"{kind}:{pid}/{model}"
     if key in set(snapshot.get("overrides") or []):
         return True, ""
     entries = snapshot.get("entries") or {}
@@ -130,13 +130,13 @@ def _channel_health(provider, snapshot, model, now):
     return True, ""
 
 
-def build_catalog(providers, snapshot=None, prefs=None, now: float = None) -> List[Dict[str, Any]]:
+def build_catalog(providers, snapshot=None, prefs=None, now: float = None, kind: str = "image") -> List[Dict[str, Any]]:
     """按模型聚合的目录；每个模型带着它所有渠道的健康状态与尝试顺序。"""
     now = time.time() if now is None else now
     prefs = prefs or _empty_prefs()
     pins = prefs.get("pins") or {}
     by_id = {str(p.get("id") or ""): p for p in (providers or [])}
-    groups = model_names.group_models(providers, "image")
+    groups = model_names.group_models(providers, kind)
     order_index = {str(key): index for index, key in enumerate(prefs.get("order") or [])}
 
     catalog = []
@@ -145,7 +145,7 @@ def build_catalog(providers, snapshot=None, prefs=None, now: float = None) -> Li
         for route in group.get("routes") or []:
             provider = by_id.get(route.get("providerId")) or {}
             model = route.get("upstreamModel") or ""
-            ready, reason = _channel_health(provider, snapshot, model, now)
+            ready, reason = _channel_health(provider, snapshot, model, now, kind)
             left = cooldown_left(route.get("providerId"), model, now)
             if left > 0:
                 ready = False
@@ -176,6 +176,7 @@ def build_catalog(providers, snapshot=None, prefs=None, now: float = None) -> Li
         ))
         catalog.append({
             "id": group["id"],
+            "kind": kind,
             "label": group["label"],
             "routes": routes,
             "readyCount": sum(1 for item in routes if item["ready"]),
