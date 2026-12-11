@@ -69,10 +69,22 @@ with sync_playwright() as p:
         "meta: (c.querySelector('.model-order-meta')||{}).textContent,"
         "open: c.classList.contains('is-open'),"
         "rows: c.querySelectorAll('.model-order-row').length}))")
-    check('四类卡片都在（生图/视频/文本/3D）',
-          [k['kind'] for k in kinds] == ['image', 'video', 'chat', '3d'], [k['kind'] for k in kinds])
-    check('生图默认收起，四类卡片都是收起态',
+    check('五类卡片都在（生图/视频/文本/翻译/3D）',
+          [k['kind'] for k in kinds] == ['image', 'video', 'chat', 'translate', '3d'], [k['kind'] for k in kinds])
+    check('翻译卡片里有可排序的对话模型',
+          any(k['kind'] == 'translate' for k in kinds))
+    check('所有卡片默认都是收起态',
           not any(k['open'] for k in kinds), [(k['kind'], k['open']) for k in kinds])
+    check('侧栏不再有单独的翻译设置',
+          page.locator('#translateSideBtn, .translate-side-group').count() == 0)
+    tcard = page.locator('.model-kind-card[data-kind="translate"]')
+    tcard.locator('.model-kind-name').click()
+    page.wait_for_timeout(400)
+    check('翻译卡片展开后列出对话模型', tcard.locator('.model-order-row').count() >= 1,
+          tcard.locator('.model-order-row').count())
+    check('翻译卡片标题上有「引擎」入口', tcard.locator('[data-tr-open]').count() == 1)
+    tcard.locator('.model-kind-name').click()
+    page.wait_for_timeout(300)
 
     # 展开生图卡片
     page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()

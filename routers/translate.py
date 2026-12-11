@@ -6,8 +6,39 @@ import hashlib, httpx, os, time, urllib.error
 from fastapi import APIRouter, HTTPException
 
 import main as _main
+from core import image_catalog, model_availability
 
 router = APIRouter()
+
+
+async def _ordered_ai_routes(cfg):
+    """按「翻译模型」卡片的排序给出候选 (provider_id, model)：用不了的渠道直接跳过。
+
+    翻译不再吃一份独立的「AI 翻译模型」下拉配置，而是复用各平台的对话模型，
+    用户在设置页拖出来的顺序就是这里的尝试顺序。
+    """
+    explicit_pid = str(cfg.get("ai_provider_id") or "").strip()
+    explicit_model = str(cfg.get("ai_model") or "").strip()
+    routes = []
+    if explicit_pid:
+        routes.append((explicit_pid, explicit_model))
+    try:
+        providers = [_main.public_provider(item) for item in _main.load_api_providers()]
+        snapshot = await model_availability.get_snapshot(_main)
+        prefs = image_catalog.load_prefs(_main)
+        models = image_catalog.build_catalog(providers, snapshot, prefs, kind="translate")
+    except Exception:
+        return routes
+    for model in models:
+        if not model.get("enabled", True):
+            continue
+        for route in model.get("routes") or []:
+            if not route.get("ready"):
+                continue
+            pair = (route.get("providerId") or "", route.get("upstreamModel") or "")
+            if pair[0] and pair not in routes:
+                routes.append(pair)
+    return routes
 
 
 @router.get("/api/translate/config")
@@ -126,14 +157,21 @@ async def translate_text(payload: dict):
                 return {"success": False, "error": "未配置百度翻译 App ID 或 Secret Key"}
             result = await translate_with_baidu(text, from_lang, to_lang, app_id, secret_key)
         else:
-            ai_pid = cfg.get("ai_provider_id", "")
-            if not ai_pid:
-                return {"success": False, "error": "未选择 AI 翻译模型"}
-            result = await translate_with_ai(
-                text, from_lang, to_lang, ai_pid,
-                cfg.get("ai_model", ""),
-                cfg.get("ai_prompt_template", "将以下提示词翻译成目标语言,只输出翻译结果:\n\n{text}")
-            )
+            template = cfg.get("ai_prompt_template", "将以下提示词翻译成目标语言,只输出翻译结果:\n\n{text}")
+            routes = await _ordered_ai_routes(cfg)
+            if not routes:
+                return {"success": False, "error": "没有可用的翻译模型，先在设置里接入文本模型"}
+            result = None
+            last_error = None
+            # 按排序优先尝试，某条渠道用不了就跳过换下一条
+            for pid, model in routes[:4]:
+                try:
+                    result = await translate_with_ai(text, from_lang, to_lang, pid, model, template)
+                    break
+                except Exception as exc:  # noqa: BLE001 - 换下一条渠道继续
+                    last_error = exc
+            if result is None:
+                raise last_error or Exception("翻译模型全部不可用")
             # 写入缓存
             _main._translate_cache_set(text, direction, result)
         return _clean_translate_response({"success": True, "result": result})
@@ -166,14 +204,20 @@ async def test_translate(payload: dict = None):
                 return {"success": False, "error": "未配置百度翻译 App ID 或 Secret Key"}
             result = await translate_with_baidu(test_text, "zh", "en", app_id, sk)
         else:
-            ai_pid = cfg.get("ai_provider_id", "")
-            if not ai_pid:
-                return {"success": False, "error": "未选择 AI 翻译模型"}
-            result = await translate_with_ai(
-                test_text, "zh", "en", ai_pid,
-                cfg.get("ai_model", ""),
-                cfg.get("ai_prompt_template", "将以下提示词翻译成目标语言,只输出翻译结果:\n\n{text}")
-            )
+            template = cfg.get("ai_prompt_template", "将以下提示词翻译成目标语言,只输出翻译结果:\n\n{text}")
+            routes = await _ordered_ai_routes(cfg)
+            if not routes:
+                return {"success": False, "error": "没有可用的翻译模型，先在设置里接入文本模型"}
+            result = None
+            last_error = None
+            for pid, model in routes[:4]:
+                try:
+                    result = await translate_with_ai(test_text, "zh", "en", pid, model, template)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_error = exc
+            if result is None:
+                raise last_error or Exception("翻译模型全部不可用")
         return {"success": True, "result": result, "test_input": test_text}
     except Exception:
         return {"success": False, "error": "翻译服务请求失败，请检查配置或稍后重试"}

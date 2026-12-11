@@ -52,11 +52,16 @@ async def list_image_models(refresh: bool = False, kind: str = "image"):
 
 @router.get("/api/model-catalog")
 async def list_model_catalog(refresh: bool = False):
-    """一次返回生图 / 视频 / 文本三类模型分组，设置页按类型卡片展示。"""
+    """一次返回生图 / 视频 / 文本 / 翻译四类模型分组，设置页按类型卡片展示。"""
     kinds = []
     prefs = None
     snapshot = None
-    for kind, label in (("image", "生图模型"), ("video", "视频模型"), ("chat", "文本模型")):
+    for kind, label in (
+        ("image", "生图模型"),
+        ("video", "视频模型"),
+        ("chat", "文本模型"),
+        ("translate", "翻译模型"),
+    ):
         models, prefs, snapshot = await _build(refresh and not kinds, kind)
         kinds.append({"kind": kind, "label": label, "models": models})
     payload = _payload([], prefs or {}, snapshot or {})

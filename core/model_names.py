@@ -176,7 +176,13 @@ def group_models(providers, kind: str = "image"):
         [{"id": canonical, "label": 展示名, "routes": [
             {"providerId", "providerName", "upstreamModel", "label"}]}]
     """
-    field = {"image": "image_models", "chat": "chat_models", "video": "video_models"}.get(kind, "image_models")
+    field = {
+        "image": "image_models",
+        "chat": "chat_models",
+        "video": "video_models",
+        # 翻译直接复用各平台的对话模型，只是排序/开关单独存一套
+        "translate": "chat_models",
+    }.get(kind, "image_models")
     groups = {}
     order = []
     for provider in providers or []:

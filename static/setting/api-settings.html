@@ -694,7 +694,7 @@
         /* 整块不参与 theme.js 的字号重排（data-fs-skip），改成跟着 --studio-text-scale 用 calc 走，
            这样字号仍是用户设定的大小，但重渲染后不会先小后大（那一下看着像 UI 缩放）。 */
         .model-order-section { --mo-fs: var(--studio-text-scale, 1); display:flex; flex-direction:column; gap:8px; margin-top:6px; }
-        .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:8px; align-items:start; }
+        .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; align-items:start; }
         .model-order-section .side-section-title { font-size: calc(10px * var(--mo-fs, 1)); }
         .model-kind-card { border:1px solid var(--line); border-radius:12px; background:var(--panel); overflow:hidden; transition:border-color .15s ease; }
         .model-kind-card:hover, .model-kind-card.is-open { border-color: rgba(0,240,255,.35); }
@@ -803,11 +803,7 @@
                     <div class="model-order-section" data-fs-skip>
                         <div class="side-section-title">模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
-                        <div class="model-order-hint">生图 / 视频 / 文本 / 3D 四张类型卡片并排，点标题展开某类。卡片内按住模型行拖到别的行上就能换先后；点模型名展开它的每条 API，再拖 API 或用「置顶」决定先走哪条。改完立即保存。</div>
-                    </div>
-                    <div class="cli-quick-group translate-side-group" style="margin-top:4px;">
-                        <div class="side-section-title">翻译设置</div>
-                        <button class="cli-quick-btn" type="button" onclick="selectTranslate()" id="translateSideBtn"><i data-lucide="languages" class="w-3.5 h-3.5"></i><span>翻译配置</span></button>
+                        <div class="model-order-hint">生图 / 视频 / 文本 / 翻译 / 3D 五张类型卡片并排，点标题展开某类。卡片内按住模型行拖到别的行上就能换先后；点模型名展开它的每条 API，再拖 API 或用「置顶」决定先走哪条。翻译走这张卡片里的顺序，百度 Key 与提示词模板点标题右侧「引擎」。改完立即保存。</div>
                     </div>
                 </aside>
 
@@ -1133,22 +1129,9 @@
                             </div>
                             <div class="hint" style="margin-top:6px;">免费额度 5万字符/月 · <a href="https://fanyi-api.baidu.com/" target="_blank" style="color:var(--neon-cyan);">去注册</a></div>
                         </div>
-                        <!-- AI 模型翻译配置 -->
+                        <!-- AI 模型翻译：不再单独选平台和模型，按「翻译模型」卡片的顺序自动挑 -->
                         <div id="trAiFields">
-                            <div class="field full">
-                                <div class="label">API 平台</div>
-                                <div class="field-frame">
-                                    <select id="trAiProvider" style="width:100%;height:36px;padding:0 10px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:700;cursor:pointer;outline:none;" onchange="onTrAiProviderChange()">
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="field full" style="margin-top:8px;">
-                                <div class="label">模型</div>
-                                <div class="field-frame">
-                                    <select id="trAiModel" style="width:100%;height:36px;padding:0 10px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:700;cursor:pointer;outline:none;">
-                                    </select>
-                                </div>
-                            </div>
+                            <div class="hint full" style="line-height:1.6;">走哪个模型由侧栏「翻译模型」卡片的顺序决定：按排序从上往下试，某条 API 不可用会自动跳过。想换引擎就回卡片里拖动或置顶。</div>
                         </div>
                         <div class="field full">
                             <div class="label">翻译提示词模板</div>
@@ -2102,9 +2085,9 @@ const askText = StudioTextDialog.ask;
         let imageModelPrefs = { pins: {}, routes: {}, disabled: [] };
         let imageModelOpen = {};
         let imageModelSaving = false;
-        let modelKindOpen = { image: false, video: false, chat: false, '3d': false };
-        const MODEL_KIND_ORDER = ['image', 'video', 'chat', '3d'];
-        const MODEL_KIND_LABELS = { image: '生图模型', video: '视频模型', chat: '文本模型', '3d': '3D 模型' };
+        let modelKindOpen = { image: false, video: false, chat: false, translate: false, '3d': false };
+        const MODEL_KIND_ORDER = ['image', 'video', 'chat', 'translate', '3d'];
+        const MODEL_KIND_LABELS = { image: '生图模型', video: '视频模型', chat: '文本模型', translate: '翻译模型', '3d': '3D 模型' };
         function normalizeImageModels(models, kind){
             return (models || []).map(function(m){
                 const channels = (m.routes || []).map(function(r){
@@ -2180,6 +2163,7 @@ const askText = StudioTextDialog.ask;
                     '<div class="model-kind-head">' +
                         '<button class="model-order-toggle" type="button" data-kind-toggle="' + kind + '">' + (openKind ? '▾' : '▸') + '</button>' +
                         '<span class="model-kind-name">' + escapeHtml(label) + '</span>' +
+                        (kind === 'translate' ? '<button class="model-order-text" type="button" data-tr-open="1" title="翻译引擎与提示词模板">引擎</button>' : '') +
                         '<span class="model-order-meta">' + summary + '</span>' +
                     '</div>';
                 if(openKind){
@@ -2346,6 +2330,11 @@ const askText = StudioTextDialog.ask;
                 const pinBtn = ev.target.closest('[data-ch-pin]');
                 if(pinBtn){
                     toggleImageModelPin(pinBtn.getAttribute('data-ch-pin'), pinBtn.getAttribute('data-provider'));
+                    return;
+                }
+                if(ev.target.closest('[data-tr-open]')){
+                    if(typeof selectTranslate === 'function') selectTranslate();
+                    return;
                 }
             });
 
@@ -2858,29 +2847,6 @@ const askText = StudioTextDialog.ask;
                 document.getElementById('trBaiduSecret').placeholder = cfg.baidu_secret_key_configured ? '已保存，留空保持不变' : '百度翻译 Secret Key';
                 document.getElementById('trTemplate').value = cfg.ai_prompt_template || '';
                 onTrProviderTypeChange();
-                // 加载 AI provider 列表
-                const sel = document.getElementById('trAiProvider');
-                sel.innerHTML = '';
-                providers.forEach(p => {
-                    if(p.chat_models && p.chat_models.length){
-                        const opt = document.createElement('option');
-                        opt.value = p.id;
-                        opt.textContent = p.name || p.id;
-                        sel.appendChild(opt);
-                    }
-                });
-                if(cfg.ai_provider_id && sel.querySelector(`option[value="${cfg.ai_provider_id}"]`)){
-                    sel.value = cfg.ai_provider_id;
-                } else if(sel.options.length){
-                    sel.selectedIndex = 0;
-                }
-                onTrAiProviderChange();
-                if(cfg.ai_model){
-                    const modelSel = document.getElementById('trAiModel');
-                    if(modelSel.querySelector(`option[value="${cfg.ai_model}"]`)){
-                        modelSel.value = cfg.ai_model;
-                    }
-                }
             } catch(e){}
         }
         function onTrProviderTypeChange(){
@@ -2888,28 +2854,14 @@ const askText = StudioTextDialog.ask;
             document.getElementById('trBaiduFields').style.display = t === 'baidu' ? 'block' : 'none';
             document.getElementById('trAiFields').style.display = t === 'ai' ? 'block' : 'none';
         }
-        function onTrAiProviderChange(){
-            const pid = document.getElementById('trAiProvider').value;
-            const prov = providers.find(p => p.id === pid);
-            const modelSel = document.getElementById('trAiModel');
-            modelSel.innerHTML = '';
-            if(prov && prov.chat_models){
-                prov.chat_models.forEach(m => {
-                    const opt = document.createElement('option');
-                    opt.value = m;
-                    opt.textContent = (prov.model_labels && prov.model_labels[m]) || (prov.model_labels_auto && prov.model_labels_auto[m]) || m;
-                    opt.title = m;
-                    modelSel.appendChild(opt);
-                });
-            }
-        }
         function translateFormData(){
             const data = {
                 provider_type: document.getElementById('trProviderType').value,
                 baidu_app_id: document.getElementById('trBaiduAppId').value.trim(),
                 baidu_secret_key: document.getElementById('trBaiduSecret').value.trim(),
-                ai_provider_id: document.getElementById('trAiProvider').value,
-                ai_model: document.getElementById('trAiModel').value,
+                // 清空旧的指定平台/模型，改由「翻译模型」卡片的排序决定
+                ai_provider_id: '',
+                ai_model: '',
                 ai_prompt_template: document.getElementById('trTemplate').value,
             };
             // 如果 secret 为空且有 placeholder 说明没改，不传
