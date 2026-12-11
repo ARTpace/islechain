@@ -2216,6 +2216,8 @@ class OnlineImageRequest(BaseModel):
     generation_params: Dict[str, Any] = Field(default_factory=dict)
     prompt: str = Field(min_length=1, max_length=4000)
     model: str = ""
+    # 模型键（如 gpt-image-2）：给了就按模型挑渠道，provider_id/model 只当偏好提示。
+    model_key: str = ""
     size: str = "1024x1024"
     quality: str = "medium"
     protocol: str = "openai"
@@ -3758,7 +3760,7 @@ async def _gen_gemini(client, base_url, api_key, model, prompt, size, quality, r
     return extract_image_from_chat(raw), raw
 
 
-async def _gen_webai2api(client, prov, model, prompt, size, refs, generation_params=None, on_progress=None, as_video=False):
+async def _gen_webai2api(client, prov, model, prompt, size, refs, generation_params=None, on_progress=None, as_video=False, adapt_params=False):
     from tools.webai_gateway import image_results
     content = [{"type": "text", "text": prompt}]
     for ref in refs:
@@ -3796,9 +3798,13 @@ async def _gen_webai2api(client, prov, model, prompt, size, refs, generation_par
         raise HTTPException(status_code=400, detail='该网页模型需要至少一张参考图')
     if metadata.get('available') is False:
         raise HTTPException(status_code=400, detail='上游当前未开放该模型')
-    from tools.webai_gateway import validate_generation_params
+    from tools.webai_gateway import adapt_generation_params, validate_generation_params
     try:
-        params = validate_generation_params(capabilities, generation_params or {}, len(refs))
+        if adapt_params:
+            # 自动换渠道时参数可能来自另一条渠道的档位，能用的留下，用不上的丢掉。
+            params = adapt_generation_params(capabilities, generation_params or {}, len(refs))
+        else:
+            params = validate_generation_params(capabilities, generation_params or {}, len(refs))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if params:
@@ -3943,7 +3949,7 @@ async def wait_for_image_task_v2(client, task_id, tasks_base=None, key=None):
     raise HTTPException(status_code=504, detail=f"生图任务超时,task_id={task_id}")
 
 
-async def generate_ai_image(prompt, size, quality, model, reference_images=None, protocol="openai", provider_id="", provider=None, image_request_mode="openai", generation_params=None, on_progress=None):
+async def generate_ai_image(prompt, size, quality, model, reference_images=None, protocol="openai", provider_id="", provider=None, image_request_mode="openai", generation_params=None, on_progress=None, adapt_params=False):
     """Multi-protocol online image generation dispatcher.
     
     Supported: openai (with modes: openai-json, openai-responses, openai-async-image), 
@@ -3972,7 +3978,7 @@ async def generate_ai_image(prompt, size, quality, model, reference_images=None,
         if str(provider_id).lower() == "modelscope" or str(prov.get("id", "")).lower() == "modelscope":
             return await _gen_modelscope(client, prov["base_url"], prov["api_key"], model, prompt, size, q, refs)
         if actual_proto == "webai2api":
-            return await _gen_webai2api(client, prov, model, prompt, size, refs, generation_params, on_progress)
+            return await _gen_webai2api(client, prov, model, prompt, size, refs, generation_params, on_progress, adapt_params=adapt_params)
         if actual_proto == PROTOCOL_GEMINI:
             return await _gen_gemini(client, prov["base_url"], prov["api_key"], model, prompt, size, q, refs)
         elif actual_proto == PROTOCOL_APIMART:
@@ -9635,17 +9641,19 @@ def save_user_prompt_dict(data: dict):
     atomic_write_json(path, data, ensure_ascii=False, indent=2)
 
 # --- online 生成公共模型/助手（被 routers/canvas_tasks.py 等通过 _main 引用，需留在 main） ---
-async def build_online_image_result(payload: OnlineImageRequest, username: str = None, on_progress=None):
-    provider_id = payload.provider_id or "comfly"
+async def _build_online_image_once(payload: OnlineImageRequest, attempt: dict, username: str = None,
+                                   on_progress=None, adaptive: bool = False):
+    provider_id = (attempt or {}).get("providerId") or payload.provider_id or "comfly"
     prov = _resolve_image_provider(provider_id)
-    model = selected_model(payload.model, (prov["image_models"] or [IMAGE_MODEL])[0])
+    model = selected_model((attempt or {}).get("upstreamModel") or payload.model,
+                           (prov["image_models"] or [IMAGE_MODEL])[0])
     refs = [ref.dict() for ref in payload.reference_images if ref.url]
     mode = normalize_image_request_mode(payload.image_request_mode or prov.get("image_request_mode", "openai"))
     print(f"[online-image] provider={provider_id} model={model} size={payload.size} mode={mode}")
     if on_progress:
         on_progress({'source': 'local', 'stage': 'awaiting_provider', 'progress': None})
     try:
-        image_data, raw = await generate_ai_image(payload.prompt, payload.size, payload.quality, model, refs, protocol=payload.protocol, provider_id=provider_id, provider=prov, image_request_mode=mode, generation_params=payload.generation_params, on_progress=on_progress)
+        image_data, raw = await generate_ai_image(payload.prompt, payload.size, payload.quality, model, refs, protocol=payload.protocol, provider_id=provider_id, provider=prov, image_request_mode=mode, generation_params=payload.generation_params, on_progress=on_progress, adapt_params=adaptive)
         if username:
             from core.agent_usage import UsageContext
             usage = UsageContext(USER_DATA_DIR, account_dirname(username), 'online', payload.conversation_id,
@@ -9711,6 +9719,71 @@ async def build_online_image_result(payload: OnlineImageRequest, username: str =
 
 
 
+def _image_route_retryable(exc) -> bool:
+    """这条渠道的失败值不值得换下一条。参数/参考图这类用户侧问题不重试。"""
+    if isinstance(exc, (httpx.HTTPError, httpx.TimeoutException)):
+        return True
+    status = getattr(exc, "status_code", None)
+    if not isinstance(status, int):
+        return False
+    return status in (401, 403, 404, 408, 409, 425, 429) or 500 <= status <= 599
+
+
+async def _image_route_plan(model_key: str):
+    """按模型键算出渠道尝试顺序；顺带返回目录模块，成功/失败要回写冷却。"""
+    from core import image_catalog, model_availability
+    ctx = sys.modules[__name__]
+    providers = [public_provider(item) for item in load_api_providers()]
+    snapshot = await model_availability.get_snapshot(ctx)
+    prefs = image_catalog.load_prefs(ctx)
+    return image_catalog, image_catalog.route_plan(model_key, providers, snapshot, prefs)
+
+
+async def build_online_image_result(payload: OnlineImageRequest, username: str = None, on_progress=None):
+    """按「模型键」自动挑渠道，失败自动换下一条；没给模型键就还是按 provider 直连。"""
+    model_key = str(getattr(payload, "model_key", "") or "").strip()
+    catalog_mod = None
+    attempts = []
+    if model_key:
+        # 给了模型键就以目录排序为准；payload.provider_id 只当兜底，不锁死渠道。
+        catalog_mod, attempts = await _image_route_plan(model_key)
+    if not attempts:
+        attempts = [{"providerId": payload.provider_id or "comfly", "upstreamModel": payload.model}]
+    failures = []
+    for index, attempt in enumerate(attempts):
+        try:
+            result = await _build_online_image_once(
+                payload, attempt, username=username, on_progress=on_progress,
+                adaptive=bool(model_key),
+            )
+        except HTTPException as exc:
+            provider_id = str(attempt.get("providerId") or "")
+            detail = str(getattr(exc, "detail", "") or exc)
+            failures.append(f"{provider_id}: {detail}")
+            if catalog_mod:
+                catalog_mod.mark_failed(provider_id, attempt.get("upstreamModel"))
+            last = index == len(attempts) - 1
+            if not model_key or last or not _image_route_retryable(exc):
+                if len(failures) > 1:
+                    raise HTTPException(
+                        status_code=int(getattr(exc, "status_code", 502) or 502),
+                        detail=f"已自动换 {len(failures)} 条渠道仍失败。最后一条：{detail}",
+                    ) from exc
+                raise
+            continue
+        if catalog_mod:
+            catalog_mod.mark_ok(str(attempt.get("providerId") or ""), attempt.get("upstreamModel"))
+        if model_key:
+            result["route"] = {
+                "modelKey": model_key,
+                "providerId": attempt.get("providerId"),
+                "upstreamModel": attempt.get("upstreamModel"),
+                "attempts": index + 1,
+                "fallback": failures,
+            }
+        return result
+
+
 class ImageTaskQueryRequest(BaseModel):
     provider_id: str = ""
     task_id: str = ""
@@ -9743,6 +9816,7 @@ from routers import game_node_assets, mcp_tools, agent_runs, generation_dashboar
 from routers import dcc_bridge
 from routers import materials
 from routers import model_availability
+from routers import image_models
 from routers import channels as channels_router
 from routers import devices as devices_router
 from routers import webai2api
@@ -9814,6 +9888,7 @@ app.include_router(model3d_viewer)
 app.include_router(rodin3d)
 app.include_router(game_audio)
 app.include_router(model_availability.router)
+app.include_router(image_models.router)
 app.include_router(game_node_assets)
 from routers.mcp_tools import router as mcp_router
 app.include_router(mcp_router)

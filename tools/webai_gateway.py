@@ -46,6 +46,40 @@ def validate_generation_params(schema, values, reference_count=0):
     return result
 
 
+def adapt_generation_params(schema, values, reference_count=0):
+    """宽松版参数适配：只挑当前渠道认得的参数，多余项直接丢掉。
+
+    「选模型自动挑渠道」时参数是照着首选渠道填的，换到另一条渠道后
+    比例/尺寸档位未必一致；这时整单报错很蠢，适配到能用的子集更合理。
+    只有「网站参数尚未就绪」这种真的用不了的渠道才继续抛 ValueError，交给上层换下一条。
+    """
+    schema = schema or {}
+    if not isinstance(values, dict):
+        return {}
+    if schema.get('byProvider'):
+        declared = next((p for p in schema.get('params', []) if p.get('key') == 'provider'), {})
+        channel = values.get('provider', declared.get('default'))
+        schema = (schema.get('byProvider') or {}).get(channel) or {}
+    if schema.get('source') == 'website' and schema.get('status') != 'ready':
+        raise ValueError(schema.get('message') or '尚未获取该模型的有效网站参数，请登录工作窗口并刷新模型')
+    options = {
+        p['key']: [o.get('value') if isinstance(o, dict) else o for o in p.get('options', [])]
+        for p in schema.get('params', []) if p.get('key')
+    }
+    result = {}
+    for key, value in values.items():
+        allowed = options.get(key)
+        if not allowed:
+            continue
+        if any(type(value) is type(option) and value == option for option in allowed):
+            result[key] = value
+    if schema.get('source') == 'website' and reference_count:
+        limit = schema.get('max_reference_images')
+        if isinstance(limit, int) and reference_count > limit:
+            raise ValueError('参考图数量超出该模型限制')
+    return result
+
+
 def image_results(raw, base_url):
     content = ((raw.get('choices') or [{}])[0].get('message') or {}).get('content', '')
     urls = []

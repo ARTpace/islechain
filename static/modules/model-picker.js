@@ -167,6 +167,33 @@
         return groups;
     }
 
+    // 模型优先：同一个模型在多条渠道里只出现一行，点一行就由后端按排序挑渠道。
+    // catalog 来自 GET /api/image-models，{id,label,routes,channelCount,readyCount,preferred}。
+    function modelGroups(catalog, options) {
+        var currentKey = (options && options.currentKey) || '';
+        var rejected = (options && options.rejectKey) || function () { return false; };
+        var rows = [];
+        (catalog || []).forEach(function (group) {
+            if (!group || !group.id || rejected(group.id)) return;
+            var routes = group.routes || [];
+            var preferred = group.preferred || routes[0];
+            if (!preferred) return;
+            rows.push({
+                kind: 'cloud',
+                key: group.id,
+                modelKey: group.id,
+                label: group.label || group.id,
+                provider: preferred.providerId,
+                model: preferred.upstreamModel,
+                channels: group.channelCount || routes.length,
+                readyChannels: typeof group.readyCount === 'number' ? group.readyCount : routes.filter(function (r) { return r.ready; }).length,
+                active: group.id === currentKey,
+                disabled: false
+            });
+        });
+        return rows.length ? [{ title: '生图模型 · 自动选渠道', rows: rows }] : [];
+    }
+
     // 按工作流文件名找它属于哪一行（宿主用来生成按钮上的模型名）
     function findRow(rows, workflow) {
         if (!workflow) return null;
@@ -451,6 +478,7 @@
         RATIOS: RATIOS,
         localRows: localRows,
         cloudGroups: cloudGroups,
+        modelGroups: modelGroups,
         findRow: findRow,
         render: render
     };

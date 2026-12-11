@@ -1933,6 +1933,9 @@
         let _cloudProviderId = '';
         let _cloudModels = [];
         let _cloudModel = '';
+        // 模型优先：选中的模型键（跨渠道聚合），后端按它挑渠道并在失败时自动换下一条。
+        let _cloudModelKey = '';
+        let _imageCatalog = [];
         let _cloudAutoRatio = false;
         let _cloudQuality = localStorage.getItem('zimage_cloud_quality') || 'medium';
 
@@ -1988,7 +1991,32 @@
         }
         function updateUnifiedModelLabel() {
             const el = document.getElementById('unifiedModelText');
-            if (el) el.textContent = currentEngine === 'cloud' ? (modelDisplayName(_cloudModel, cloudProviderOf()) || '模型') : (getCurrentModelMode() || '模型');
+            if (!el) return;
+            if (currentEngine !== 'cloud') { el.textContent = getCurrentModelMode() || '模型'; return; }
+            const keyed = _cloudModelKey && (_imageCatalog.find(function (g) { return g.id === _cloudModelKey; }) || {}).label;
+            el.textContent = keyed || modelDisplayName(_cloudModel, cloudProviderOf()) || '模型';
+        }
+        // 选模型即选一组渠道：先按后端排序落到首选渠道，其余交给失败跳过。
+        function pickModelKey(key) {
+            const group = (_imageCatalog || []).find(function (g) { return g.id === key; });
+            const route = group && (group.preferred || (group.routes || [])[0]);
+            if (!route) { UIKit.toast('该模型当前没有可用渠道', { type: 'info' }); return; }
+            _cloudModelKey = key;
+            _cloudProviderId = route.providerId;
+            _cloudModel = route.upstreamModel;
+            try {
+                localStorage.setItem('zimage_cloud_provider', _cloudProviderId);
+                localStorage.setItem('zimage_cloud_model', _cloudModel);
+                localStorage.setItem('zimage_cloud_model_key', key);
+            } catch (e) {}
+            const pt = document.getElementById('cloudProviderText');
+            const picked = _cloudProviders.find(function (x) { return x.id === _cloudProviderId; });
+            if (pt) pt.textContent = (picked && (picked.name || picked.id)) || _cloudProviderId;
+            if (currentEngine !== 'cloud') selectEngine('cloud');
+            else cloudRefreshModels();
+            cloudBuildProviderMenu();
+            updateUnifiedModelLabel();
+            closeUnifiedModelMenu();
         }
         function localWorkflowItems() {
             const seenTitles = new Set();
@@ -2274,6 +2302,11 @@
         }
         // 行尾徽章纯文本（ModelPicker 负责渲染成 .mp-badge）
         function modelBadgeText(row) {
+            if (row.modelKey) {
+                const total = row.channels || 1;
+                if (total <= 1) return '';
+                return (row.readyChannels || 0) + '/' + total + ' 渠道';
+            }
             if (row.kind !== 'cloud') return imageModelMaxK(row.label) + 'K';
             const p = cloudProviderOf(row.provider);
             const params = p ? cloudModelParams(row.model, p) : null;
@@ -2308,15 +2341,22 @@
                 }),
                 { currentProvider: _cloudProviderId, currentModel: _cloudModel }
             );
+            // 模型优先：同一个模型跨渠道只占一行，选了就交给后端自动挑渠道并在失败时跳过。
+            const modelSections = window.ModelPicker.modelGroups
+                ? window.ModelPicker.modelGroups(_imageCatalog, { currentKey: _cloudModelKey })
+                : [];
 
             window.ModelPicker.render(menu, {
                 host: 'studio',
                 rows: rows,
-                groups: groups,
+                groups: modelSections.concat(groups),
                 features: { search: false, refresh: false, localTitle: 'COMFYUI' },
                 badgeOf: modelBadgeText,
                 onPick: function (row, meta) {
-                    if (row.kind === 'cloud') { pickUnifiedModel('cloud', row.provider, row.model); return; }
+                    if (row.kind === 'cloud') {
+                        if (row.modelKey) { pickModelKey(row.modelKey); return; }
+                        pickUnifiedModel('cloud', row.provider, row.model); return;
+                    }
                     if (comfyOff) return;
                     const fromTier = Boolean(meta && meta.fromTier);
                     pickLocalRow(row, fromTier);
@@ -2362,9 +2402,11 @@
                 try {
                     localStorage.setItem('zimage_cloud_provider', a || '');
                     localStorage.setItem('zimage_cloud_model', b || '');
+                    localStorage.setItem('zimage_cloud_model_key', '');
                 } catch (e) {}
                 _cloudProviderId = a || '';
                 _cloudModel = b || '';
+                _cloudModelKey = '';
                 if (currentEngine !== 'cloud') selectEngine('cloud');
                 else {
                     cloudSetProvider(a);
@@ -2409,6 +2451,8 @@
 
         function cloudSetProvider(id) {
             _cloudProviderId = id;
+            _cloudModelKey = '';
+            try { localStorage.setItem('zimage_cloud_model_key', ''); } catch (e) {}
             const p = _cloudProviders.find(function (x) { return x.id === id; });
             const t = document.getElementById('cloudProviderText');
             if (t) t.textContent = (p && (p.name || p.id)) || id;
@@ -2421,6 +2465,8 @@
 
         function cloudSetModel(m) {
             _cloudModel = m;
+            _cloudModelKey = '';
+            try { localStorage.setItem('zimage_cloud_model_key', ''); } catch (e) {}
             const t = document.getElementById('cloudModelText');
             if (t) t.textContent = modelDisplayName(m, cloudProviderOf()) || '模型';
             cloudBuildModelMenu();
@@ -2586,6 +2632,18 @@
             if (label && picked) label.textContent = picked.name || picked.id;
             renderUnifiedModelMenu();
         }
+        // 模型优先目录：一个模型一行，渠道数与可用数由后端聚合（含 Key 缺失、上游下线、冷却中）。
+        async function cloudLoadImageCatalog() {
+            try {
+                const res = await fetch('/api/image-models', { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                _imageCatalog = data.models || [];
+                cloudBuildProviderMenu();
+                if (document.getElementById('unifiedModelMenu')?.classList.contains('force-open')) renderUnifiedModelMenu();
+            } catch (e) { console.warn('加载生图模型目录失败', e); }
+        }
+
         async function cloudLoadProviders() {
             try {
                 let cached = null;
@@ -2606,6 +2664,7 @@
                     return p.id === 'jimeng';
                 }), true);
                 await cloudRefreshModels();
+                cloudLoadImageCatalog();
             } catch (e) {
                 console.error('[cloud] 加载平台失败:', e);
             }
@@ -2623,6 +2682,8 @@
                 if (sp) _cloudProviderId = sp;
                 const sm = localStorage.getItem('zimage_cloud_model');
                 if (sm) _cloudModel = sm;
+                const sk = localStorage.getItem('zimage_cloud_model_key');
+                if (sk) _cloudModelKey = sk;
             } catch (e) {}
             const _cgc = document.getElementById('cloudGenControls');
             if (_cgc) _cgc.innerHTML = cloudGenControlsHtml();
@@ -2715,6 +2776,7 @@
                 const body = chatTask?.snapshot?.body ? ChatTasks.clone(chatTask.snapshot.body) : {
                     prompt: prompt,
                     model: selection.model || '',
+                    model_key: _cloudModelKey || '',
                     size: size,
                     generation_params: selection.params,
                     protocol: selection.protocol,
