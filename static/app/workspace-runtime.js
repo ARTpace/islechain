@@ -2341,7 +2341,7 @@
                         })
                     };
                 }),
-                { currentProvider: _cloudProviderId, currentModel: _cloudModel }
+                { currentProvider: _cloudProviderId, currentModel: _cloudModel, flat: true }
             );
             // 模型优先：同一个模型跨渠道只占一行，选了就交给后端自动挑渠道并在失败时跳过。
             // 设置页里关掉的模型不进货架（enabled === false）
@@ -2349,11 +2349,13 @@
             const modelSections = window.ModelPicker.modelGroups
                 ? window.ModelPicker.modelGroups(usableCatalog, { currentKey: _cloudModelKey })
                 : [];
+            // 有模型目录就只列模型（同模型不再按平台重复）；目录未就绪时退回扁平平台清单
+            const cloudSections = modelSections.length ? modelSections : groups;
 
             window.ModelPicker.render(menu, {
                 host: 'studio',
                 rows: rows,
-                groups: modelSections.concat(groups),
+                groups: modelSections.concat(cloudSections),
                 features: { search: false, refresh: false, localTitle: 'COMFYUI' },
                 badgeOf: modelBadgeText,
                 onBadge: function (row) {

@@ -137,10 +137,12 @@
     }
 
     // 在线 provider → 分组（provider.models 支持字符串或 {id,label}）
+    // options.flat = true 时不带平台小标题，直接平铺成一份模型清单。
     function cloudGroups(providers, options) {
         var currentProvider = (options && options.currentProvider) || '';
         var currentModel = (options && options.currentModel) || '';
         var kind = (options && options.kind) || 'image';
+        var flat = Boolean(options && options.flat);
         var groups = [];
 
         (providers || []).forEach(function (provider) {
@@ -162,8 +164,9 @@
                 return !filter || !filter.rejectModel(kind, provider.id, row.model);
             });
             // 整组模型都被过滤掉时，不留一个空的分组标题
-            if (rows.length) groups.push({ title: provider.name || provider.id, rows: rows });
+            if (rows.length) groups.push({ title: flat ? '' : (provider.name || provider.id), rows: rows });
         });
+        if (flat && groups.length) return [{ title: '', rows: groups.reduce(function (all, g) { return all.concat(g.rows); }, []) }];
         return groups;
     }
 
@@ -191,7 +194,7 @@
                 disabled: false
             });
         });
-        return rows.length ? [{ title: '生图模型 · 自动选渠道', rows: rows }] : [];
+        return rows.length ? [{ title: '', rows: rows }] : [];
     }
 
     // 按工作流文件名找它属于哪一行（宿主用来生成按钮上的模型名）
@@ -446,7 +449,8 @@
                 var span = document.createElement('span');
                 span.textContent = section.title;
                 head.append(span);
-                list.append(head);
+                // 分组标题为空时整行跳过：菜单只列模型本身，不再挂平台小标题
+                if (section.title) list.append(head);
 
                 matched.forEach(function (row) {
                     list.append(makeRow(row));

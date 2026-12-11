@@ -213,14 +213,7 @@
                 modelToggle.title = modelToggle.querySelector('span').textContent;
                 modelMenu.replaceChildren();
                 for (const child of pick.children) {
-                    if (child.tagName === 'OPTGROUP') {
-                        const label = document.createElement('div');
-                        label.className = 'unified-model-group';
-                        const name = document.createElement('span');
-                        name.textContent = child.label;
-                        label.appendChild(name);
-                        modelMenu.appendChild(label);
-                    }
+                    // 只列模型本身：不再按平台插小标题，顺序沿用取模型时的全局顺序
                     for (const option of child.tagName === 'OPTGROUP' ? child.children : [child]) {
                         const full = option.textContent || '';
                         const mark = full.indexOf(' · ');

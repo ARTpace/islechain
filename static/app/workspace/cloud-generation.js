@@ -377,7 +377,7 @@
                         })
                     };
                 }),
-                { currentProvider: _cloudProviderId, currentModel: _cloudModel }
+                { currentProvider: _cloudProviderId, currentModel: _cloudModel, flat: true }
             );
 
             window.ModelPicker.render(menu, {

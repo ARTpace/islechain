@@ -301,7 +301,7 @@ const loraState = LoraManager.state;
             host:'canvas',
             rows:comfyOffline?window.ComfyStatus.keepLocalRow(localRows,s.workflow):localRows,
             comfyOffline:comfyOffline,
-            groups:window.ModelPicker.cloudGroups(providers,{currentProvider:s.cloud.provider,currentModel:s.cloud.model}),
+            groups:window.ModelPicker.cloudGroups(providers,{currentProvider:s.cloud.provider,currentModel:s.cloud.model,flat:true}),
             features:{search:true,refresh:true,searchPlaceholder:'搜索本地或在线模型',localTitle:'本地 ComfyUI'},
             badgeOf:row=>row.kind==='cloud'?modelBadge(row.model,data.providers.find(p=>p.id===row.provider)||null):'',
             onPick:pick,

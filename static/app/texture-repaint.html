@@ -248,7 +248,7 @@ drop.addEventListener('drop', (event) => {
 </script>
 <script src="/static/modules/model-availability.js?v=1f56cd623c64d108"></script>
 <script src="/static/modules/model-availability-filter.js?v=2ee9477546200bfa"></script>
-<script src="/static/modules/model-picker.js?v=dde47778832f828c"></script>
+<script src="/static/modules/model-picker.js?v=8ab860ba68551c1e"></script>
 <script src="/static/modules/comfy-status.js?v=04093b85971c2806"></script>
 <script src="/static/modules/comfy-tool-runtime.js?v=e17df00354f21d4c"></script>
 <script>
@@ -588,7 +588,7 @@ async function loadModelMenu() {
     id: item.id,
     name: item.name || item.id,
     models: item.image_models.map((model) => ({ id: model, label: model }))
-  })), { currentProvider: selectedModel && selectedModel.providerId, currentModel: selectedModel && selectedModel.model });
+  })), { currentProvider: selectedModel && selectedModel.providerId, currentModel: selectedModel && selectedModel.model, flat: true });
   if (selectedModel) document.getElementById('model-btn').textContent = selectedModel.label || selectedModel.model;
   const localModel = !!(selectedModel && selectedModel.workflow);
   document.getElementById('denoise').disabled = !localModel;
