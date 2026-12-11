@@ -2355,7 +2355,7 @@
             window.ModelPicker.render(menu, {
                 host: 'studio',
                 rows: rows,
-                groups: modelSections.concat(cloudSections),
+                groups: cloudSections,
                 features: { search: false, refresh: false, localTitle: 'COMFYUI' },
                 badgeOf: modelBadgeText,
                 onBadge: function (row) {
