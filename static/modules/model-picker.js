@@ -505,6 +505,55 @@
             return modelGroups((models || []).filter(function (g) { return g && g.enabled !== false; }), options || {});
         });
     }
+    function invalidateCatalog(kind) {
+        if (kind) delete catalogCache[kind];
+        else catalogCache = {};
+    }
+
+    // 统一挂载：页面只给「容器 + 当前选中 + 选中回调」，取目录、拼分组、
+    // 标激活、算渠道徽章都在这里，别再每个页面抄一遍。
+    // 入参：{ kind, current(), onPick(row), rows(本地 ComfyUI 行), features, badgeOf, host, providers }
+    function mountMenu(container, options) {
+        var opts = options || {};
+        var kind = opts.kind || 'image';
+        var currentOf = typeof opts.current === 'function' ? opts.current : function () { return {}; };
+        var onPick = typeof opts.onPick === 'function' ? opts.onPick : function () {};
+        function draw(models) {
+            var cur = currentOf() || {};
+            var sections = modelGroups((models || []).filter(function (g) { return g && g.enabled !== false; }), {});
+            if (!sections.length) {
+                sections = cloudGroups(opts.providers || [], { currentProvider: cur.providerId, currentModel: cur.model, flat: true });
+                sections.forEach(function (sec) {
+                    (sec.rows || []).forEach(function (row) {
+                        row.active = row.provider === cur.providerId && row.model === cur.model;
+                    });
+                });
+            } else {
+                sections.forEach(function (sec) {
+                    (sec.rows || []).forEach(function (row) {
+                        // 有 provider 就精确匹配；旧数据只有模型名时退化成按模型名匹配
+                        row.active = cur.providerId
+                            ? (row.provider === cur.providerId && row.model === cur.model)
+                            : (row.model === cur.model);
+                    });
+                });
+            }
+            return render(container, {
+                host: opts.host || 'canvas',
+                rows: opts.rows || [],
+                groups: sections,
+                features: opts.features || {},
+                badgeOf: opts.badgeOf || null,
+                onBadge: opts.onBadge || null,
+                onPick: onPick,
+                onSettings: opts.onSettings || null,
+                onRefresh: opts.onRefresh || null,
+                comfyOffline: Boolean(opts.comfyOffline),
+                emptyText: opts.emptyText
+            });
+        }
+        return loadCatalog(kind).then(draw);
+    }
 
     window.ModelPicker = {
         tierOfWorkflow: tierOfWorkflow,
@@ -517,6 +566,8 @@
         modelGroups: modelGroups,
         loadCatalog: loadCatalog,
         catalogSections: catalogSections,
+        mountMenu: mountMenu,
+        invalidateCatalog: invalidateCatalog,
         findRow: findRow,
         render: render
     };

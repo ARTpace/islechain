@@ -248,7 +248,7 @@ drop.addEventListener('drop', (event) => {
 </script>
 <script src="/static/modules/model-availability.js?v=1f56cd623c64d108"></script>
 <script src="/static/modules/model-availability-filter.js?v=2ee9477546200bfa"></script>
-<script src="/static/modules/model-picker.js?v=6be527d1d3cf5bbf"></script>
+<script src="/static/modules/model-picker.js?v=870fc26d1fc323a2"></script>
 <script src="/static/modules/comfy-status.js?v=04093b85971c2806"></script>
 <script src="/static/modules/comfy-tool-runtime.js?v=e17df00354f21d4c"></script>
 <script>
@@ -589,24 +589,22 @@ async function loadModelMenu() {
     name: item.name || item.id,
     models: item.image_models.map((model) => ({ id: model, label: model }))
   })), { currentProvider: selectedModel && selectedModel.providerId, currentModel: selectedModel && selectedModel.model, flat: true });
-  // 统一目录：一个模型一行；目录没拿到才用平台清单兜底
-  const catalogModels = await window.ModelPicker.loadCatalog('image');
-  const modelSections = window.ModelPicker.modelGroups
-    ? window.ModelPicker.modelGroups((catalogModels || []).filter((g) => g && g.enabled !== false), {})
-    : [];
-  modelSections.forEach((sec) => (sec.rows || []).forEach((row) => {
-    row.active = !!(selectedModel && selectedModel.providerId === row.provider && selectedModel.model === row.model);
-  }));
-  const cloudSections = modelSections.length ? modelSections : groups;
   if (selectedModel) document.getElementById('model-btn').textContent = selectedModel.label || selectedModel.model;
   const localModel = !!(selectedModel && selectedModel.workflow);
   document.getElementById('denoise').disabled = !localModel;
   document.getElementById('denoise-label').style.opacity = localModel ? '1' : '.5';
-  window.ModelPicker.render(menu, {
+  // 统一入口：模型清单和激活态交给组件，页面只提供当前值和选中回调
+  window.ModelPicker.mountMenu(menu, {
+    kind: 'image',
     host: 'studio',
     rows: rows,
     comfyOffline: comfyOffline,
-    groups: cloudSections,
+    providers: providers.map((item) => ({
+      id: item.id,
+      name: item.name || item.id,
+      models: item.image_models.map((model) => ({ id: model, label: model }))
+    })),
+    current: () => ({ providerId: selectedModel && selectedModel.providerId, model: selectedModel && selectedModel.model }),
     features: { search: true, refresh: false, localTitle: 'COMFYUI' },
     onPick: function (row) {
       if (row.kind === 'cloud') {

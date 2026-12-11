@@ -2343,19 +2343,21 @@
                 }),
                 { currentProvider: _cloudProviderId, currentModel: _cloudModel, flat: true }
             );
-            // 模型优先：同一个模型跨渠道只占一行，选了就交给后端自动挑渠道并在失败时跳过。
-            // 设置页里关掉的模型不进货架（enabled === false）
-            const usableCatalog = (_imageCatalog || []).filter(function (g) { return g && g.enabled !== false; });
-            const modelSections = window.ModelPicker.modelGroups
-                ? window.ModelPicker.modelGroups(usableCatalog, { currentKey: _cloudModelKey })
-                : [];
-            // 有模型目录就只列模型（同模型不再按平台重复）；目录未就绪时退回扁平平台清单
-            const cloudSections = modelSections.length ? modelSections : groups;
-
-            window.ModelPicker.render(menu, {
+            // 统一入口：目录与激活态由组件统一处理（模型优先，跨平台只占一行）
+            window.ModelPicker.mountMenu(menu, {
+                kind: 'image',
                 host: 'studio',
                 rows: rows,
-                groups: cloudSections,
+                providers: menuProviders().map(function (p) {
+                    return {
+                        id: p.id,
+                        name: p.name || p.id,
+                        models: modelsForProvider(p).map(function (m) {
+                            return { id: m, label: modelDisplayName(m, p) };
+                        })
+                    };
+                }),
+                current: function () { return { providerId: _cloudProviderId, model: _cloudModel }; },
                 features: { search: false, refresh: false, localTitle: 'COMFYUI' },
                 badgeOf: modelBadgeText,
                 onBadge: function (row) {

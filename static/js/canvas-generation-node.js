@@ -297,27 +297,26 @@ const loraState = LoraManager.state;
         // 与文生图页共用同一份 ComfyUI 可用性状态：没运行时本地模型置灰、只留当前正在用的那个。
         const comfyOffline=Boolean(window.ComfyStatus&&window.ComfyStatus.offline());
         const localRows=visibleRows(window.ModelPicker.localRows(data.workflows,{currentWorkflow:s.workflow}));
-        // 统一目录：一个模型一行（跨平台合并），渠道由「模型与 API 顺序」决定；目录缺失才退回平台清单
-        const modelSections=window.ModelPicker.modelGroups?window.ModelPicker.modelGroups(data.models||[],{}):[];
-        modelSections.forEach(sec=>sec.rows.forEach(row=>{
-            row.active=(row.provider===s.cloud.provider&&row.model===s.cloud.model);
-        }));
-        const cloudSections=modelSections.length?modelSections:window.ModelPicker.cloudGroups(providers,{currentProvider:s.cloud.provider,currentModel:s.cloud.model,flat:true});
-        window.ModelPicker.render(container,{
+        // 统一入口：目录（模型优先、按「模型与 API 顺序」排）由组件统一取，页面只管当前值和选中回调
+        window.ModelPicker.mountMenu(container,{
+            kind:'image',
             host:'canvas',
+            current:()=>({providerId:s.cloud.provider,model:s.cloud.model}),
+            providers,
             rows:comfyOffline?window.ComfyStatus.keepLocalRow(localRows,s.workflow):localRows,
-            comfyOffline:comfyOffline,
-            groups:cloudSections,
+            comfyOffline,
             features:{search:true,refresh:true,searchPlaceholder:'搜索本地或在线模型',localTitle:'本地 ComfyUI'},
             badgeOf:row=>row.kind==='cloud'?(row.channels?row.readyChannels+'/'+row.channels+' 渠道':modelBadge(row.model,data.providers.find(p=>p.id===row.provider)||null)):'',
             onPick:pick,
             onRefresh:async()=>{
-                catalog=null;
+                catalog=null;window.ModelPicker.invalidateCatalog('image');
                 if(window.ComfyStatus)await window.ComfyStatus.refresh();
                 const fresh=await loadCatalog();
                 if(panel?.contains(container)){renderModels(node,container,fresh);update(node);place(owner.anchor);}
             },
             emptyText:'没有匹配的模型'
+        }).then(()=>{
+            const search=container.querySelector('.mp-search');if(search)search.focus({preventScroll:true});
         });
         // 面板打开时才探测一次：状态若变了（ComfyUI 刚启停）重画，不然用户会对着过期列表发呆。
         if(window.ComfyStatus){

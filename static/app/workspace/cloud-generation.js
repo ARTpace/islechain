@@ -380,21 +380,21 @@ let _imageCatalogModels = [];
                 }),
                 { currentProvider: _cloudProviderId, currentModel: _cloudModel, flat: true }
             );
-            // 统一目录：一个模型一行（跨平台合并），目录未就绪才退回扁平平台清单
-            const modelSections = (_imageCatalogModels || []).length && window.ModelPicker.modelGroups
-                ? window.ModelPicker.modelGroups(_imageCatalogModels.filter(function (g) { return g && g.enabled !== false; }), {})
-                : [];
-            modelSections.forEach(function (sec) {
-                (sec.rows || []).forEach(function (row) {
-                    row.active = (row.provider === _cloudProviderId && row.model === _cloudModel);
-                });
-            });
-            const cloudSections = modelSections.length ? modelSections : groups;
-
-            window.ModelPicker.render(menu, {
+            // 统一入口：目录（模型优先、按「模型与 API 顺序」排）由组件统一取，这里只给当前值和回调
+            window.ModelPicker.mountMenu(menu, {
+                kind: 'image',
                 host: 'studio',
                 rows: rows,
-                groups: cloudSections,
+                providers: menuProviders().map(function (p) {
+                    return {
+                        id: p.id,
+                        name: p.name || p.id,
+                        models: modelsForProvider(p).map(function (m) {
+                            return { id: m, label: modelDisplayName(m, p) };
+                        })
+                    };
+                }),
+                current: function () { return { providerId: _cloudProviderId, model: _cloudModel }; },
                 features: { search: false, refresh: false, localTitle: 'COMFYUI' },
                 badgeOf: modelBadgeText,
                 onPick: function (row, meta) {
