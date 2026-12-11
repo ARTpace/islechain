@@ -704,7 +704,8 @@
         .model-kind-body { display:flex; flex-direction:column; gap:2px; padding:0 8px 8px; }
         .model-order-row { display:flex; flex-direction:column; gap:3px; padding:3px 6px; border-radius:8px; min-width:0; }
         .model-order-row:hover { background: rgba(255,255,255,.03); }
-        .model-order-row.is-open { background: rgba(0,240,255,.05); }
+        /* 展开看 API 时不铺底色：整行变色像被选中，用户反馈容易误读 */
+        .model-order-row.is-open { background: transparent; }
         .model-order-head { display:flex; align-items:center; gap:6px; }
         .model-order-grip { flex:0 0 auto; color:var(--muted); opacity:.45; font-size:calc(11px * var(--mo-fs, 1)); letter-spacing:-1px; cursor:grab; user-select:none; }
         .model-order-grip:hover { opacity:1; color:var(--accent,#00f0ff); }
@@ -720,7 +721,9 @@
         .model-channel-row { display:flex; align-items:center; gap:8px; font-size:calc(12px * var(--mo-fs, 1)); padding:3px 4px; border-radius:6px; }
         .model-channel-row:hover { background: rgba(255,255,255,.04); }
         .model-channel-dot { width:6px; height:6px; flex:0 0 auto; border-radius:50%; background:#3fbf6f; }
-        .model-channel-dot.off { background:#e05a5a; }
+        /* 灰=用户自己关掉/没配 Key；红=连不上或上游报错 */
+        .model-channel-dot.off { background:#6b7280; }
+        .model-channel-dot.err { background:#e05a5a; }
         .model-channel-name { flex:0 0 auto; max-width:32%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
         .model-channel-sub { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:calc(11px * var(--mo-fs, 1)); color:var(--muted); }
         .model-channel-row .model-order-text { font-size:calc(11px * var(--mo-fs, 1)); }
@@ -803,7 +806,7 @@
                     <div class="model-order-section" data-fs-skip>
                         <div class="side-section-title">模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
-                        <div class="model-order-hint">生图 / 视频 / 文本 / 翻译 / 3D 五张类型卡片并排，点标题展开某类。卡片内按住模型行拖到别的行上就能换先后；点模型名展开它的每条 API，再拖 API 或用「置顶」决定先走哪条。翻译走这张卡片里的顺序，百度 Key 与提示词模板点标题右侧「引擎」。改完立即保存。</div>
+                        <div class="model-order-hint">生图 / 视频 / 文本 / 翻译 / 3D 五张类型卡片并排，点标题展开某类。卡片内按住模型行拖到别的行上就能换先后；点模型名展开它的每条 API，再拖 API 决定先走哪条（绿点可用、灰点已关闭、红点连不上）。翻译走这张卡片里的顺序，百度 Key 与提示词模板点标题右侧「引擎」。改完立即保存。</div>
                     </div>
                 </aside>
 
@@ -1131,7 +1134,7 @@
                         </div>
                         <!-- AI 模型翻译：不再单独选平台和模型，按「翻译模型」卡片的顺序自动挑 -->
                         <div id="trAiFields">
-                            <div class="hint full" style="line-height:1.6;">走哪个模型由侧栏「翻译模型」卡片的顺序决定：按排序从上往下试，某条 API 不可用会自动跳过。想换引擎就回卡片里拖动或置顶。</div>
+                            <div class="hint full" style="line-height:1.6;">走哪个模型由侧栏「翻译模型」卡片的顺序决定：按排序从上往下试，某条 API 不可用会自动跳过。想换引擎就回卡片里拖动。</div>
                         </div>
                         <div class="field full">
                             <div class="label">翻译提示词模板</div>
@@ -2102,6 +2105,7 @@ const askText = StudioTextDialog.ask;
                         providerName: r.providerName || r.providerId || '',
                         upstreamModel: r.upstreamModel || '',
                         ready: r.ready !== false,
+                        state: r.state || (r.ready === false ? 'error' : 'ok'),
                         reason: r.reason || '',
                         cooldown: r.cooldown || 0
                     };
@@ -2197,14 +2201,15 @@ const askText = StudioTextDialog.ask;
                 '</div>';
             if(open){
                 const rows = m.channels.map(function(ch, ci){
-                    const dot = '<span class="model-channel-dot' + (ch.ready ? '' : ' off') + '"></span>';
-                    const pinned = m.pinned && m.pinned === ch.providerId;
+                    // 绿=可用，灰=自己关掉/没配 Key，红=连不上或报错
+                    const state = ch.state || (ch.ready ? 'ok' : 'error');
+                    const dotCls = state === 'ok' ? '' : (state === 'off' ? ' off' : ' err');
+                    const dot = '<span class="model-channel-dot' + dotCls + '" title="' + escapeAttr(channelStateText(ch)) + '"></span>';
                     return '<div class="model-channel-row" data-ch-index="' + ci + '" data-model-id="' + escapeAttr(m.id) + '" data-channel="' + escapeAttr(ch.providerId) + '">' +
                         '<span class="model-order-grip" title="拖动调整这条 API 的顺序">⋮⋮</span>' +
                         dot +
                         '<span class="model-channel-name" title="' + escapeAttr(ch.providerName + ' · ' + ch.upstreamModel) + '">' + escapeHtml(ch.providerName) + '</span>' +
                         '<span class="model-channel-sub">' + escapeHtml(ch.upstreamModel) + ' · ' + escapeHtml(channelStateText(ch)) + '</span>' +
-                        '<button class="model-order-text' + (pinned ? ' is-on' : '') + '" type="button" data-ch-pin="' + escapeAttr(m.id) + '" data-provider="' + escapeAttr(ch.providerId) + '">' + (pinned ? '已置顶' : '置顶') + '</button>' +
                     '</div>';
                 }).join('');
                 html += '<div class="model-order-channels">' + (rows || '<div class="model-order-empty">这个模型只有一条 API</div>') + '</div>';
@@ -2333,11 +2338,6 @@ const askText = StudioTextDialog.ask;
                     }
                     return;
                 }
-                const pinBtn = ev.target.closest('[data-ch-pin]');
-                if(pinBtn){
-                    toggleImageModelPin(pinBtn.getAttribute('data-ch-pin'), pinBtn.getAttribute('data-provider'));
-                    return;
-                }
                 if(ev.target.closest('[data-tr-open]')){
                     if(typeof selectTranslate === 'function') selectTranslate();
                     return;
@@ -2435,27 +2435,6 @@ const askText = StudioTextDialog.ask;
             model.enabled = disabled.indexOf(modelId) < 0;
             renderImageModelOrder();
             saveImageModelPrefs({ disabled: disabled });
-        }
-        function toggleImageModelPin(modelId, providerId){
-            const pins = Object.assign({}, imageModelPrefs.pins);
-            if(pins[modelId] === providerId) delete pins[modelId];
-            else pins[modelId] = providerId;
-            imageModelPrefs.pins = pins;
-            const model = imageModelOrder.find(function(m){ return m.id === modelId; });
-            if(model) model.pinned = pins[modelId] || '';
-            // 置顶直接落到本地顺序，界面立刻反映，服务端返回后再校准
-            if(model && pins[modelId]){
-                const idx = model.channels.findIndex(function(ch){ return ch.providerId === providerId; });
-                if(idx > 0) model.channels = [model.channels[idx]].concat(model.channels.slice(0, idx), model.channels.slice(idx + 1));
-                const routes = Object.assign({}, imageModelPrefs.routes);
-                routes[modelId] = model.channels.map(function(ch){ return ch.providerId; });
-                imageModelPrefs.routes = routes;
-                renderImageModelOrder();
-                saveImageModelPrefs({ pins: pins, routes: routes });
-            }else{
-                renderImageModelOrder();
-                saveImageModelPrefs({ pins: pins });
-            }
         }
         async function saveImageModelPrefs(patch){
             if(imageModelSaving) return;
@@ -2640,7 +2619,9 @@ const askText = StudioTextDialog.ask;
             toggleTranslateContent();
             updateTranslateSideBtn();
             updatePickerMode();
-            saveProviders();
+            await saveProviders();
+            // 平台删掉后它的模型不该再留在「模型与 API 顺序」里，立刻重拉目录
+            if(typeof loadImageModelOrder === 'function') await loadImageModelOrder();
         }
         function modelKey(kind){
             return kind === 'image' ? 'image_models' : kind === 'video' ? 'video_models' : 'chat_models';
@@ -2710,6 +2691,8 @@ const askText = StudioTextDialog.ask;
             renderModels(kind);
             if(kind === 'image') renderMsLoras();
             scheduleProviderSave();
+            // 删掉这条 API 后，目录里这个模型可能已经没有渠道，稍等保存完再重拉一次
+            setTimeout(function(){ if(typeof loadImageModelOrder === 'function') loadImageModelOrder(); }, 900);
         }
         async function loadProviders(){
             setStatus(tr('api.loading'));

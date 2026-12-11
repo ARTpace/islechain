@@ -111,26 +111,33 @@ def reset_cooldowns() -> None:
 
 
 def _channel_health(provider, snapshot, model, now, kind: str = "image"):
-    """返回 (ready, reason)。缺失的可用性条目一律当作未知放行，绝不误杀。"""
+    """返回 (ready, reason, state)。
+
+    state 给前端点子上色用，三态：
+      ok    可用（绿）
+      off   用户自己关掉或没配 Key（灰）——不是故障
+      error 连不上 / 上游报错 / 冷却中（红）
+    缺失的可用性条目一律当作未知放行，绝不误杀。
+    """
     pid = str(provider.get("id") or "")
     protocol = str(provider.get("protocol") or "openai").lower()
     if provider.get("enabled") is False:
-        return False, "渠道已停用"
+        return False, "平台已关闭", "off"
     if provider.get("has_key") is False and protocol not in KEYLESS_PROTOCOLS:
-        return False, "未配置 API Key"
+        return False, "未配置 API Key", "off"
     snapshot = snapshot or {}
     key = f"{kind}:{pid}/{model}"
     if key in set(snapshot.get("overrides") or []):
-        return True, ""
+        return True, "", "ok"
     entries = snapshot.get("entries") or {}
     entry = entries.get(key)
     if isinstance(entry, dict) and entry.get("available") is False:
-        return False, str(entry.get("reason") or "上游不可用")
+        return False, str(entry.get("reason") or "上游不可用"), "error"
     if not entry:
         provider_entry = entries.get(f"provider:{pid}")
         if isinstance(provider_entry, dict) and provider_entry.get("available") is False:
-            return False, str(provider_entry.get("reason") or "渠道不可用")
-    return True, ""
+            return False, str(provider_entry.get("reason") or "渠道不可用"), "error"
+    return True, "", "ok"
 
 
 def build_catalog(providers, snapshot=None, prefs=None, now: float = None, kind: str = "image") -> List[Dict[str, Any]]:
@@ -149,10 +156,11 @@ def build_catalog(providers, snapshot=None, prefs=None, now: float = None, kind:
         for route in group.get("routes") or []:
             provider = by_id.get(route.get("providerId")) or {}
             model = route.get("upstreamModel") or ""
-            ready, reason = _channel_health(provider, snapshot, model, now, kind)
+            ready, reason, state = _channel_health(provider, snapshot, model, now, kind)
             left = cooldown_left(route.get("providerId"), model, now)
             if left > 0:
                 ready = False
+                state = "error"
                 reason = reason or "刚失败过，冷却中"
             routes.append({
                 "channel": channel_key(route.get("providerId"), model),
@@ -162,9 +170,13 @@ def build_catalog(providers, snapshot=None, prefs=None, now: float = None, kind:
                 "label": route.get("label") or model,
                 "protocol": str(provider.get("protocol") or "openai"),
                 "ready": bool(ready),
+                "state": state,
                 "reason": "" if ready else (reason or "不可用"),
                 "cooldown": left,
             })
+        # 平台/模型被删掉后这里就不会再有渠道，整条模型不该继续留在列表里
+        if not routes:
+            continue
         pinned = str(pins.get(group["id"]) or "")
         channel_order = {
             str(pid): index

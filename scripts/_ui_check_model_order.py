@@ -204,24 +204,12 @@ with sync_playwright() as p:
     check('拖拽 API 行可换序', ch_after[:2] == [ch_before[1], ch_before[0]], ch_after)
 
     top_pid = ch_after[0]
-    # ★ 置顶回第一条
+    # 置顶按钮已按用户要求去掉，只用拖拽；这里断言「没有置顶按钮 + 顺序靠拖拽保持」
     page.reload(wait_until='domcontentloaded')
     page.wait_for_selector('.model-kind-card', timeout=20000)
     page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
     page.wait_for_selector('.model-order-row', timeout=10000)
-    row = page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first
-    row.locator('[data-toggle]').click()
-    page.wait_for_timeout(400)
-    page.locator('.model-order-row.is-open .model-channel-row').first.locator('[data-ch-pin]').click()
-    page.wait_for_timeout(1200)
-    state = api_state(page)
-    check('★ 置顶写入 pins', state['pins'].get(MODEL) == top_pid, state['pins'].get(MODEL))
-
-    # 刷新后顺序与置顶都还在
-    page.reload(wait_until='domcontentloaded')
-    page.wait_for_selector('.model-kind-card', timeout=20000)
-    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
-    page.wait_for_selector('.model-order-row', timeout=10000)
+    check('API 行没有置顶按钮', page.locator('[data-ch-pin]').count() == 0)
     row = page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first
     row.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
@@ -230,10 +218,10 @@ with sync_playwright() as p:
         ".map(r => r.querySelector('.model-channel-name').textContent)")
     labels = {r['providerId']: r['providerName'] for r in model_of(api_state(page), MODEL)['routes']}
     check('刷新后顺序保持', names and names[0] == labels[top_pid], names)
-    pinned_on = page.evaluate(
-        "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'))"
-        ".map(r => !!r.querySelector('.model-order-text.is-on'))")
-    check('刷新后置顶星标保持', pinned_on and pinned_on[0] is True, pinned_on)
+    check('展开的模型行不再铺底色',
+          page.evaluate("() => { const r = document.querySelector('.model-order-row.is-open');"
+                        " const c = r && getComputedStyle(r).backgroundColor;"
+                        " return c === 'rgba(0, 0, 0, 0)' || c === 'transparent'; }"))
 
     # 干净收尾
     api_prefs(page, {'order': [], 'pins': {}, 'routes': {}, 'disabled': []})
