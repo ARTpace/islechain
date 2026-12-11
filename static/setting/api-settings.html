@@ -706,7 +706,7 @@
         /* 整块不参与 theme.js 的字号重排（data-fs-skip），改成跟着 --studio-text-scale 用 calc 走，
            这样字号仍是用户设定的大小，但重渲染后不会先小后大（那一下看着像 UI 缩放）。 */
         .model-order-section { --mo-fs: var(--studio-text-scale, 1); display:flex; flex-direction:column; gap:8px; margin-top:6px; }
-        .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; align-items:stretch; }
+        .model-order-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(258px,1fr)); gap:8px; align-items:stretch; }
         .model-order-section .side-section-title { font-size: calc(10px * var(--mo-fs, 1)); }
         .model-kind-card { border:1px solid var(--line); border-radius:12px; background:linear-gradient(180deg, color-mix(in srgb, var(--accent, #00f0ff) 7%, transparent), transparent 46%), var(--panel); overflow:hidden; transition:border-color .15s ease; display:flex; flex-direction:column; height:100%; box-sizing:border-box; }
         .model-kind-card:hover, .model-kind-card.is-open { border-color: color-mix(in srgb, var(--accent, #00f0ff) 45%, transparent); }
@@ -2142,7 +2142,9 @@ const askText = StudioTextDialog.ask;
         let imageModelPrefs = { pins: {}, routes: {}, disabled: [] };
         let imageModelOpen = {};
         let imageModelSaving = false;
-        let modelKindOpen = { image: false, video: false, chat: false, translate: false, '3d': false };
+        // 类型卡片默认全部展开；只记住用户主动收起的那些
+        let modelKindOpen = {};
+        function isKindOpen(kind){ return modelKindOpen[kind] !== false; }
         const MODEL_KIND_ORDER = ['image', 'video', 'chat', 'translate', '3d'];
         const MODEL_KIND_LABELS = { image: '生图模型', video: '视频模型', chat: '文本模型', translate: '翻译模型', '3d': '3D 模型' };
         function normalizeImageModels(models, kind){
@@ -2213,7 +2215,7 @@ const askText = StudioTextDialog.ask;
             }
             host.innerHTML = MODEL_KIND_ORDER.map(function(kind){
                 const models = imageModelOrder.filter(function(m){ return m.kind === kind; });
-                const openKind = !!modelKindOpen[kind];
+                const openKind = isKindOpen(kind);
                 const apiCount = models.reduce(function(sum, m){ return sum + m.count; }, 0);
                 const label = MODEL_KIND_LABELS[kind] || kind;
                 const summary = models.length ? (models.length + ' 个模型 · ' + apiCount + ' 条 API') : '暂无';
@@ -2380,7 +2382,7 @@ const askText = StudioTextDialog.ask;
                 const kindBtn = ev.target.closest('[data-kind-toggle], .model-kind-name');
                 if(kindBtn){
                     const kind = kindBtn.getAttribute('data-kind-toggle') || kindBtn.closest('.model-kind-card').getAttribute('data-kind');
-                    modelKindOpen[kind] = !modelKindOpen[kind];
+                    modelKindOpen[kind] = !isKindOpen(kind);
                     renderImageModelOrder();
                     return;
                 }

@@ -73,32 +73,33 @@ with sync_playwright() as p:
           [k['kind'] for k in kinds] == ['image', 'video', 'chat', 'translate', '3d'], [k['kind'] for k in kinds])
     check('翻译卡片里有可排序的对话模型',
           any(k['kind'] == 'translate' for k in kinds))
-    check('所有卡片默认都是收起态',
-          not any(k['open'] for k in kinds), [(k['kind'], k['open']) for k in kinds])
+    check('所有卡片默认展开',
+          all(k['open'] for k in kinds), [(k['kind'], k['open']) for k in kinds])
     check('侧栏不再有单独的翻译设置',
           page.locator('#translateSideBtn, .translate-side-group').count() == 0)
     tcard = page.locator('.model-kind-card[data-kind="translate"]')
-    tcard.locator('.model-kind-name').click()
-    page.wait_for_timeout(400)
-    check('翻译卡片展开后列出对话模型', tcard.locator('.model-order-row').count() >= 1,
+    check('翻译卡片默认展开后列出对话模型', tcard.locator('.model-order-row').count() >= 1,
           tcard.locator('.model-order-row').count())
     check('翻译卡片标题上有「引擎」入口', tcard.locator('[data-tr-open]').count() == 1)
     tcard.locator('.model-kind-name').click()
     page.wait_for_timeout(300)
-
-    # 展开生图卡片
-    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
+    check('点标题能收起翻译卡片', tcard.locator('.model-order-row').count() == 0,
+          tcard.locator('.model-order-row').count())
+    tcard.locator('.model-kind-name').click()
     page.wait_for_timeout(300)
+
+    # 生图卡片默认就是展开的
     image_rows = page.locator('.model-kind-card[data-kind="image"] .model-order-row').count()
-    check('生图卡片展开后有模型行', image_rows >= 3, image_rows)
+    check('生图卡片默认展开后有模型行', image_rows >= 3, image_rows)
 
-    # 展开视频卡片看是否有内容
+    # 视频卡片默认展开，能直接看到模型；点一下会收起
+    video_rows = page.locator('.model-kind-card[data-kind="video"] .model-order-row').count()
+    check('视频卡片默认展开后有模型', video_rows >= 1, video_rows)
     page.locator('.model-kind-card[data-kind="video"] .model-kind-head').click()
     page.wait_for_timeout(300)
-    video_rows = page.locator('.model-kind-card[data-kind="video"] .model-order-row').count()
-    check('视频卡片展开后有模型', video_rows >= 1, video_rows)
+    check('视频卡片可收起', page.locator('.model-kind-card[data-kind="video"] .model-order-row').count() == 0)
     page.locator('.model-kind-card[data-kind="video"] .model-kind-head').click()
-    page.wait_for_timeout(200)
+    page.wait_for_timeout(250)
 
     # 模型开关：关掉第一个生图模型，写进 disabled，行变灰；再打开还原
     # 首行是哪个模型取决于渠道健康排序，不写死：直接取首行自己的 data-model 来断言
@@ -192,7 +193,6 @@ with sync_playwright() as p:
     # 拖拽 API 行：同模型内第 1 条拖到第 2 条
     page.reload(wait_until='domcontentloaded')
     page.wait_for_selector('.model-kind-card', timeout=20000)
-    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
     page.wait_for_selector('.model-order-row', timeout=10000)
     page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first.locator('[data-toggle]').click()
     page.wait_for_timeout(400)
@@ -207,7 +207,6 @@ with sync_playwright() as p:
     # 置顶按钮已按用户要求去掉，只用拖拽；这里断言「没有置顶按钮 + 顺序靠拖拽保持」
     page.reload(wait_until='domcontentloaded')
     page.wait_for_selector('.model-kind-card', timeout=20000)
-    page.locator('.model-kind-card[data-kind="image"] .model-kind-name').click()
     page.wait_for_selector('.model-order-row', timeout=10000)
     check('API 行没有置顶按钮', page.locator('[data-ch-pin]').count() == 0)
     row = page.locator('.model-order-row').filter(has=page.locator('.model-order-name', has_text=__import__('re').compile(r'^GPT Image 2$'))).first
