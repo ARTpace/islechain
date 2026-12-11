@@ -727,7 +727,7 @@
         .model-order-row.is-off .model-channel-name,
         .model-order-row.is-off .model-channel-sub { opacity:.45; }
         .model-order-row .model-switch { flex:0 0 auto; margin-right:2px; }
-        .drag-ghost { position:fixed; left:0; top:0; z-index:9999; pointer-events:none; box-sizing:border-box; opacity:.95; border-radius:10px; background:var(--panel); border:1px solid rgba(0,240,255,.55); box-shadow:0 14px 30px rgba(0,0,0,.5); will-change:transform; }
+        .drag-ghost { position:fixed; left:0; top:0; z-index:9999; pointer-events:none; box-sizing:border-box; opacity:.96; border-radius:8px; background:var(--panel); border:0; box-shadow:0 0 0 1px rgba(0,240,255,.55), 0 14px 30px rgba(0,0,0,.5); will-change:left, top; }
         html.model-dragging, html.model-dragging body { cursor:grabbing !important; user-select:none; }
         .model-order-hint { font-size:11px; color:var(--muted); line-height:1.55; }
         .model-order-empty { font-size:12px; color:var(--muted); padding:6px 2px; }
@@ -2237,12 +2237,15 @@ const askText = StudioTextDialog.ask;
           function slide(el, key, duration){
               const before = prev[key];
               if(!before) return;
-              const dy = before.top - el.getBoundingClientRect().top;
+              const rect = el.getBoundingClientRect();
+              // 页面整体缩放时 rect 是缩放后尺寸，translate 要按同比例补偿，否则滑动距离会偏大
+              const s = (el.offsetHeight && rect.height) ? (rect.height / el.offsetHeight) : 1;
+              const dy = (before.top - rect.top) / (s > 0.2 && s < 5 ? s : 1);
               if(Math.abs(dy) < 1) return;
               if(typeof el.animate !== 'function') return;
               el.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], {
-            duration: duration,
-            easing: 'cubic-bezier(.2,.8,.25,1)'
+                  duration: duration,
+                  easing: 'cubic-bezier(.2,.8,.25,1)'
               });
           }
           modelOrderHost().querySelectorAll('.model-order-row').forEach(function(row){
@@ -2271,19 +2274,30 @@ const askText = StudioTextDialog.ask;
           modelOrderHost().querySelectorAll('.is-drop-target').forEach(function(el){ if(el !== row) el.classList.remove('is-drop-target'); });
           if(row && !row.classList.contains('is-dragging')) row.classList.add('is-drop-target');
       }
+      // 页面整体可能被 CSS 缩放（studio-ui-scaled），fixed 浮层会被父级 scale 一起放大/缩小，
+      // 所以这里按实际缩放比补偿：尺寸用未缩放尺寸，坐标除以 scale，浮层才和原卡片一样大。
+      function pageScaleOf(row, rect){
+          const natural = row.offsetWidth || 0;
+          if(!natural || !rect.width) return 1;
+          const s = rect.width / natural;
+          return s > 0.2 && s < 5 ? s : 1;
+      }
       function moveGhost(x, y){
           if(!ghostEl) return;
-          ghostEl.style.transform = 'translate(' + (x - dragState.offX) + 'px,' + (y - dragState.offY) + 'px) rotate(1deg)';
+          const s = dragState.scale || 1;
+          ghostEl.style.left = ((x - dragState.offX) / s) + 'px';
+          ghostEl.style.top = ((y - dragState.offY) / s) + 'px';
       }
       function startGhost(x, y){
           const row = dragState.row;
           const rect = row.getBoundingClientRect();
+          const s = pageScaleOf(row, rect);
+          dragState.scale = s;
           dragState.offX = x - rect.left;
           dragState.offY = y - rect.top;
-          dragState.width = rect.width;
           ghostEl = row.cloneNode(true);
           ghostEl.classList.add('drag-ghost');
-          ghostEl.style.width = rect.width + 'px';
+          ghostEl.style.width = (row.offsetWidth || rect.width) + 'px';
           ghostEl.style.left = '0px';
           ghostEl.style.top = '0px';
           document.body.appendChild(ghostEl);

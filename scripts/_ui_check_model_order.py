@@ -128,7 +128,7 @@ with sync_playwright() as p:
           (model.get('preferred') or {}).get('providerId'))
 
     # 拖拽：真实鼠标把第 1 行拖到第 3 行上
-    def mouse_drag(src_loc, dst_loc):
+    def mouse_drag(src_loc, dst_loc, shot=None):
         sb = src_loc.bounding_box()
         db = dst_loc.bounding_box()
         sx, sy = sb['x'] + sb['width'] / 2, sb['y'] + sb['height'] / 2
@@ -140,14 +140,21 @@ with sync_playwright() as p:
             page.mouse.move(sx + (dx - sx) * i / steps, sy + (dy - sy) * i / steps)
             page.wait_for_timeout(15)
         ghost = page.locator('.drag-ghost').count()
+        if shot:
+            page.screenshot(path=str(shot), full_page=False)
+        ghost_w = page.evaluate("() => { const g = document.querySelector('.drag-ghost'); return g ? g.getBoundingClientRect().width : 0; }")
+        row_w = page.evaluate(
+            "() => { const rows = document.querySelectorAll('.model-kind-card[data-kind=\"image\"] .model-order-row');"
+            " return rows.length ? rows[0].getBoundingClientRect().width : 0; }")
         page.mouse.up()
-        return ghost
+        return ghost, ghost_w, row_w
 
     before = [m['id'] for m in api_state(page)['models']]
     rows = page.locator('.model-kind-card[data-kind="image"] .model-order-row')
     grip = lambda i: rows.nth(i).locator('.model-order-head .model-order-grip')
-    ghost_count = mouse_drag(grip(0), grip(2))
+    ghost_count, ghost_w, row_w = mouse_drag(grip(0), grip(2), shot=OUT / 'model-drag-ghost.png')
     check('拖动时出现跟随浮层', ghost_count == 1, ghost_count)
+    check('浮层尺寸和原卡片一致（不再缩放）', abs(ghost_w - row_w) <= 3, (round(ghost_w, 1), round(row_w, 1)))
     page.wait_for_timeout(1200)
     after = api_state(page)['order']
     expect = before[:]
