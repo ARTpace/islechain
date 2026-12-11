@@ -698,17 +698,17 @@
         .model-order-toggle:hover { color:var(--accent,#00f0ff); }
         .model-order-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; font-size:13px; color:var(--text); }
         .model-order-meta { font-size:11px; color:var(--muted); white-space:nowrap; }
-        .model-order-btn { width:24px; height:24px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--text); cursor:pointer; font-size:12px; line-height:1; }
-        .model-order-btn:hover:not(:disabled) { border-color: var(--accent,#00f0ff); color: var(--accent,#00f0ff); }
-        .model-order-btn:disabled { opacity:.3; cursor:default; }
-        .model-order-btn.is-on { border-color: var(--accent,#00f0ff); color: var(--accent,#00f0ff); }
-        .model-order-channels { display:flex; flex-direction:column; gap:4px; padding-top:6px; border-top:1px dashed var(--line); max-width:620px; }
-        .model-channel-row { display:flex; align-items:center; gap:6px; font-size:12px; }
+        .model-order-text { flex:0 0 auto; padding:2px 4px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:12px; line-height:1.4; border-radius:4px; }
+        .model-order-text:hover:not(:disabled) { color: var(--accent,#00f0ff); background: rgba(0,240,255,.08); }
+        .model-order-text:disabled { opacity:.35; cursor:default; }
+        .model-order-text.is-on { color: var(--accent,#00f0ff); }
+        .model-order-channels { display:flex; flex-direction:column; gap:2px; padding-top:6px; border-top:1px dashed var(--line); max-width:620px; }
+        .model-channel-row { display:flex; align-items:center; gap:8px; font-size:12px; padding:2px 0; }
         .model-channel-dot { width:6px; height:6px; flex:0 0 auto; border-radius:50%; background:#3fbf6f; }
         .model-channel-dot.off { background:#e05a5a; }
-        .model-channel-name { flex:0 0 auto; max-width:38%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
+        .model-channel-name { flex:0 0 auto; max-width:34%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-weight:600; }
         .model-channel-sub { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:var(--muted); }
-        .model-channel-row .model-order-btn { width:20px; height:20px; font-size:11px; }
+        .model-channel-row .model-order-text { font-size:11px; }
         .model-order-hint { font-size:11px; color:var(--muted); line-height:1.55; }
         .model-order-empty { font-size:12px; color:var(--muted); padding:6px 2px; }
         html.provider-home .model-order-section { grid-column: 1 / -1; }
@@ -779,7 +779,7 @@
                     <div class="model-order-section">
                         <div class="side-section-title">生图模型与 API 顺序</div>
                         <div id="imageModelOrderList" class="model-order-list"></div>
-                        <div class="model-order-hint">外层 ↑↓ 调模型在生图菜单里的先后；点模型名展开它下面的 API，再用 ↑↓ 调这个模型先走哪条 API，★ 置顶。改完立即保存。</div>
+                        <div class="model-order-hint">模型行尾的「上移 / 下移」决定它在生图菜单里的先后；点模型名展开，用每条 API 后面的「置顶 / 上移 / 下移」决定这个模型先走哪条 API。改完立即保存。</div>
                     </div>
                     <div class="cli-quick-group translate-side-group" style="margin-top:4px;">
                         <div class="side-section-title">翻译设置</div>
@@ -2139,8 +2139,8 @@ const askText = StudioTextDialog.ask;
                         '<button class="model-order-toggle" type="button" data-toggle="' + escapeAttr(m.id) + '" title="展开/收起 API 顺序">' + (open ? '▾' : '▸') + '</button>' +
                         '<span class="model-order-name" title="' + escapeAttr(m.label) + '">' + escapeHtml(m.label) + '</span>' +
                         meta +
-                        '<button class="model-order-btn" type="button" data-move="-1" data-index="' + i + '"' + (i === 0 ? ' disabled' : '') + ' title="模型上移">↑</button>' +
-                        '<button class="model-order-btn" type="button" data-move="1" data-index="' + i + '"' + (i === imageModelOrder.length - 1 ? ' disabled' : '') + ' title="模型下移">↓</button>' +
+                        '<button class="model-order-text" type="button" data-move="-1" data-index="' + i + '"' + (i === 0 ? ' disabled' : '') + '>上移</button>' +
+                        '<button class="model-order-text" type="button" data-move="1" data-index="' + i + '"' + (i === imageModelOrder.length - 1 ? ' disabled' : '') + '>下移</button>' +
                     '</div>';
                 if(open){
                     const rows = m.channels.map(function(ch, ci){
@@ -2150,9 +2150,9 @@ const askText = StudioTextDialog.ask;
                             dot +
                             '<span class="model-channel-name" title="' + escapeAttr(ch.providerName + ' · ' + ch.upstreamModel) + '">' + escapeHtml(ch.providerName) + '</span>' +
                             '<span class="model-channel-sub">' + escapeHtml(ch.upstreamModel) + ' · ' + escapeHtml(channelStateText(ch)) + '</span>' +
-                            '<button class="model-order-btn' + (pinned ? ' is-on' : '') + '" type="button" data-ch-pin="' + escapeAttr(m.id) + '" data-provider="' + escapeAttr(ch.providerId) + '" title="' + (pinned ? '取消置顶' : '置顶这条 API') + '">★</button>' +
-                            '<button class="model-order-btn" type="button" data-ch-move="-1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === 0 ? ' disabled' : '') + ' title="上移">↑</button>' +
-                            '<button class="model-order-btn" type="button" data-ch-move="1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === m.channels.length - 1 ? ' disabled' : '') + ' title="下移">↓</button>' +
+                            '<button class="model-order-text' + (pinned ? ' is-on' : '') + '" type="button" data-ch-pin="' + escapeAttr(m.id) + '" data-provider="' + escapeAttr(ch.providerId) + '">' + (pinned ? '已置顶' : '置顶') + '</button>' +
+                            '<button class="model-order-text" type="button" data-ch-move="-1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === 0 ? ' disabled' : '') + '>上移</button>' +
+                            '<button class="model-order-text" type="button" data-ch-move="1" data-model-id="' + escapeAttr(m.id) + '" data-ch-index="' + ci + '"' + (ci === m.channels.length - 1 ? ' disabled' : '') + '>下移</button>' +
                         '</div>';
                     }).join('');
                     html += '<div class="model-order-channels">' + (rows || '<div class="model-order-empty">这个模型只有一条 API</div>') + '</div>';

@@ -69,7 +69,7 @@ with sync_playwright() as p:
         "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row')).map(r => ({"
         "name: (r.querySelector('.model-channel-name')||{}).textContent,"
         "sub: (r.querySelector('.model-channel-sub')||{}).textContent,"
-        "pin: !!r.querySelector('.model-order-btn.is-on')}))")
+        "pin: !!r.querySelector('.model-order-text.is-on')}))")
     check('展开后列出该模型的每条 API', len(ch_rows) == model['channelCount'], len(ch_rows))
     check('每条 API 带上游模型和可用状态',
           all('·' in str(r['sub']) for r in ch_rows), [r['sub'] for r in ch_rows])
@@ -113,7 +113,7 @@ with sync_playwright() as p:
     check('刷新后顺序保持', names and names[0] == labels[second_pid], names)
     pinned_on = page.evaluate(
         "() => Array.from(document.querySelectorAll('.model-order-row.is-open .model-channel-row'))"
-        ".map(r => !!r.querySelector('.model-order-btn.is-on'))")
+        ".map(r => !!r.querySelector('.model-order-text.is-on'))")
     check('刷新后置顶星标保持', pinned_on and pinned_on[0] is True, pinned_on)
 
     # 干净收尾
